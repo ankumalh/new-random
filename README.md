@@ -2,6 +2,8 @@
 
 AO (Agent Orchestrator) plugin extensions for My Team's product domain. Built on the [AO Harness](https://github.com/Adobe-Experience-Platform/agent-platform) plugin architecture.
 
+> **New to AO?** Follow the [Getting Started guide](https://aep-ao.pages.adobeitc.com/) to set up your environment and learn how to develop plugin skills on AO.
+
 ## Quick Start
 
 1. **Fork this template** and rename the repo to `<your-team>-extensions`
