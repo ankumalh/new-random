@@ -1,0 +1,39 @@
+manifest_id: my-team-agent
+type: application
+parent_id: default
+name: My Team Agent
+description: Agent for My Team's product domain with custom skills
+
+system_prompt:
+  prompt_id: my_team_system_prompt
+  override_mode: replace
+
+model:
+  model: bedrock/us.anthropic.claude-sonnet-4-6
+  temperature: 1.0
+  thinking:
+    effort: low
+    interleaved_thinking: true
+
+extra_tools:
+  - api_request
+
+auth:
+  provider: ims
+  config:
+    sandbox_name: prod
+
+api_configs:
+  my-product:
+    base_url_env: MY_PRODUCT_BASE_URL
+    auth_mode: ims
+    description: "My Product API gateway"
+    policy:
+      allowed_methods: [GET, POST]
+
+skills:
+  sources:
+    - name: my-data-service
+      source: plugins/system/my-data-service/skills/my-data-service
+    - name: my-workflow
+      source: plugins/practitioner/my-workflow/skills/my-workflow
