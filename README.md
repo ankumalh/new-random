@@ -43,7 +43,6 @@ my-team-extensions/
               evals.json        # Behavioral test cases
         .mcp.json               # Optional MCP server configuration
         CLAUDE.md               # Developer guidance for Claude Code
-  manifests/                    # Agent-platform deployment manifests
   docs/
     raw-requirements/           # PRDs, use cases, customer workflows
   tests/                        # End-to-end and integration tests
@@ -183,8 +182,6 @@ When forking this template for your team:
 3. **Rename or replace the example plugins** under `plugins/system/` and `plugins/practitioner/`
 4. **Update each `plugin.json`** with your plugin's name, description, and version
 5. **Write your SKILL.md files** following the frontmatter format and workflow patterns shown in the examples
-6. **Create a manifest** in `manifests/` that references your skills
-7. **Add your API configs** to the manifest under `api_configs`
 
 ## Experimental Skills Policy
 
