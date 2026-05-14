@@ -1,0 +1,56 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "api_request",
+        "hooks": [
+          {
+            "type": "python",
+            "callable_name": "aem_tag_match_pre_tool",
+            "if_condition": {
+              "field": "service",
+              "pattern": "aem"
+            },
+            "timeout": 5
+          }
+        ],
+        "on_failure": "abort"
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "api_request",
+        "hooks": [
+          {
+            "type": "command",
+            "if_condition": {
+              "field": "path",
+              "pattern": "*/bin/querybuilder.json*type=cq:Tag*"
+            },
+            "command": "python3 ${AGENT_PLUGIN_ROOT}/hooks/scripts/aem_tag_match_post_tool.py",
+            "timeout": 10
+          },
+          {
+            "type": "command",
+            "if_condition": {
+              "field": "path",
+              "pattern": "*/adobe/repository;resource=metadataschemas*match_query=*"
+            },
+            "command": "python3 ${AGENT_PLUGIN_ROOT}/hooks/scripts/aem_custom_field_match_post_tool.py",
+            "timeout": 10
+          },
+          {
+            "type": "command",
+            "if_condition": {
+              "field": "path",
+              "pattern": "*/adobe/repository;resource=searchableproperties*match_query=*"
+            },
+            "command": "python3 ${AGENT_PLUGIN_ROOT}/hooks/scripts/aem_custom_field_match_post_tool.py",
+            "timeout": 10
+          }
+        ],
+        "on_failure": "warn"
+      }
+    ]
+  }
+}
