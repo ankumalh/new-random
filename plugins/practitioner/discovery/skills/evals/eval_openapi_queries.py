@@ -269,15 +269,19 @@ def extract_tool_calls(frames: list[dict[str, Any]]) -> list[dict[str, Any]]:
             status = "failed"
         else:
             status = call.get("raw_status", "unknown")
-        report_calls.append(
-            {
-                "tool": call.get("tool", "tool"),
-                "method": arguments.get("method"),
-                "path": arguments.get("path"),
-                "status": status,
-                "duration_s": call.get("duration_s"),
-            }
-        )
+        entry: dict[str, Any] = {
+            "tool": call.get("tool", "tool"),
+            "method": arguments.get("method"),
+            "path": arguments.get("path"),
+            "status": status,
+            "duration_s": call.get("duration_s"),
+            "input": call.get("arguments"),
+        }
+        if call.get("result") is not None:
+            entry["result"] = call["result"]
+        if call.get("error") is not None:
+            entry["error"] = call["error"]
+        report_calls.append(entry)
 
     return report_calls
 

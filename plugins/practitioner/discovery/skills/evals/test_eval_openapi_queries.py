@@ -84,6 +84,9 @@ class EvalOpenApiQueriesTests(unittest.TestCase):
         self.assertEqual(calls[-1]["method"], "POST")
         self.assertEqual(calls[-1]["status"], "passed")
         self.assertEqual(calls[-1]["duration_s"], 0.58)
+        self.assertIsInstance(calls[-1]["input"], dict)
+        self.assertEqual(calls[-1]["input"]["method"], "POST")
+        self.assertEqual(calls[-1]["input"]["path"], "/adobe/assets/search")
 
     def test_extracts_search_post_when_successful_trace_has_no_completed_status(self):
         frames = [

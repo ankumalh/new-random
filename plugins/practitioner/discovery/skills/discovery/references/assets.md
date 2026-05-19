@@ -65,7 +65,7 @@ Default result projection for asset search:
 
 - `assetId` must be available in results. The current spec always returns it; include it explicitly only if the spec allows top-level projected fields.
 - Include name, path, title, created date, created by, modified date, and modified by by default.
-- In the current OpenAPI projection shape, this means `metadata.repositoryMetadata.repo:name`, `metadata.repositoryMetadata.repo:path`, `metadata.assetMetadata.dc:title`, `metadata.repositoryMetadata.repo:createDate`, `metadata.repositoryMetadata.repo:createdBy`, `metadata.repositoryMetadata.repo:modifyDate`, and `metadata.repositoryMetadata.repo:modifiedBy`.
+- In projectedFields.includes, field paths must start with `repositoryMetadata.` or `assetMetadata.` directly — never prefix with `metadata.`. The default set is: `repositoryMetadata.repo:name`, `repositoryMetadata.repo:path`, `assetMetadata.dc:title`, `repositoryMetadata.repo:createDate`, `repositoryMetadata.repo:createdBy`, `repositoryMetadata.repo:modifyDate`, and `repositoryMetadata.repo:modifiedBy`.
 - Include every field used by a search filter in `projectedFields.includes` whenever the spec allows it, so the response can show the actual matched values.
 - Add fields required by filters or presentation, such as format, size, dimensions, status, page count, analytics, or requested display fields.
 - If the user explicitly asks to return only/just specific fields, honor that restriction while preserving any fields required to explain matches correctly.

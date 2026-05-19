@@ -389,25 +389,27 @@ components:
       description: "Specifies which fields to include or exclude in the search results.\nUse 'includes' to return only specific\
         \ fields, or 'excludes' to omit specific fields.\nIf both are specified, 'includes' takes precedence.\n\nNote: The\
         \ asset ID is always included in the response regardless of the projected fields configuration, \nto ensure results\
-        \ can be properly differentiated.\n"
+        \ can be properly differentiated.\n\nIMPORTANT: Field paths in the request body must start with 'repositoryMetadata.'\
+        \ or 'assetMetadata.' directly. Do NOT prefix with 'metadata.' — that prefix only appears in the response envelope.\n"
       additionalProperties: false
       properties:
         includes:
           type: array
-          description: List of field paths to include in the response
+          description: List of field paths to include in the response. Paths must start with 'repositoryMetadata.' or 'assetMetadata.'
+            directly — never prefix with 'metadata.'.
           items:
             type: string
             maxLength: 256
           minItems: 1
           maxItems: 20
           example:
-          - metadata.assetMetadata.dc:title
-          - metadata.assetMetadata.dc:creator
+          - assetMetadata.dc:title
+          - assetMetadata.dc:creator
       example:
         includes:
-        - metadata.assetMetadata.dc:title
-        - metadata.assetMetadata.dc:creator
-        - metadata.repositoryMetadata.repo:createDate
+        - assetMetadata.dc:title
+        - assetMetadata.dc:creator
+        - repositoryMetadata.repo:createDate
     FacetRequest:
       type: object
       description: Unified facet request combining category and stat aggregations
@@ -926,7 +928,7 @@ components:
       example:
         not:
         - term:
-            metadata.repositoryMetadata.dc:format:
+            repositoryMetadata.dc:format:
             - video/mp4
     MatchQuery:
       type: object
@@ -961,14 +963,14 @@ components:
                 format: date-time
               - type: number
           example:
-            metadata.repositoryMetadata.dc:format:
+            repositoryMetadata.dc:format:
             - image/png
             - image/jpeg
       required:
       - term
       example:
         term:
-          metadata.repositoryMetadata.dc:format:
+          repositoryMetadata.dc:format:
           - image/png
           - image/jpeg
     RangeQuery:
@@ -996,14 +998,14 @@ components:
                 type: string
                 description: Less-than or equal-to
           example:
-            metadata.repositoryMetadata.repo:size:
+            repositoryMetadata.repo:size:
               lt: '20000000'
               gte: '50'
       required:
       - range
       example:
         range:
-          metadata.repositoryMetadata.repo:createDate:
+          repositoryMetadata.repo:createDate:
             lt: '2023-01-04T13:49:00.00Z'
             gte: '2023-02-07T00:00:00.00Z'
     ExistsQuery:
@@ -1024,12 +1026,12 @@ components:
           required:
           - field
           example:
-            field: metadata.assetMetadata.dc:title
+            field: assetMetadata.dc:title
       required:
       - exists
       example:
         exists:
-          field: metadata.assetMetadata.dc:title
+          field: assetMetadata.dc:title
     RepositoryId:
       description: The ID of the repository that contains the asset, folder or collection
       type: string
