@@ -1,0 +1,569 @@
+#!/usr/bin/env python3
+"""Run OpenAPI query benchmarks through AO and compare traced search requests."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import socket
+import sys
+import time
+import urllib.error
+import urllib.request
+import uuid
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+
+DEFAULT_BENCHMARK = Path(__file__).with_name("benchmark.openapi_queries.v1.json")
+DEFAULT_OUTPUT = Path(__file__).with_name("eval_results.json")
+SEARCH_PATH = "/adobe/assets/search"
+TERMINAL_TASK_STATES = {"completed", "failed", "canceled", "cancelled", "rejected", "input-required", "auth-required"}
+
+
+def validate_credentials() -> dict[str, str]:
+    token = os.environ.get("IMS_TOKEN", "")
+    org = os.environ.get("IMS_ORG", "")
+    user = os.environ.get("IMS_USER", "")
+
+    missing = [name for name, value in (("IMS_TOKEN", token), ("IMS_ORG", org), ("IMS_USER", user)) if not value]
+    if missing:
+        raise RuntimeError(f"Missing required environment variable(s): {', '.join(missing)}")
+    if len(token) <= 100:
+        raise RuntimeError("IMS_TOKEN must be set to a bearer token longer than 100 characters")
+
+    return {
+        "Authorization": f"Bearer {token}",
+        "x-user-id": user,
+        "x-ims-user-id": user,
+        "x-tenant-id": org,
+        "x-gw-ims-org-id": org,
+        "Content-Type": "application/json",
+        "Accept": "text/event-stream",
+    }
+
+
+def check_health(base_url: str) -> None:
+    url = f"{base_url.rstrip('/')}/health"
+    request = urllib.request.Request(url, method="GET")
+    try:
+        with urllib.request.urlopen(request, timeout=10) as response:
+            if response.status != 200:
+                raise RuntimeError(f"AO health check failed: GET {url} returned {response.status}")
+    except urllib.error.URLError as error:
+        raise RuntimeError(f"AO health check failed: GET {url} did not return 200 ({error})") from error
+
+
+def send_streaming_request(
+    base_url: str,
+    case: dict[str, Any],
+    headers: dict[str, str],
+    timeout_s: float = 300,
+) -> list[dict[str, Any]]:
+    case_id = case["id"]
+    now = int(time.time())
+    request_id = f"eval-{case_id}"
+    context_id = f"eval-{case_id}-{now}-{uuid.uuid4().hex[:8]}"
+    payload = {
+        "jsonrpc": "2.0",
+        "method": "message/stream",
+        "params": {
+            "contextId": context_id,
+            "message": {
+                "messageId": f"msg-{case_id}-{uuid.uuid4().hex[:8]}",
+                "role": "user",
+                "parts": [{"type": "text", "text": case["user_prompt"]}],
+            },
+        },
+        "id": request_id,
+    }
+
+    request = urllib.request.Request(
+        f"{base_url.rstrip('/')}/a2a/rpc",
+        data=json.dumps(payload).encode("utf-8"),
+        headers=headers,
+        method="POST",
+    )
+    frames: list[dict[str, Any]] = []
+    deadline = time.monotonic() + timeout_s
+    try:
+        with urllib.request.urlopen(request, timeout=timeout_s) as response:
+            try:
+                for frame in parse_sse_stream(response, deadline=deadline):
+                    frames.append(frame)
+            except (TimeoutError, socket.timeout, OSError) as error:
+                frames.append({"type": "eval-timeout", "error": str(error), "timeout_s": timeout_s})
+            return frames
+    except urllib.error.HTTPError as error:
+        body = error.read().decode("utf-8", errors="replace")
+        raise RuntimeError(f"AO request failed for {case_id}: HTTP {error.code} {body[:500]}") from error
+    except (TimeoutError, socket.timeout):
+        frames.append({"type": "eval-timeout", "timeout_s": timeout_s})
+        return frames
+    except urllib.error.URLError as error:
+        raise RuntimeError(f"AO request failed for {case_id}: {error}") from error
+
+
+def parse_sse_stream(response: Any, deadline: float | None = None):
+    data_lines: list[str] = []
+
+    def flush_event():
+        if not data_lines:
+            return None
+        raw = "\n".join(data_lines).strip()
+        data_lines.clear()
+        if not raw or raw == "[DONE]":
+            return None
+        try:
+            return json.loads(raw)
+        except json.JSONDecodeError:
+            return {"parse_error": True, "raw": raw[:500]}
+
+    while True:
+        if deadline is not None and time.monotonic() >= deadline:
+            event = flush_event()
+            if event is not None:
+                yield event
+            yield {"type": "eval-timeout"}
+            return
+
+        try:
+            raw_line = response.readline()
+        except (TimeoutError, socket.timeout):
+            if deadline is not None and time.monotonic() >= deadline:
+                event = flush_event()
+                if event is not None:
+                    yield event
+                yield {"type": "eval-timeout"}
+                return
+            continue
+
+        if not raw_line:
+            break
+
+        line = raw_line.decode("utf-8", errors="replace").rstrip("\r\n")
+        if not line:
+            event = flush_event()
+            if event is not None:
+                yield event
+                if is_terminal_task_event(event):
+                    return
+            continue
+        if line.startswith(":"):
+            continue
+        if line.startswith("data:"):
+            data_lines.append(line[5:].strip())
+
+    event = flush_event()
+    if event is not None:
+        yield event
+
+
+def event_payloads(event: Any) -> list[Any]:
+    if not isinstance(event, dict):
+        return []
+
+    payloads: list[Any] = []
+    for payload in (event.get("result"), event.get("params"), event):
+        if payload is not None:
+            payloads.append(payload)
+
+    index = 0
+    while index < len(payloads):
+        payload = payloads[index]
+        index += 1
+        if not isinstance(payload, dict):
+            continue
+
+        nested_result = payload.get("result")
+        if isinstance(nested_result, dict):
+            payloads.append(nested_result)
+
+        artifact = payload.get("artifact")
+        if isinstance(artifact, dict):
+            for part in artifact.get("parts", []):
+                if isinstance(part, dict) and part.get("data") is not None:
+                    payloads.append(part["data"])
+
+    return payloads
+
+
+def task_state_from_payload(data: Any) -> str | None:
+    if not isinstance(data, dict):
+        return None
+
+    task = None
+    if data.get("kind") == "task":
+        task = data
+    elif isinstance(data.get("result"), dict) and data["result"].get("kind") == "task":
+        task = data["result"]
+    if not task:
+        return None
+
+    status = task.get("status")
+    if isinstance(status, dict) and status.get("state"):
+        return status["state"]
+    return task.get("state")
+
+
+def is_terminal_task_event(event: Any) -> bool:
+    for data in event_payloads(event):
+        state = task_state_from_payload(data)
+        if state in TERMINAL_TASK_STATES:
+            return True
+    return False
+
+
+def collect_tool_call_details(frames: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    calls: dict[str, dict[str, Any]] = {}
+
+    for frame in frames:
+        for data in event_payloads(frame):
+            if not isinstance(data, dict) or data.get("type") != "tool-call":
+                continue
+
+            call_id = data.get("toolCallId") or data.get("tool_call_id") or data.get("id")
+            if not call_id:
+                call_id = f"anonymous-{len(calls) + 1}"
+            call = calls.setdefault(
+                call_id,
+                {
+                    "id": call_id,
+                    "tool": data.get("toolName") or data.get("tool_name") or "tool",
+                },
+            )
+
+            tool_name = data.get("toolName") or data.get("tool_name")
+            if tool_name:
+                call["tool"] = tool_name
+            arguments = data.get("arguments") or data.get("args") or data.get("input")
+            if arguments is not None:
+                call["arguments"] = parse_json_if_string(arguments)
+            if data.get("statusUpdate"):
+                call["status_update"] = data["statusUpdate"]
+            if data.get("status"):
+                call["raw_status"] = data["status"]
+            if data.get("durationS") is not None:
+                call["duration_s"] = data["durationS"]
+            if data.get("success") is not None:
+                call["success"] = data["success"]
+            if data.get("result") is not None:
+                call["result"] = data["result"]
+            if data.get("error") is not None:
+                call["error"] = data["error"]
+
+    return list(calls.values())
+
+
+def extract_tool_calls(frames: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    calls = collect_tool_call_details(frames)
+    report_calls = []
+    for call in calls:
+        arguments = call.get("arguments") if isinstance(call.get("arguments"), dict) else {}
+        success = call.get("success")
+        if success is True:
+            status = "passed"
+        elif success is False:
+            status = "failed"
+        else:
+            status = call.get("raw_status", "unknown")
+        report_calls.append(
+            {
+                "tool": call.get("tool", "tool"),
+                "method": arguments.get("method"),
+                "path": arguments.get("path"),
+                "status": status,
+                "duration_s": call.get("duration_s"),
+            }
+        )
+
+    return report_calls
+
+
+def extract_search_query(frames: list[dict[str, Any]]) -> dict[str, Any] | None:
+    matching_bodies: list[dict[str, Any]] = []
+
+    for call in collect_tool_call_details(frames):
+        arguments = call.get("arguments") if isinstance(call.get("arguments"), dict) else {}
+        if call.get("tool") != "api_request":
+            continue
+        if str(arguments.get("method", "")).upper() != "POST":
+            continue
+        if SEARCH_PATH not in str(arguments.get("path", "")):
+            continue
+        if call.get("success") is not True:
+            continue
+
+        body = parse_json_if_string(arguments.get("body"))
+        if isinstance(body, dict):
+            matching_bodies.append(body)
+
+    if not matching_bodies:
+        return None
+
+    body = matching_bodies[-1]
+    return {
+        key: body[key]
+        for key in ("query", "limit", "projectedFields", "sort")
+        if key in body
+    }
+
+
+def extract_task_state(frames: list[dict[str, Any]]) -> str | None:
+    state = None
+    for frame in frames:
+        for data in event_payloads(frame):
+            state = task_state_from_payload(data) or state
+    return state
+
+
+def extract_stream_timeout(frames: list[dict[str, Any]]) -> bool:
+    return any(isinstance(frame, dict) and frame.get("type") == "eval-timeout" for frame in frames)
+
+
+def parse_json_if_string(value: Any) -> Any:
+    if isinstance(value, str):
+        try:
+            return json.loads(value)
+        except json.JSONDecodeError:
+            return value
+    return value
+
+
+def normalize_clause(clause: Any) -> Any:
+    if isinstance(clause, dict):
+        return {key: normalize_clause(clause[key]) for key in sorted(clause)}
+    if isinstance(clause, list):
+        return sorted((normalize_clause(item) for item in clause), key=canonical_json)
+    return clause
+
+
+def normalize_ordered(value: Any) -> Any:
+    if isinstance(value, dict):
+        return {key: normalize_ordered(value[key]) for key in sorted(value)}
+    if isinstance(value, list):
+        return [normalize_ordered(item) for item in value]
+    return value
+
+
+def canonical_json(value: Any) -> str:
+    return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
+
+
+def clause_key(clause: Any) -> str:
+    return canonical_json(normalize_clause(clause))
+
+
+def format_clause(clause: Any) -> str:
+    if not isinstance(clause, dict) or len(clause) != 1:
+        return canonical_json(normalize_clause(clause))
+
+    operator, payload = next(iter(clause.items()))
+    if isinstance(payload, dict):
+        parts = []
+        for key in sorted(payload):
+            value = payload[key]
+            rendered = json.dumps(value, sort_keys=True, ensure_ascii=True)
+            parts.append(f"{key}={rendered}")
+        return f"{operator}({', '.join(parts)})"
+    return f"{operator}({json.dumps(payload, sort_keys=True, ensure_ascii=True)})"
+
+
+def compare_queries(expected: dict[str, Any], actual: dict[str, Any] | None) -> dict[str, Any]:
+    actual = actual or {}
+    expected_clauses = expected.get("query") or []
+    actual_clauses = actual.get("query") or []
+
+    matched_actual_indexes: set[int] = set()
+    matched_clauses = []
+    missing = []
+    matched = 0
+
+    actual_keys = [clause_key(clause) for clause in actual_clauses]
+    for expected_clause in expected_clauses:
+        expected_key = clause_key(expected_clause)
+        match_index = None
+        for index, actual_key in enumerate(actual_keys):
+            if index in matched_actual_indexes:
+                continue
+            if actual_key == expected_key:
+                match_index = index
+                break
+        if match_index is None:
+            missing.append(format_clause(expected_clause))
+        else:
+            matched += 1
+            matched_clauses.append(format_clause(expected_clause))
+            matched_actual_indexes.add(match_index)
+
+    extra = [
+        format_clause(clause)
+        for index, clause in enumerate(actual_clauses)
+        if index not in matched_actual_indexes
+    ]
+
+    query_match = 1.0 if not expected_clauses else matched / len(expected_clauses)
+    fields = compare_fields(expected, actual)
+    return {
+        "query_match": query_match,
+        "limit_match": fields["limit_match"],
+        "projected_fields_match": fields["projected_fields_match"],
+        "sort_match": fields["sort_match"],
+        "overall_pass": query_match == 1.0 and fields["limit_match"] and fields["sort_match"],
+        "matched_clauses": matched_clauses,
+        "missing_clauses": missing,
+        "extra_clauses": extra,
+    }
+
+
+def compare_fields(expected: dict[str, Any], actual: dict[str, Any]) -> dict[str, Any]:
+    expected_fields = projected_field_names(expected.get("projectedFields"))
+    actual_fields = projected_field_names(actual.get("projectedFields"))
+    union = expected_fields | actual_fields
+    projected_match = 1.0 if not union else len(expected_fields & actual_fields) / len(union)
+
+    return {
+        "limit_match": expected.get("limit") == actual.get("limit"),
+        "projected_fields_match": projected_match,
+        "sort_match": normalize_ordered(expected.get("sort") or []) == normalize_ordered(actual.get("sort") or []),
+    }
+
+
+def projected_field_names(value: Any) -> set[str]:
+    value = parse_json_if_string(value)
+    if isinstance(value, dict):
+        value = value.get("includes") or []
+    if not isinstance(value, list):
+        return set()
+    return {field for field in value if isinstance(field, str)}
+
+
+def run_case(case: dict[str, Any], base_url: str, headers: dict[str, str], timeout_s: float = 300) -> dict[str, Any]:
+    start = time.time()
+    frames: list[dict[str, Any]] = []
+    error = None
+
+    try:
+        frames = send_streaming_request(base_url, case, headers, timeout_s=timeout_s)
+    except Exception as exc:  # noqa: BLE001 - include per-case failures in the report.
+        error = str(exc)
+
+    duration = time.time() - start
+    stream_timeout = extract_stream_timeout(frames) if frames else False
+    if stream_timeout and error is None:
+        error = f"stream timed out after {timeout_s:.1f}s"
+    actual_query = extract_search_query(frames) if frames else None
+    comparison = compare_queries(case["expected"], actual_query)
+    task_state = extract_task_state(frames) if frames else None
+    tool_calls = extract_tool_calls(frames) if frames else []
+
+    return {
+        "id": case["id"],
+        "description": case.get("description"),
+        "user_prompt": case.get("user_prompt"),
+        "passed": comparison["overall_pass"] and error is None,
+        "duration_s": round(duration, 3),
+        "task_state": task_state,
+        "error": error,
+        "stream_timeout": stream_timeout,
+        "expected_query": case["expected"],
+        "actual_query": actual_query,
+        "comparison": comparison,
+        "tool_calls": tool_calls,
+    }
+
+
+def load_benchmark(path: Path) -> list[dict[str, Any]]:
+    with path.open(encoding="utf-8") as handle:
+        data = json.load(handle)
+    if not isinstance(data, list):
+        raise RuntimeError(f"Benchmark file must contain a JSON array: {path}")
+    return data
+
+
+def print_case_result(index: int, total: int, result: dict[str, Any]) -> None:
+    comparison = result["comparison"]
+    mark = "PASS" if result["passed"] else "FAIL"
+    limit_mark = "ok" if comparison["limit_match"] else "fail"
+    sort_mark = "ok" if comparison["sort_match"] else "fail"
+    prompt = (result.get("user_prompt") or result.get("description") or "")[:52]
+    print(
+        f"[{index}/{total}] {result['id']}: {prompt:<52} {mark} "
+        f"query={comparison['query_match']:.2f} limit={limit_mark} sort={sort_mark} "
+        f"({result['duration_s']:.1f}s)"
+    )
+    if result.get("error"):
+        print(f"  Error: {result['error']}")
+    if comparison["missing_clauses"]:
+        print(f"  Missing: {'; '.join(comparison['missing_clauses'])}")
+    if comparison["extra_clauses"]:
+        print(f"  Extra: {'; '.join(comparison['extra_clauses'])}")
+
+
+def summarize(results: list[dict[str, Any]]) -> dict[str, Any]:
+    total = len(results)
+    passed = sum(1 for result in results if result["passed"])
+    failed = total - passed
+    avg_duration = sum(result["duration_s"] for result in results) / total if total else 0.0
+    return {
+        "total": total,
+        "passed": passed,
+        "failed": failed,
+        "pass_rate": passed / total if total else 0.0,
+        "avg_duration_s": round(avg_duration, 3),
+    }
+
+
+def parse_args(argv: list[str]) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--benchmark", type=Path, default=DEFAULT_BENCHMARK)
+    parser.add_argument("--base-url", default="http://localhost:8080")
+    parser.add_argument("--manifest", default="aem-aia")
+    parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT)
+    parser.add_argument("--case-timeout", type=float, default=300.0)
+    return parser.parse_args(argv)
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = parse_args(argv or sys.argv[1:])
+    run_id = f"eval-{int(time.time())}"
+
+    try:
+        headers = validate_credentials()
+        check_health(args.base_url)
+        cases = load_benchmark(args.benchmark)
+    except Exception as exc:  # noqa: BLE001 - CLI should print clear failures.
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+
+    results = []
+    for index, case in enumerate(cases, 1):
+        result = run_case(case, args.base_url, headers, timeout_s=args.case_timeout)
+        results.append(result)
+        print_case_result(index, len(cases), result)
+
+    summary = summarize(results)
+    output = {
+        "run_id": run_id,
+        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "manifest_id": args.manifest,
+        "summary": summary,
+        "cases": results,
+    }
+    args.output.parent.mkdir(parents=True, exist_ok=True)
+    with args.output.open("w", encoding="utf-8") as handle:
+        json.dump(output, handle, indent=2, sort_keys=True)
+        handle.write("\n")
+
+    print("=== Summary ===")
+    print(f"Passed: {summary['passed']}/{summary['total']} ({summary['pass_rate'] * 100:.1f}%)")
+    print(f"Failed: {summary['failed']}/{summary['total']}")
+    print(f"Avg duration: {summary['avg_duration_s']:.1f}s")
+    print(f"Results: {args.output}")
+    return 0 if summary["failed"] == 0 else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

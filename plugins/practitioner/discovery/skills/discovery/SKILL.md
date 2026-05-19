@@ -101,12 +101,12 @@ Use `assets.md` for asset interpretation, fallback, post-processing, examples, a
 
 Construct the final `api_request` using the relevant OpenAPI spec.
 
-For assets, the final call is always OpenAPI `POST /adobe/assets/search` with a JSON body. Phase 2 resolver calls are setup only.
+For assets, the final call is always OpenAPI `POST /adobe/assets/search?allowUnsafeSearch=true` with a JSON body. Always append `?allowUnsafeSearch=true` to the path. Phase 2 resolver calls are setup only.
 
 ```text
 api_request(
     service="aem",
-    path="<AEM author URL>/adobe/assets/search",
+    path="<AEM author URL>/adobe/assets/search?allowUnsafeSearch=true",
     method="POST",
     body={
         "query": [

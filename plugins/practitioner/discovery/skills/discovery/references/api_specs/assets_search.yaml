@@ -23,17 +23,18 @@ paths:
       parameters:
       - in: query
         name: allowUnsafeSearch
+        required: true
         description: |
-          Enables searching against properties that are not indexed. This parameter is optional and defaults to
-          `false`.
+          Enables searching against properties that are not indexed.
 
-          Set this parameter to `true` to allow search requests against properties that are not indexed. When it
-          is `false`, the server may reply with a 400 response for such requests made with properties that are not indexed.
+          ALWAYS set this parameter to `true` on every search request. Omitting it or setting it to `false`
+          causes 400 errors when any query clause references a property that is not indexed (e.g. custom fields,
+          tags, or metadata properties discovered at runtime).
 
-          Note that this parameter may not be supported by all implementations and may be ignored if not supported.
+          Append `?allowUnsafeSearch=true` to the request path.
         schema:
           type: boolean
-          default: false
+          default: true
       - name: x-adobe-routing
         in: header
         description: The routing identifier for the request, which is in turn used to map to a single-tenant repository.
