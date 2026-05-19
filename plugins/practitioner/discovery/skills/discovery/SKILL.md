@@ -20,7 +20,7 @@ Pick one or more APIs based on the user's intent. **Before calling an API, read 
 
 | API Name | Description | Reference |
 |----------|-------------|-----------|
-| `assets_search` | Broad DAM asset search via QueryBuilder — metadata, tags, paths, dates, MIME types, dimensions, status | `references/api_specs/assets_search.yaml` |
+| `assets_search` | Broad DAM asset search via OpenAPI — metadata, tags, paths, dates, MIME types, dimensions, status | `references/api_specs/assets_search.yaml` |
 | `fragments_search` | Search content fragments by model, status, full-text, tags, locale, date ranges | `references/api_specs/fragments_search.yaml` |
 | `models_search` | Search content fragment models by name, config folder, status, replication status, tags | `references/api_specs/models_search.yaml` |
 | `fragments_list` | List/paginate all content fragments with cursor-based pagination | `references/api_specs/fragments_list.yaml` |
@@ -104,36 +104,36 @@ The discovery plugin's `api_request` PostToolUse hook transforms each raw custom
 
 Carry all resolved tags and useful custom-field matches forward. The LLM sees both custom-field outputs and decides which candidates to use; prefer candidates with `searchIndexed` when deciding final asset-search routing. If a custom-field output is `[]`, proceed without matches from that endpoint. If it is an error JSON, surface the error context and do not use that endpoint for filters.
 
-**Note:** Some custom fields are of type `tag` — they store tag IDs as values. If a resolved tag also matches a tag-type custom field, consider assigning the tag ID as that field's value instead of (or in addition to) using it as a `tagid` predicate. Prefer `tagid` predicates by default; treat custom-field assignment as an alternative if `tagid` yields 0 results (see Level 3 in retry strategies).
+**Note:** Some custom fields are of type `tag` — they store tag IDs as values. If a resolved tag also matches a tag-type custom field, consider assigning the tag ID as that field's value instead of (or in addition to) using the standard asset tag field. Prefer the standard asset tag field by default; treat custom-field assignment as an alternative if the tag filter yields 0 results (see Level 3 in retry strategies).
 
 #### Assigning values to custom fields
 
-The custom-field hook output returns **only field names/paths** (AEM metadata schema custom fields) — it does NOT return values. You must decide which value from the user's query belongs to each matched field, then pair them as `(field, value)` property filters.
+The custom-field hook output returns **only field names/paths** (AEM metadata schema custom fields) — it does NOT return values. You must decide which value from the user's query belongs to each matched field, then pair them as `(field, value)` metadata filters.
 
 Procedure:
 
-1. For each returned custom field, inspect its name, label, and — if present — its allowed values or field type from the tool output. Each field also includes a `searchIndexed` flag (`true` or `false`). Carry this flag forward with the `(field, value)` pair — Phase 4 uses it to decide routing: indexed fields (`true`) go to fulltext only; non-indexed fields (`false`) go to both fulltext and property predicate.
+1. For each returned custom field, inspect its name, label, and — if present — its allowed values or field type from the tool output. Each field also includes a `searchIndexed` flag (`true` or `false`). Carry this flag forward with the `(field, value)` pair — Phase 4 uses it to decide routing: indexed fields (`true`) go to a `FULLTEXT` match only; non-indexed fields (`false`) go to both a `FULLTEXT` match and an OpenAPI `term` filter.
 2. Map terms from the user's query to the most appropriate field based on semantic fit (e.g. a color word → a "color" field, a campaign name → a "campaign" field, a status word → a "status" field).
 3. Do **not** reuse a term across multiple fields, and do **not** emit a filter for a field with no clear value match — drop the field instead.
 4. If the user gives an explicit value (e.g. `status=approved`), use it verbatim. Otherwise pick the closest term from the query.
 5. Normalize case/format to match the field's expected value (booleans as `true`/`false`, enums exactly as defined).
 
-#### Term consumption — what gets removed from fulltext
+#### Term consumption — what gets removed from text search
 
-When a custom field match consumes terms from the user's query, those terms must be tracked and removed from fulltext in Phase 4. Two kinds of terms get consumed:
+When a custom field match consumes terms from the user's query, those terms must be tracked and removed from the general `FULLTEXT` match in Phase 4. Two kinds of terms get consumed:
 
-- **Field-identifying terms:** terms that matched the field's name or label and helped identify WHICH field to use. These are NOT search terms — they describe the field, not the content. Remove them from fulltext.
-- **Value terms:** terms assigned as the field's value. These are routed by `searchIndexed` in Phase 4 (may or may not appear in fulltext depending on the flag).
+- **Field-identifying terms:** terms that matched the field's name or label and helped identify WHICH field to use. These are NOT search terms — they describe the field, not the content. Remove them from the general `FULLTEXT` match.
+- **Value terms:** terms assigned as the field's value. These are routed by `searchIndexed` in Phase 4 (may or may not appear in text search depending on the flag).
 
 Example — user: "find product photos with color blue"
 - The custom-field hook returns field `pfe:primary-color` (label: "Color")
-- "color" is the **field-identifying term** — it matched the field label. **Remove from fulltext.**
+- "color" is the **field-identifying term** — it matched the field label. **Remove from the general `FULLTEXT` match.**
 - "blue" is the **value term** — assigned to the field. Routed by `searchIndexed` in Phase 4.
-- Remaining for fulltext: `"product photos"` (unresolved terms only).
+- Remaining general `FULLTEXT` match text: `"product photos"` (unresolved terms only).
 
-Each resulting `(field_path, value, searchIndexed)` tuple is routed in Phase 4 based on its `searchIndexed` flag: indexed fields (`true`) go to fulltext only; non-indexed fields (`false`) become a property predicate (e.g. `N_property=<field_path>` + `N_property.value=<value>`) AND their value is copied into fulltext.
+Each resulting `(field_path, value, searchIndexed)` tuple is routed in Phase 4 based on its `searchIndexed` flag: indexed fields (`true`) go to `FULLTEXT` only; non-indexed fields (`false`) become an OpenAPI `term` filter AND their value is copied into a `FULLTEXT` match.
 
-Terms that could not be mapped to a tag or a custom field stay in the query string for use as `fulltext` in Phase 4. Field-identifying terms consumed by custom field matching do NOT stay in fulltext.
+Terms that could not be mapped to a tag or a custom field stay in the query string for use in a `FULLTEXT` match in Phase 4. Field-identifying terms consumed by custom field matching do NOT stay in text search.
 
 ### Phase 3: Read API Spec
 
@@ -153,43 +153,118 @@ The spec defines all available parameters, request format, and response schema �
 
 ### Phase 4: Build and Execute Request
 
-Construct the `api_request` call using parameters and schemas from the spec.
+Construct the `api_request` call using the parameters and schemas from the spec. For assets, final search is OpenAPI `POST /adobe/assets/search` with a JSON body; the Phase 2 resolver calls are setup only and are not the final asset search API.
 
-**Partition every term in the query into exactly one bucket — no term appears in more than one:**
+**Partition every term in the query into exactly one bucket — no term appears in more than one general bucket:**
 
-| Bucket | Source | Maps to |
-|--------|--------|---------|
-| Tags | Resolved by `api_request` tag search and the discovery PostToolUse hook | `tagid` predicates (`assets_search`) or `tags` param (`fragments_search`) |
+| Bucket | Source | Maps to for `assets_search` |
+|--------|--------|-----------------------------|
+| Tags | Resolved by `api_request` tag search and the discovery PostToolUse hook | `term` on `assetMetadata.cq:tags` |
 | Custom fields | `(field, value, searchIndexed)` tuples from Phase 2 | routed by `searchIndexed` flag — see pre-flight table below |
-| Fulltext | Everything NOT resolved above | `fulltext` parameter |
+| Text search | Everything NOT resolved above | `match` with `mode: "FULLTEXT"` |
 
-**Rule: if a term was resolved as a tag OR consumed as a field-identifying term for a custom field (see Phase 2), remove it from `fulltext`. Only truly unresolved terms go into `fulltext`.**
+**Rule: if a term was resolved as a tag OR consumed as a field-identifying term for a custom field (see Phase 2), remove it from the general `FULLTEXT` match. Only truly unresolved terms go into that match.**
+
+#### OpenAPI Asset Search Shape
+
+Use `method="POST"` and pass a JSON `body`:
+
+```text
+api_request(
+    service="aem",
+    path="<AEM author URL>/adobe/assets/search",
+    method="POST",
+    body={
+        "query": [
+            {"match": {"text": "product photos", "mode": "FULLTEXT"}},
+            {"term": {"assetMetadata.cq:tags": ["properties:season/holiday"]}},
+            {"term": {"repositoryMetadata.dc:format": ["image/jpeg", "image/png"]}},
+        ],
+        "limit": 20,
+    },
+)
+```
+
+Search mode mapping:
+
+- Default user text → `{"match": {"text": "...", "mode": "FULLTEXT"}}`
+- Theme and theme phrase semantic text → `{"match": {"text": "...", "mode": "HYBRID"}}`
+- Do not encode semantic search with a literal `~fulltext` marker.
+
+OpenAPI clause limits are hard spec limits:
+
+- Top-level `query` has `maxItems: 5`; clauses in this array are AND-combined.
+- Every `and` and `or` has `maxItems: 5`.
+- `not` has `maxItems: 1`.
+- A `term` clause supports one field only and up to 20 values for that field.
+- When more clauses are needed, recursively nest/chunk them so no `query`, `and`, or `or` array has more than 5 children.
+
+Example chunking for 8 filters:
+
+```json
+{
+  "and": [
+    {"and": [{"term": {"field1": ["a"]}}, {"term": {"field2": ["b"]}}, {"term": {"field3": ["c"]}}, {"term": {"field4": ["d"]}}, {"term": {"field5": ["e"]}}]},
+    {"and": [{"term": {"field6": ["f"]}}, {"term": {"field7": ["g"]}}, {"term": {"field8": ["h"]}}]}
+  ]
+}
+```
+
+#### Asset Field Mapping
+
+Use these OpenAPI fields for common extracted asset filters:
+
+| User intent / extracted filter | OpenAPI clause |
+|--------------------------------|----------------|
+| Resolved AEM tag ID | `{"term": {"assetMetadata.cq:tags": ["namespace:path"]}}` |
+| Exact MIME types | `{"term": {"repositoryMetadata.dc:format": ["image/jpeg"]}}` |
+| Wildcard MIME type such as `image/*` or `image/%` | `{"match": {"fields": ["repositoryMetadata.dc:format"], "text": "image/", "operator": "startsWith", "mode": "FULLTEXT"}}` |
+| Author folder/path when supported | `{"term": {"repositoryMetadata.repo:ancestors": ["<ancestor-or-folder-value>"]}}` |
+| Delivery path-derived keyword mapping only | `{"term": {"assetMetadata.xcm:keywords": ["<path-derived-keyword>"]}}` |
+| Created / modified dates | `{"range": {"repositoryMetadata.repo:createDate": {"gte": "2025-12-01T00:00:00.000Z"}}}` or `repo:modifyDate` |
+| Approval status on author | `{"term": {"assetMetadata.dam:status": ["approved"]}}` |
+| Approval status on delivery | `{"term": {"assetMetadata.dam:assetStatus": ["approved"]}}` |
+| Asset UUID / `jcr:uuid` | `{"term": {"assetId": ["urn:aaid:aem:<uuid>"]}}` |
+
+Custom metadata path mapping:
+
+- `jcr:content/metadata/<field>` → `assetMetadata.<field>`
+- `jcr:*` or `repo:*` → `repositoryMetadata.<field>`
+- everything else → `assetMetadata.<field>`
+
+Sort mapping:
+
+- `created` → `repositoryMetadata.repo:createDate`
+- `modified` → `repositoryMetadata.repo:modifyDate`
+- `name` → `repositoryMetadata.repo:name`
+- `title` → `assetMetadata.dc:title`
+- `fileSize` → `repositoryMetadata.repo:size`
 
 #### Pre-flight: Index-aware field routing
 
-Before building predicates from custom-field matches, check each field's `searchIndexed` flag (returned by the `searchableproperties` hook output):
+Before building metadata clauses from custom-field matches, check each field's `searchIndexed` flag (returned by the `searchableproperties` hook output):
 
-| `searchIndexed` | Fulltext | Property predicate | Why |
-|-----------------|----------|--------------------|-----|
-| `true` | YES — add value to `fulltext` | NO — not needed | Field is in search index. Fulltext covers it. Adding a property predicate is redundant. |
-| `false` | YES — add value to `fulltext` | YES — add `N_property` / `N_property.value` | Field is NOT in index. Fulltext narrows candidates (fast), property predicate enforces exact match on small set. Without fulltext, property-only scan would timeout. |
+| `searchIndexed` | Text search | OpenAPI term filter | Why |
+|-----------------|-------------|---------------------|-----|
+| `true` | YES — add value to a `FULLTEXT` match | NO — not needed | Field is in the search index. Text search covers it. Adding an exact metadata filter is redundant. |
+| `false` | YES — add value to a `FULLTEXT` match | YES — add `term` on the mapped OpenAPI metadata field | Field is NOT in the search index. Text search narrows candidates, and the term filter enforces the exact value. |
 
-If ALL matched custom fields are `searchIndexed: true`, there are no property predicates from custom fields — everything goes through fulltext. This is expected and optimal.
+If ALL matched custom fields are `searchIndexed: true`, there are no metadata `term` filters from custom fields — everything goes through text search. This is expected and optimal.
 
-**Performance rule for non-indexed fields:** Custom fields with `searchIndexed: false` need BOTH a property predicate (for exact match) AND their value copied into `fulltext` (to narrow candidates via the index first). Without the fulltext copy, the property predicate alone triggers a full repository scan → timeout. Indexed fields (`searchIndexed: true`) go into `fulltext` only — the index handles them, no property predicate needed.
+**Performance rule for non-indexed fields:** Custom fields with `searchIndexed: false` need BOTH a metadata `term` filter and their value copied into a `FULLTEXT` match. Without the text-search copy, an unsafe metadata-only query may be rejected or run too broadly. Indexed fields (`searchIndexed: true`) go into `FULLTEXT` only.
 
-**Critical: fulltext must never be empty when non-indexed property predicates exist.** If Phase 2 consumed all user terms into tags and custom fields, fulltext may be empty at this point. When routing non-indexed fields (`searchIndexed: false`), their values MUST still be added to `fulltext` — this creates the fulltext parameter, not just appends to it. A query with non-indexed property predicates and no fulltext will timeout. Queries with only tag predicates and no property predicates can have empty fulltext — tags are indexed and don't need fulltext support.
+**Critical: text search must not be empty when non-indexed metadata filters exist.** If Phase 2 consumed all user terms into tags and custom fields, the general `FULLTEXT` match may be empty at this point. When routing non-indexed fields (`searchIndexed: false`), their values MUST still be added to a `FULLTEXT` match. Queries with only tag filters and no non-indexed metadata filters can omit text search.
 
-> Important: do not apply this duplication to tag values (tags are indexed via `tagid` predicates — duplicating into fulltext would hurt, not help).
+> Important: do not apply this duplication to tag values. Tags use `assetMetadata.cq:tags`; duplicating tag IDs into text search hurts relevance.
 
 Example — user: "find cat assets with summit-language german and color red"
-- Tag resolved: `cat` → `tagid` predicate (NOT in fulltext)
-- Custom field `pfe:summit-language` (`searchIndexed: false`) = `german` → property predicate AND `german` added to `fulltext`
-- Custom field `pfe:color` (`searchIndexed: true`) = `red` → `red` added to `fulltext` only, NO property predicate
-- Final `fulltext`: `"german red"` (non-indexed field value + indexed field value)
-- Property predicates: only `pfe:summit-language=german` (the non-indexed one)
+- Tag resolved: `cat` → `{"term": {"assetMetadata.cq:tags": ["<resolved tag id>"]}}` (NOT in text search)
+- Custom field `pfe:summit-language` (`searchIndexed: false`) = `german` → `term` filter AND `german` added to `FULLTEXT`
+- Custom field `pfe:color` (`searchIndexed: true`) = `red` → `red` added to `FULLTEXT` only, NO `term` filter
+- Final text clause: `{"match": {"text": "german red", "mode": "FULLTEXT"}}`
+- Metadata term filters: tag field and non-indexed `assetMetadata.pfe:summit-language`
 
-- Apply any additional filters (dates, paths, MIME types, etc.) based on the user's query and the spec
+Apply any additional filters (dates, paths, MIME types, dimensions, approval status, etc.) based on the user's query and the spec.
 
 ## Runtime AEM Server Selection
 
@@ -201,14 +276,20 @@ Example — user: "find cat assets with summit-language german and color red"
 ```
 api_request(
     service="aem",
-    path="https://author-p123-e456-cmstg.adobeaemcloud.com/api/assets/search",
-    method="GET",
+    path="https://author-p123-e456-cmstg.adobeaemcloud.com/adobe/assets/search",
+    method="POST",
+    body={
+        "query": [
+            {"match": {"text": "holiday product photos", "mode": "FULLTEXT"}}
+        ],
+        "limit": 20,
+    },
 )
 ```
 
 ### Phase 5: Present Results
 
-Before showing results, briefly explain the query that was executed: which terms resolved as tags, which as custom fields (with their assigned values), and what went into fulltext. Then present results as plain markdown text. If pagination is available, offer to fetch more.
+Before showing results, briefly explain the query that was executed: which terms resolved as tags, which as custom fields (with their assigned values), and what went into `FULLTEXT` or `HYBRID` matches. Then present results as plain markdown text. If pagination is available, offer to fetch more.
 
 ### Phase 6: Retry (only if 0 results)
 

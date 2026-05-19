@@ -5,12 +5,12 @@
         "matcher": "api_request",
         "hooks": [
           {
-            "type": "python",
-            "callable_name": "aem_tag_match_pre_tool",
+            "type": "command",
             "if_condition": {
               "field": "service",
               "pattern": "aem"
             },
+            "command": "python3 ${AGENT_PLUGIN_ROOT}/hooks/scripts/aem_tag_match_pre_tool.py",
             "timeout": 5
           }
         ],
