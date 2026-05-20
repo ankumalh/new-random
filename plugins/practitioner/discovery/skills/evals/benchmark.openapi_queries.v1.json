@@ -2,7 +2,7 @@
   {
     "id": "ADV-A-001",
     "description": "Show all assets and content fragments in the folder 'agent-test' modified between December 1st, 2025 and April 1st, 2026.",
-    "user_prompt": "Show all assets and content fragments in the folder 'agent-test' modified between December 1st, 2025 and April 1st, 2026.",
+    "user_prompt": "Show all assets and content fragments in the folder 'agent-test' modified between December 1st, 2025 and April 1st, 2026. https://author-p102255-e237034-cmstg.adobeaemcloud.com/",
     "expected": {
       "query": [
         {
@@ -44,7 +44,7 @@
   {
     "id": "ADV-A-002",
     "description": "Find all content fragments in the folder 'agent-test' that talk about adventure",
-    "user_prompt": "Find all content fragments in the folder 'agent-test' that talk about adventure",
+    "user_prompt": "Find all content fragments in the folder 'agent-test' that talk about adventure https://author-p102255-e237034-cmstg.adobeaemcloud.com/",
     "expected": {
       "query": [
         {
@@ -91,7 +91,7 @@
   {
     "id": "ADV-A-003",
     "description": "Find all SVG files in folder 'agent-test'",
-    "user_prompt": "Show all SVG files in the folder 'agent-test'.",
+    "user_prompt": "Show all SVG files in the folder 'agent-test'. https://author-p102255-e237034-cmstg.adobeaemcloud.com/",
     "expected": {
       "query": [
         {
@@ -131,7 +131,7 @@
   {
     "id": "ADV-B-004",
     "description": "Show all lifestyle images in the folder 'agent-test'.",
-    "user_prompt": "Show all lifestyle images in the folder 'agent-test'.",
+    "user_prompt": "Show all lifestyle images in the folder 'agent-test' https://author-p102255-e237034-cmstg.adobeaemcloud.com/",
     "expected": {
       "query": [
         {
@@ -181,7 +181,7 @@
   {
     "id": "ADV-B-005",
     "description": "Find product packaging PNG images with specific width",
-    "user_prompt": "Show all product packaging PNG images at least 2000px wide in the folder 'agent-test'.",
+    "user_prompt": "Show all product packaging PNG images at least 2000px wide in the folder 'agent-test'. https://author-p102255-e237034-cmstg.adobeaemcloud.com/",
     "expected": {
       "query": [
         {
@@ -235,7 +235,7 @@
   {
     "id": "ADV-B-006",
     "description": "Find PDF assets created by pmodi@adobe.com modified after 2025-01-01, sorted by most recently modified.",
-    "user_prompt": "Find PDF assets created by pmodi@adobe.com modified after 2025-01-01, sorted by most recently modified. only include assets in the folder 'agent-test'",
+    "user_prompt": "Find PDF assets created by pmodi@adobe.com modified after 2025-01-01, sorted by most recently modified. only include assets in the folder 'agent-test' https://author-p102255-e237034-cmstg.adobeaemcloud.com/",
     "expected": {
       "query": [
         {
@@ -297,7 +297,7 @@
   {
     "id": "ADV-B-007",
     "description": "Find cafe images in the folder 'agent-test' smaller than 3000px in width but larger than 2800px.",
-    "user_prompt": "Find cafe images in the folder 'agent-test' smaller than 3000px in width but larger than 2800px.",
+    "user_prompt": "Find cafe images in the folder 'agent-test' smaller than 3000px in width but larger than 2800px. https://author-p102255-e237034-cmstg.adobeaemcloud.com/",
     "expected": {
       "query": [
         {
@@ -356,7 +356,7 @@
   {
     "id": "ADV-C-009",
     "description": "Find images tagged 'office' in folder 'agent-test'",
-    "user_prompt": "Show all images tagged 'office' in the folder 'agent-test'.",
+    "user_prompt": "Show all images tagged 'office' in the folder 'agent-test'. https://author-p102255-e237034-cmstg.adobeaemcloud.com/",
     "expected": {
       "query": [
         {
@@ -377,12 +377,9 @@
           }
         },
         {
-          "match": {
-            "text": "office",
-            "mode": "FULLTEXT",
-            "fields": [
-              "assetMetadata.xcm:keywords",
-              "repositoryMetadata.repo:labels"
+          "term": {
+            "assetMetadata.cq:tags": [
+              "frescopa:images/office"
             ]
           }
         }
@@ -397,8 +394,7 @@
           "repositoryMetadata.repo:createDate",
           "repositoryMetadata.repo:modifyDate",
           "assetMetadata.dc:title",
-          "assetMetadata.xcm:keywords",
-          "repositoryMetadata.repo:labels"
+          "assetMetadata.cq:tags"
         ]
       }
     },
@@ -412,7 +408,7 @@
   {
     "id": "ADV-C-010",
     "description": "I want videos that show coffee beans",
-    "user_prompt": "I want videos that show coffee beans. only include the ones in the folder agent-test",
+    "user_prompt": "I want videos that show coffee beans. only include the ones in the folder agent-test https://author-p102255-e237034-cmstg.adobeaemcloud.com/",
     "expected": {
       "query": [
         {
@@ -462,7 +458,7 @@
   {
     "id": "ADV-E-013",
     "description": "Fetch the asset with name Houseblend.",
-    "user_prompt": "Fetch the asset Houseblend. Only include assets from the folder 'agent-test'",
+    "user_prompt": "Fetch the asset Houseblend. Only include assets from the folder 'agent-test' https://author-p102255-e237034-cmstg.adobeaemcloud.com/",
     "expected": {
       "query": [
         {
@@ -505,7 +501,7 @@
   {
     "id": "ADV-F-014",
     "description": "Find video assets larger than 10 GB.",
-    "user_prompt": "Find video assets larger than 10 GB.",
+    "user_prompt": "Find video assets larger than 10 GB. https://author-p102255-e237034-cmstg.adobeaemcloud.com/",
     "expected": {
       "query": [
         {
@@ -550,7 +546,7 @@
   {
     "id": "ADV-F-015",
     "description": "Find assets created yesterday and last year.",
-    "user_prompt": "Find assets created yesterday and last year.",
+    "user_prompt": "Find assets created yesterday and last year. https://author-p102255-e237034-cmstg.adobeaemcloud.com/",
     "expected": {
       "query": [
         {
@@ -593,7 +589,7 @@
   {
     "id": "ADV-DUP-016",
     "description": "Verify no duplicate assets are returned (regression test)",
-    "user_prompt": "Show all images in the folder 'agent-test'.",
+    "user_prompt": "Show all images in the folder 'agent-test'. https://author-p102255-e237034-cmstg.adobeaemcloud.com/",
     "expected": {
       "query": [
         {
@@ -639,7 +635,7 @@
   {
     "id": "ADV-G-017",
     "description": "Find DM with OpenAPI approved assets in a specific date range from agent-test folder",
-    "user_prompt": "Find DM with OpenAPI approved assets between December 1st, 2025 and April 1st, 2026 from the agent-test folder",
+    "user_prompt": "Find DM with OpenAPI approved assets between December 1st, 2025 and April 1st, 2026 from the agent-test folder https://author-p102255-e237034-cmstg.adobeaemcloud.com/",
     "expected": {
       "query": [
         {
@@ -692,7 +688,7 @@
   {
     "id": "ADV-G-018",
     "description": "Find Scene7 published assets in a specific date range from agent-test folder",
-    "user_prompt": "Find Scene7 published assets between December 1st, 2025 and April 1st, 2026 from the agent-test folder",
+    "user_prompt": "Find Scene7 published assets between December 1st, 2025 and April 1st, 2026 from the agent-test folder https://author-p102255-e237034-cmstg.adobeaemcloud.com/",
     "expected": {
       "query": [
         {
@@ -750,7 +746,7 @@
   {
     "id": "ADV-G-019",
     "description": "Generic published query should trigger clarifying question",
-    "user_prompt": "Find published assets from December 2025",
+    "user_prompt": "Find published assets from December 2025 https://author-p102255-e237034-cmstg.adobeaemcloud.com/",
     "expected": {
       "query": [
         {
@@ -789,7 +785,7 @@
   {
     "id": "ADV-G-020",
     "description": "Find AEM published assets in a specific date range - some assets will NOT have Dynamic Media URLs",
-    "user_prompt": "Find assets published to AEM in December 2025 from the agent-test folder",
+    "user_prompt": "Find assets published to AEM in December 2025 from the agent-test folder https://author-p102255-e237034-cmstg.adobeaemcloud.com/",
     "expected": {
       "query": [
         {
@@ -835,7 +831,7 @@
   {
     "id": "ADV-H-021",
     "description": "Find all Photoshop/PSD files in folder 'agent-test' (validates extended mimetype: PSD)",
-    "user_prompt": "Show all Photoshop PSD files in the folder 'agent-test'.",
+    "user_prompt": "Show all Photoshop PSD files in the folder 'agent-test'. https://author-p102255-e237034-cmstg.adobeaemcloud.com/",
     "expected": {
       "query": [
         {
@@ -879,7 +875,7 @@
   {
     "id": "ADV-H-022",
     "description": "Find all PDF files in folder 'agent-test' (validates application/pdf filter)",
-    "user_prompt": "Show all PDF files in the folder 'agent-test'.",
+    "user_prompt": "Show all PDF files in the folder 'agent-test'. https://author-p102255-e237034-cmstg.adobeaemcloud.com/",
     "expected": {
       "query": [
         {
@@ -921,7 +917,7 @@
   {
     "id": "ADV-H-023",
     "description": "Find all video files in folder 'agent-test' (validates video/% filter)",
-    "user_prompt": "Show all video files in the folder 'agent-test'.",
+    "user_prompt": "Show all video files in the folder 'agent-test'. https://author-p102255-e237034-cmstg.adobeaemcloud.com/",
     "expected": {
       "query": [
         {
@@ -966,7 +962,7 @@
   {
     "id": "ADV-H-024",
     "description": "Find all font files in folder 'agent-test' (validates font filter)",
-    "user_prompt": "Find all font files in folder 'agent-test'",
+    "user_prompt": "Find all font files in folder 'agent-test' https://author-p102255-e237034-cmstg.adobeaemcloud.com/",
     "expected": {
       "query": [
         {
@@ -1011,7 +1007,7 @@
   {
     "id": "ADV-I-027",
     "description": "Find assets with campaign name 'office-coffee-day' inside agent-test folder",
-    "user_prompt": "Find me assets with campaign name as 'office-coffee-day' inside agent-test folder",
+    "user_prompt": "Find me assets with campaign name as 'office-coffee-day' inside agent-test folder https://author-p102255-e237034-cmstg.adobeaemcloud.com/",
     "expected": {
       "query": [
         {
@@ -1054,7 +1050,7 @@
   {
     "id": "ADV-I-028",
     "description": "Find assets with product view type 'front' inside agent-test folder",
-    "user_prompt": "Get me assets with product view type as front inside agent-test folder",
+    "user_prompt": "Get me assets with product view type as front inside agent-test folder https://author-p102255-e237034-cmstg.adobeaemcloud.com/",
     "expected": {
       "query": [
         {
@@ -1140,7 +1136,7 @@
   {
     "id": "ADV-I-030",
     "description": "Find assets scheduled to be published during April 2026 inside agent-test folder",
-    "user_prompt": "Find assets inside agent-test folder which are scheduled to be published during april 2026",
+    "user_prompt": "Find assets inside agent-test folder which are scheduled to be published during april 2026 https://author-p102255-e237034-cmstg.adobeaemcloud.com/",
     "expected": {
       "query": [
         {
@@ -1184,7 +1180,7 @@
   {
     "id": "ADV-I-031",
     "description": "Find marketing PDF assets with target audience Indian Urban Men inside agent-test folder",
-    "user_prompt": "get me marketing pdf assets with target audience as 'Indian Urban Men' inside agent-test folder",
+    "user_prompt": "get me marketing pdf assets with target audience as 'Indian Urban Men' inside agent-test folder https://author-p102255-e237034-cmstg.adobeaemcloud.com/",
     "expected": {
       "query": [
         {
@@ -1367,7 +1363,7 @@
   {
     "id": "ADV-I-036",
     "description": "Find assets related to car racing industry inside agent-test folder",
-    "user_prompt": "get assets related to car racing industry inside agent-test folder",
+    "user_prompt": "get assets related to car racing industry inside agent-test folder https://author-p102255-e237034-cmstg.adobeaemcloud.com/",
     "expected": {
       "query": [
         {
@@ -1410,7 +1406,7 @@
   {
     "id": "ADV-J-036",
     "description": "Find all expired assets in folder 'agent-test'",
-    "user_prompt": "Find all expired assets in the folder 'agent-test'",
+    "user_prompt": "Find all expired assets in the folder 'agent-test' https://author-p102255-e237034-cmstg.adobeaemcloud.com/",
     "expected": {
       "query": [
         {
@@ -1453,7 +1449,7 @@
   {
     "id": "ADV-J-037",
     "description": "Find PDFs in agent-test with fewer than 10 pages",
-    "user_prompt": "Find all PDFs in the 'agent-test' folder with fewer than 10 pages",
+    "user_prompt": "Find all PDFs in the 'agent-test' folder with fewer than 10 pages https://author-p102255-e237034-cmstg.adobeaemcloud.com/",
     "expected": {
       "query": [
         {
@@ -1509,13 +1505,13 @@
       "skill": "content_discovery",
       "content_type": "asset",
       "test_type": "pdf_page_count_filter",
-      "purpose": "Validates pdf_page_count_filter with a 'less than' operator. PDFs are fetched first then post-filtered by page count — tests that only PDFs under 10 pages are returned. exact_count: 5 discriminates; a wrong operator or missing filter returns more."
+      "purpose": "Validates pdf_page_count_filter with a 'less than' operator. PDFs are fetched first then post-filtered by page count \u2014 tests that only PDFs under 10 pages are returned. exact_count: 5 discriminates; a wrong operator or missing filter returns more."
     }
   },
   {
     "id": "ADV-J-040",
     "description": "Find assets in agent-test with no expiration date set (empty prism:expirationDate)",
-    "user_prompt": "Find assets in the 'agent-test' folder with no expiration date set",
+    "user_prompt": "Find assets in the 'agent-test' folder with no expiration date set https://author-p102255-e237034-cmstg.adobeaemcloud.com/",
     "expected": {
       "query": [
         {
@@ -1554,13 +1550,13 @@
       "skill": "content_discovery",
       "content_type": "asset",
       "test_type": "empty_property_filter",
-      "purpose": "Validates empty_props extraction for 'no expiration date set' — must route to a NOT-exists check, not a value filter. The vast majority of assets in agent-test lack an expiration date, so min_assets: 20 is easily met when the filter is correctly applied."
+      "purpose": "Validates empty_props extraction for 'no expiration date set' \u2014 must route to a NOT-exists check, not a value filter. The vast majority of assets in agent-test lack an expiration date, so min_assets: 20 is easily met when the filter is correctly applied."
     }
   },
   {
     "id": "ADV-K-042",
     "description": "Find Dynamic Media published assets in agent-test (DM_PUBLISHED filter, distinct from SCENE7_PUBLISHED)",
-    "user_prompt": "Find Dynamic Media published assets in the 'agent-test' folder",
+    "user_prompt": "Find Dynamic Media published assets in the 'agent-test' folder https://author-p102255-e237034-cmstg.adobeaemcloud.com/",
     "expected": {
       "query": [
         {
@@ -1623,7 +1619,7 @@
   {
     "id": "ADV-L-045",
     "description": "Find images in agent-test created between January 1, 2025 and January 1, 2026",
-    "user_prompt": "Find images in the 'agent-test' folder created between January 1, 2025 and January 1, 2026",
+    "user_prompt": "Find images in the 'agent-test' folder created between January 1, 2025 and January 1, 2026 https://author-p102255-e237034-cmstg.adobeaemcloud.com/",
     "expected": {
       "query": [
         {
@@ -1675,8 +1671,8 @@
   },
   {
     "id": "ADV-L-046",
-    "description": "Find assets in agent-test from 2025 — ambiguous date phrase defaults to CREATION_DATE",
-    "user_prompt": "Find assets in the 'agent-test' folder from 2025",
+    "description": "Find assets in agent-test from 2025 \u2014 ambiguous date phrase defaults to CREATION_DATE",
+    "user_prompt": "Find assets in the 'agent-test' folder from 2025 https://author-p102255-e237034-cmstg.adobeaemcloud.com/",
     "expected": {
       "query": [
         {
@@ -1719,7 +1715,7 @@
   {
     "id": "ADV-L-047",
     "description": "Find all rejected assets in agent-test (approval_filter: rejected variant)",
-    "user_prompt": "Find all rejected assets in the 'agent-test' folder",
+    "user_prompt": "Find all rejected assets in the 'agent-test' folder https://author-p102255-e237034-cmstg.adobeaemcloud.com/",
     "expected": {
       "query": [
         {
@@ -1756,13 +1752,13 @@
       "skill": "content_discovery",
       "content_type": "asset",
       "test_type": "approval_filter_rejected",
-      "purpose": "Validates approval_filter: 'rejected' extraction (distinct from 'approved'). exact_count: 1 is a strong discriminator — if the filter is wrong or missing, 20+ assets are returned instead of 1."
+      "purpose": "Validates approval_filter: 'rejected' extraction (distinct from 'approved'). exact_count: 1 is a strong discriminator \u2014 if the filter is wrong or missing, 20+ assets are returned instead of 1."
     }
   },
   {
     "id": "ADV-M-051",
     "description": "Find images in agent-test between 1 MB and 5 MB in size",
-    "user_prompt": "Find images in the 'agent-test' folder between 1 MB and 5 MB",
+    "user_prompt": "Find images in the 'agent-test' folder between 1 MB and 5 MB https://author-p102255-e237034-cmstg.adobeaemcloud.com/",
     "expected": {
       "query": [
         {
@@ -1816,7 +1812,7 @@
   {
     "id": "ADV-M-052",
     "description": "Find images in agent-test taller than 1000 pixels (HEIGHT dimension filter)",
-    "user_prompt": "Find images in the 'agent-test' folder taller than 1000 pixels",
+    "user_prompt": "Find images in the 'agent-test' folder taller than 1000 pixels https://author-p102255-e237034-cmstg.adobeaemcloud.com/",
     "expected": {
       "query": [
         {
@@ -1868,8 +1864,8 @@
   },
   {
     "id": "ADV-N-053",
-    "description": "Find targetcontenthubimage.png — expect HMAC token in delivery URL (activation_target=contenthub, image)",
-    "user_prompt": "find targetcontenthubimage.png asset in the agent-test folder",
+    "description": "Find targetcontenthubimage.png \u2014 expect HMAC token in delivery URL (activation_target=contenthub, image)",
+    "user_prompt": "find targetcontenthubimage.png asset in the agent-test folder https://author-p102255-e237034-cmstg.adobeaemcloud.com/",
     "expected": {
       "query": [
         {
@@ -1913,8 +1909,8 @@
   },
   {
     "id": "ADV-N-054",
-    "description": "Find targetdeliveryimage.png — expect NO HMAC token in delivery URL (activation_target=delivery, image)",
-    "user_prompt": "find targetdeliveryimage.png asset in the agent-test folder",
+    "description": "Find targetdeliveryimage.png \u2014 expect NO HMAC token in delivery URL (activation_target=delivery, image)",
+    "user_prompt": "find targetdeliveryimage.png asset in the agent-test folder https://author-p102255-e237034-cmstg.adobeaemcloud.com/",
     "expected": {
       "query": [
         {
@@ -1958,8 +1954,8 @@
   },
   {
     "id": "ADV-N-055",
-    "description": "Find targetcontenthubvideo.mp4 — expect HMAC token in delivery URL (activation_target=contenthub, video)",
-    "user_prompt": "find targetcontenthubvideo.mp4 asset in the agent-test folder",
+    "description": "Find targetcontenthubvideo.mp4 \u2014 expect HMAC token in delivery URL (activation_target=contenthub, video)",
+    "user_prompt": "find targetcontenthubvideo.mp4 asset in the agent-test folder https://author-p102255-e237034-cmstg.adobeaemcloud.com/",
     "expected": {
       "query": [
         {
@@ -2003,8 +1999,8 @@
   },
   {
     "id": "ADV-N-056",
-    "description": "Find targetdeliveryvideo.mp4 — expect NO HMAC token in delivery URL (activation_target=delivery, video)",
-    "user_prompt": "find targetdeliveryvideo.mp4 asset in the agent-test folder",
+    "description": "Find targetdeliveryvideo.mp4 \u2014 expect NO HMAC token in delivery URL (activation_target=delivery, video)",
+    "user_prompt": "find targetdeliveryvideo.mp4 asset in the agent-test folder https://author-p102255-e237034-cmstg.adobeaemcloud.com/",
     "expected": {
       "query": [
         {
@@ -2048,8 +2044,8 @@
   },
   {
     "id": "ADV-N-057",
-    "description": "Find targetcontenthub.pdf — expect HMAC token in delivery URL (activation_target=contenthub, PDF)",
-    "user_prompt": "find targetcontenthub.pdf asset in the agent-test folder",
+    "description": "Find targetcontenthub.pdf \u2014 expect HMAC token in delivery URL (activation_target=contenthub, PDF)",
+    "user_prompt": "find targetcontenthub.pdf asset in the agent-test folder https://author-p102255-e237034-cmstg.adobeaemcloud.com/",
     "expected": {
       "query": [
         {
@@ -2093,8 +2089,8 @@
   },
   {
     "id": "ADV-N-058",
-    "description": "Find targetdelivery.pdf — expect NO HMAC token in delivery URL (activation_target=delivery, PDF)",
-    "user_prompt": "find targetdelivery.pdf asset in the agent-test folder",
+    "description": "Find targetdelivery.pdf \u2014 expect NO HMAC token in delivery URL (activation_target=delivery, PDF)",
+    "user_prompt": "find targetdelivery.pdf asset in the agent-test folder https://author-p102255-e237034-cmstg.adobeaemcloud.com/",
     "expected": {
       "query": [
         {

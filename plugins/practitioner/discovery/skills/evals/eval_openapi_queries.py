@@ -12,16 +12,31 @@ import time
 import urllib.error
 import urllib.request
 import uuid
-from datetime import datetime, timezone
+from contextlib import redirect_stdout
 from pathlib import Path
 from typing import Any
 
 
 DEFAULT_BENCHMARK = Path(__file__).with_name("benchmark.openapi_queries.v1.json")
-DEFAULT_OUTPUT = Path(__file__).with_name("eval_results.json")
+DEFAULT_OUTPUT = Path(__file__).with_name("output.json")
 SEARCH_PATH = "/adobe/assets/search"
 ASSETS_SEARCH_SPEC_PATH = "references/api_specs/assets_search.yaml"
 TERMINAL_TASK_STATES = {"completed", "failed", "canceled", "cancelled", "rejected", "input-required", "auth-required"}
+
+
+class TeeWriter:
+    def __init__(self, *streams: Any):
+        self.streams = streams
+
+    def write(self, text: str) -> int:
+        for stream in self.streams:
+            stream.write(text)
+            stream.flush()
+        return len(text)
+
+    def flush(self) -> None:
+        for stream in self.streams:
+            stream.flush()
 
 
 def validate_credentials() -> dict[str, str]:
@@ -747,7 +762,6 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
 
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv or sys.argv[1:])
-    run_id = f"eval-{int(time.time())}"
 
     try:
         headers = validate_credentials()
@@ -758,30 +772,22 @@ def main(argv: list[str] | None = None) -> int:
         print(f"error: {exc}", file=sys.stderr)
         return 2
 
-    results = []
-    for index, case in enumerate(cases, 1):
-        result = run_case(case, args.base_url, headers, timeout_s=args.case_timeout)
-        results.append(result)
-        print_case_result(index, len(cases), result)
-
-    summary = summarize(results)
-    output = {
-        "run_id": run_id,
-        "timestamp": datetime.now(timezone.utc).isoformat(),
-        "manifest_id": args.manifest,
-        "summary": summary,
-        "cases": results,
-    }
     args.output.parent.mkdir(parents=True, exist_ok=True)
     with args.output.open("w", encoding="utf-8") as handle:
-        json.dump(output, handle, indent=2, sort_keys=True)
-        handle.write("\n")
+        with redirect_stdout(TeeWriter(sys.stdout, handle)):
+            results = []
+            for index, case in enumerate(cases, 1):
+                result = run_case(case, args.base_url, headers, timeout_s=args.case_timeout)
+                results.append(result)
+                print_case_result(index, len(cases), result)
 
-    print("=== Summary ===")
-    print(f"Passed: {summary['passed']}/{summary['total']} ({summary['pass_rate'] * 100:.1f}%)")
-    print(f"Failed: {summary['failed']}/{summary['total']}")
-    print(f"Avg duration: {summary['avg_duration_s']:.1f}s")
-    print(f"Results: {args.output}")
+            summary = summarize(results)
+
+            print("=== Summary ===")
+            print(f"Passed: {summary['passed']}/{summary['total']} ({summary['pass_rate'] * 100:.1f}%)")
+            print(f"Failed: {summary['failed']}/{summary['total']}")
+            print(f"Avg duration: {summary['avg_duration_s']:.1f}s")
+            print(f"Results: {args.output}")
     return 0 if summary["failed"] == 0 else 1
 
 

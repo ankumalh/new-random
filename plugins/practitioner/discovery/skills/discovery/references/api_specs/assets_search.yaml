@@ -217,6 +217,8 @@ components:
       allOf:
       - $ref: '#/components/schemas/SearchOperation'
       - type: object
+        required:
+          - projectedFields
         properties:
           projectedFields:
             $ref: '#/components/schemas/ProjectedFields'

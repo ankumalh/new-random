@@ -117,6 +117,17 @@ api_request(
             {"term": {"repositoryMetadata.dc:format": ["image/jpeg", "image/png"]}}
         ],
         "limit": 20,
+        "projectedFields": {
+            "includes": [
+                "repositoryMetadata.repo:name",
+                "repositoryMetadata.repo:path",
+                "assetMetadata.dc:title",
+                "repositoryMetadata.repo:createDate",
+                "repositoryMetadata.repo:modifyDate",
+                "repositoryMetadata.dc:format",
+                "assetMetadata.cq:tags"
+            ]
+        },
     },
 )
 ```

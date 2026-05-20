@@ -319,6 +319,17 @@ class EvalOpenApiQueriesTests(unittest.TestCase):
 
         self.assertEqual(self.eval_module.resolve_eval_id(args), "COFFEE-EVAL-001")
         self.assertEqual(args.output, self.eval_module.DEFAULT_OUTPUT)
+        self.assertEqual(args.output.name, "output.json")
+
+    def test_tee_writer_mirrors_printed_text(self):
+        terminal = io.StringIO()
+        transcript = io.StringIO()
+        writer = self.eval_module.TeeWriter(terminal, transcript)
+
+        print("hello eval", file=writer)
+
+        self.assertEqual(terminal.getvalue(), "hello eval\n")
+        self.assertEqual(transcript.getvalue(), "hello eval\n")
 
     def test_parse_args_keeps_eval_id_flag_support(self):
         args = self.eval_module.parse_args(["--eval-id", "COFFEE-EVAL-001"])
