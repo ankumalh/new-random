@@ -90,7 +90,7 @@ The custom-field PostToolUse hook returns matched fields with `jcr_path`, `field
 
 Wait for Phase 2 to complete before reading references; Phase 2 results affect how final filters are built.
 
-- For assets, read `references/assets.md`, then read `references/api_specs/assets_search.yaml`.
+- For assets, read `references/assets.md`, then read `references/api_specs/assets_search.yaml`. Both reads are mandatory for asset search; do not skip the YAML even if `assets.md` seems sufficient. Reading `assets_search.yaml` once per conversation is enough for subsequent asset searches in the same conversation.
 - For content fragments search, read `references/api_specs/fragments_search.yaml`.
 - For content fragments list/get, read `references/api_specs/fragments_list.yaml` or `references/api_specs/fragments_get.yaml`.
 - For models search/list/get, read the matching model spec in `references/api_specs/`.
@@ -98,6 +98,8 @@ Wait for Phase 2 to complete before reading references; Phase 2 results affect h
 Use `assets.md` for asset interpretation, fallback, post-processing, examples, and presentation rules. Use `assets_search.yaml` as the current OpenAPI contract. Do not rely on examples or local behavior notes being present in the YAML.
 
 ### Phase 4: Build And Execute
+
+**Prerequisite for asset searches:** Do not proceed unless you have read `references/api_specs/assets_search.yaml` in this conversation. This file is the authoritative OpenAPI contract and must be consulted before constructing the first asset search request. If you already read it earlier in the same conversation, reuse that context for later asset search requests instead of reading it again.
 
 Construct the final `api_request` using the relevant OpenAPI spec.
 

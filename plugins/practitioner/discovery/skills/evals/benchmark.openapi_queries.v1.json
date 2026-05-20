@@ -2135,5 +2135,37 @@
       "category": "regression",
       "purpose": "Regression guard: activation_target=delivery PDF must NOT have HMAC token. Validates token logic is consistent for document assets."
     }
+  },
+  {
+    "id": "COFFEE-EVAL-001",
+    "description": "Basic coffee asset lookup against the provided author environment",
+    "user_prompt": "get me coffee assets https://author-p102255-e237034-cmstg.adobeaemcloud.com/",
+    "expected": {
+      "query": [
+        {
+          "match": {
+            "text": "coffee",
+            "mode": "HYBRID"
+          }
+        }
+      ],
+      "limit": 10,
+      "projectedFields": {
+        "includes": [
+          "assetId",
+          "repositoryMetadata.repo:path",
+          "repositoryMetadata.repo:name",
+          "repositoryMetadata.dc:format",
+          "repositoryMetadata.repo:createDate",
+          "repositoryMetadata.repo:modifyDate",
+          "assetMetadata.dc:title"
+        ]
+      }
+    },
+    "metadata": {
+      "skill": "content_discovery",
+      "content_type": "asset",
+      "test_type": "ad_hoc_semantic_asset_search"
+    }
   }
 ]

@@ -1,5 +1,7 @@
 import importlib.util
+import io
 import unittest
+from contextlib import redirect_stdout
 from pathlib import Path
 
 
@@ -295,6 +297,127 @@ class EvalOpenApiQueriesTests(unittest.TestCase):
 
         self.assertEqual(comparison["projected_fields_match"], 1.0)
 
+    def test_filter_benchmark_cases_returns_only_requested_eval_id(self):
+        cases = [
+            {"id": "ADV-A-001"},
+            {"id": "COFFEE-EVAL-001"},
+            {"id": "ADV-A-002"},
+        ]
+
+        filtered = self.eval_module.filter_benchmark_cases(cases, "COFFEE-EVAL-001")
+
+        self.assertEqual(filtered, [{"id": "COFFEE-EVAL-001"}])
+
+    def test_filter_benchmark_cases_raises_for_unknown_eval_id(self):
+        cases = [{"id": "ADV-A-001"}]
+
+        with self.assertRaisesRegex(RuntimeError, "No benchmark case found for eval id: MISSING"):
+            self.eval_module.filter_benchmark_cases(cases, "MISSING")
+
+    def test_parse_args_accepts_positional_eval_id_and_keeps_default_output(self):
+        args = self.eval_module.parse_args(["COFFEE-EVAL-001"])
+
+        self.assertEqual(self.eval_module.resolve_eval_id(args), "COFFEE-EVAL-001")
+        self.assertEqual(args.output, self.eval_module.DEFAULT_OUTPUT)
+
+    def test_parse_args_keeps_eval_id_flag_support(self):
+        args = self.eval_module.parse_args(["--eval-id", "COFFEE-EVAL-001"])
+
+        self.assertEqual(self.eval_module.resolve_eval_id(args), "COFFEE-EVAL-001")
+
+    def test_resolve_eval_id_rejects_conflicting_positional_and_flag_values(self):
+        args = self.eval_module.parse_args(["ADV-A-001", "--eval-id", "COFFEE-EVAL-001"])
+
+        with self.assertRaisesRegex(RuntimeError, "Conflicting eval ids"):
+            self.eval_module.resolve_eval_id(args)
+
+    def test_print_case_result_includes_ordered_tool_call_input_and_output(self):
+        result = {
+            "id": "COFFEE-EVAL-001",
+            "user_prompt": "get me coffee assets",
+            "passed": False,
+            "duration_s": 1.2,
+            "error": None,
+            "comparison": {
+                "query_match": 0.0,
+                "limit_match": False,
+                "sort_match": True,
+                "missing_clauses": [],
+                "extra_clauses": [],
+            },
+            "reference_check": {"missing": []},
+            "tool_calls": [
+                {
+                    "tool": "read",
+                    "status": "passed",
+                    "duration_s": 0.1,
+                    "input": {"path": "references/api_specs/assets_search.yaml"},
+                    "result": {"ok": True},
+                },
+                {
+                    "tool": "api_request",
+                    "method": "POST",
+                    "path": "/adobe/assets/search",
+                    "status": "failed",
+                    "input": {"method": "POST", "path": "/adobe/assets/search"},
+                    "error": "bad request",
+                },
+            ],
+        }
+        output = io.StringIO()
+
+        with redirect_stdout(output):
+            self.eval_module.print_case_result(1, 1, result)
+
+        text = output.getvalue()
+        self.assertIn("Tool calls:", text)
+        self.assertLess(text.index("1. read"), text.index("2. api_request"))
+        self.assertIn("input:", text)
+        self.assertIn('"path": "references/api_specs/assets_search.yaml"', text)
+        self.assertIn("output:", text)
+        self.assertIn('"ok": true', text)
+        self.assertIn("error:", text)
+        self.assertIn("bad request", text)
+
+    def test_print_case_result_includes_stream_events_when_no_tool_calls(self):
+        result = {
+            "id": "COFFEE-EVAL-001",
+            "user_prompt": "get me coffee assets",
+            "passed": False,
+            "duration_s": 1.2,
+            "error": None,
+            "comparison": {
+                "query_match": 0.0,
+                "limit_match": False,
+                "sort_match": True,
+                "missing_clauses": [],
+                "extra_clauses": [],
+            },
+            "reference_check": {"missing": []},
+            "tool_calls": [],
+            "trace_events": [
+                {"kind": "status-update", "state": "working", "final": False, "task_id": "123"},
+                {
+                    "kind": "artifact-update",
+                    "artifact_id": "episode-title-updated",
+                    "name": "Episode Title Updated",
+                    "data": [{"type": "episode-title-updated", "title": "Retrieving coffee assets"}],
+                },
+                {"kind": "status-update", "state": "failed", "final": True, "task_id": "123"},
+            ],
+        }
+        output = io.StringIO()
+
+        with redirect_stdout(output):
+            self.eval_module.print_case_result(1, 1, result)
+
+        text = output.getvalue()
+        self.assertIn("Tool calls: <none emitted by stream>", text)
+        self.assertIn("Stream events:", text)
+        self.assertLess(text.index("1. status-update state=working"), text.index("3. status-update state=failed"))
+        self.assertIn("artifact_id=episode-title-updated", text)
+        self.assertIn('"title": "Retrieving coffee assets"', text)
+
     def test_extracts_final_task_state_from_last_task_payload(self):
         frames = [
             {"result": {"kind": "task", "status": {"state": "working"}}},
@@ -315,6 +438,113 @@ class EvalOpenApiQueriesTests(unittest.TestCase):
         ]
 
         self.assertEqual(self.eval_module.extract_task_state(frames), "completed")
+
+    def test_extracts_terminal_status_update_over_later_working_task_snapshot(self):
+        frames = [
+            {
+                "result": {
+                    "kind": "status-update",
+                    "final": True,
+                    "status": {"state": "failed"},
+                    "taskId": "123",
+                }
+            },
+            {
+                "result": {
+                    "kind": "task",
+                    "id": "123",
+                    "status": {"state": "working"},
+                }
+            },
+        ]
+
+        self.assertEqual(self.eval_module.extract_task_state(frames), "failed")
+
+    def test_collect_trace_events_summarizes_status_and_artifact_updates_in_order(self):
+        frames = [
+            {
+                "result": {
+                    "kind": "status-update",
+                    "final": False,
+                    "status": {"state": "working"},
+                    "taskId": "123",
+                }
+            },
+            {
+                "result": {
+                    "kind": "artifact-update",
+                    "artifact": {
+                        "artifactId": "episode-title-updated",
+                        "name": "Episode Title Updated",
+                        "parts": [
+                            {
+                                "kind": "data",
+                                "data": {"type": "episode-title-updated", "title": "Retrieving coffee assets"},
+                            }
+                        ],
+                    },
+                    "taskId": "123",
+                }
+            },
+        ]
+
+        self.assertEqual(
+            self.eval_module.collect_trace_events(frames),
+            [
+                {"kind": "status-update", "state": "working", "final": False, "task_id": "123"},
+                {
+                    "kind": "artifact-update",
+                    "artifact_id": "episode-title-updated",
+                    "name": "Episode Title Updated",
+                    "task_id": "123",
+                    "data": [{"type": "episode-title-updated", "title": "Retrieving coffee assets"}],
+                },
+            ],
+        )
+
+    def test_reference_check_requires_assets_search_spec_before_asset_post(self):
+        tool_calls = [
+            {
+                "tool": "read",
+                "status": "passed",
+                "path": "/.ao/skills/discovery/references/assets.md",
+                "input": {"path": "/.ao/skills/discovery/references/assets.md"},
+            },
+            {
+                "tool": "api_request",
+                "status": "passed",
+                "method": "POST",
+                "path": "https://author.example.com/adobe/assets/search?allowUnsafeSearch=true",
+                "input": {"method": "POST"},
+            },
+        ]
+
+        check = self.eval_module.validate_required_reference_reads(tool_calls)
+
+        self.assertFalse(check["passed"])
+        self.assertEqual(check["missing"], ["references/api_specs/assets_search.yaml"])
+
+    def test_reference_check_passes_when_assets_search_spec_is_read_first(self):
+        tool_calls = [
+            {
+                "tool": "read",
+                "status": "passed",
+                "path": "/.ao/skills/discovery/references/api_specs/assets_search.yaml",
+                "input": {"path": "/.ao/skills/discovery/references/api_specs/assets_search.yaml"},
+            },
+            {
+                "tool": "api_request",
+                "status": "passed",
+                "method": "POST",
+                "path": "https://author.example.com/adobe/assets/search?allowUnsafeSearch=true",
+                "input": {"method": "POST"},
+            },
+        ]
+
+        check = self.eval_module.validate_required_reference_reads(tool_calls)
+
+        self.assertTrue(check["passed"])
+        self.assertEqual(check["missing"], [])
 
     def test_sse_parser_stops_after_terminal_task_event(self):
         class FakeResponse:

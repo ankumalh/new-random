@@ -20,6 +20,7 @@ from typing import Any
 DEFAULT_BENCHMARK = Path(__file__).with_name("benchmark.openapi_queries.v1.json")
 DEFAULT_OUTPUT = Path(__file__).with_name("eval_results.json")
 SEARCH_PATH = "/adobe/assets/search"
+ASSETS_SEARCH_SPEC_PATH = "references/api_specs/assets_search.yaml"
 TERMINAL_TASK_STATES = {"completed", "failed", "canceled", "cancelled", "rejected", "input-required", "auth-required"}
 
 
@@ -195,6 +196,11 @@ def task_state_from_payload(data: Any) -> str | None:
         return None
 
     task = None
+    if data.get("kind") == "status-update":
+        status = data.get("status")
+        if isinstance(status, dict) and status.get("state"):
+            return status["state"]
+        return data.get("state")
     if data.get("kind") == "task":
         task = data
     elif isinstance(data.get("result"), dict) and data["result"].get("kind") == "task":
@@ -286,6 +292,68 @@ def extract_tool_calls(frames: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return report_calls
 
 
+def tool_call_path(call: dict[str, Any]) -> str:
+    path = call.get("path")
+    if path:
+        return str(path)
+    arguments = call.get("input") if isinstance(call.get("input"), dict) else {}
+    return str(arguments.get("path") or "")
+
+
+def tool_call_method(call: dict[str, Any]) -> str:
+    method = call.get("method")
+    if method:
+        return str(method).upper()
+    arguments = call.get("input") if isinstance(call.get("input"), dict) else {}
+    return str(arguments.get("method") or "").upper()
+
+
+def is_passed_tool_call(call: dict[str, Any]) -> bool:
+    return call.get("status") == "passed"
+
+
+def validate_required_reference_reads(tool_calls: list[dict[str, Any]]) -> dict[str, Any]:
+    """Ensure OpenAPI searches are preceded by their required spec reads."""
+
+    search_call_index = None
+    for index, call in enumerate(tool_calls):
+        if call.get("tool") != "api_request":
+            continue
+        if tool_call_method(call) != "POST":
+            continue
+        if SEARCH_PATH not in tool_call_path(call):
+            continue
+        if not is_passed_tool_call(call):
+            continue
+        search_call_index = index
+
+    if search_call_index is None:
+        return {
+            "passed": True,
+            "required": [],
+            "missing": [],
+            "read_before_search": [],
+        }
+
+    read_before_search = [
+        tool_call_path(call)
+        for call in tool_calls[:search_call_index]
+        if call.get("tool") == "read" and is_passed_tool_call(call)
+    ]
+    required = [ASSETS_SEARCH_SPEC_PATH]
+    missing = [
+        required_path
+        for required_path in required
+        if not any(required_path in read_path for read_path in read_before_search)
+    ]
+    return {
+        "passed": not missing,
+        "required": required,
+        "missing": missing,
+        "read_before_search": read_before_search,
+    }
+
+
 def extract_search_query(frames: list[dict[str, Any]]) -> dict[str, Any] | None:
     matching_bodies: list[dict[str, Any]] = []
 
@@ -317,10 +385,64 @@ def extract_search_query(frames: list[dict[str, Any]]) -> dict[str, Any] | None:
 
 def extract_task_state(frames: list[dict[str, Any]]) -> str | None:
     state = None
+    terminal_state = None
     for frame in frames:
         for data in event_payloads(frame):
-            state = task_state_from_payload(data) or state
-    return state
+            next_state = task_state_from_payload(data)
+            if not next_state:
+                continue
+            state = next_state
+            if next_state in TERMINAL_TASK_STATES:
+                terminal_state = next_state
+    return terminal_state or state
+
+
+def collect_trace_events(frames: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    events = []
+    for frame in frames:
+        result = frame.get("result") if isinstance(frame, dict) else None
+        if not isinstance(result, dict):
+            continue
+        kind = result.get("kind")
+        if kind == "status-update":
+            status = result.get("status") if isinstance(result.get("status"), dict) else {}
+            event = {
+                "kind": kind,
+                "state": status.get("state") or result.get("state"),
+                "final": result.get("final"),
+                "task_id": result.get("taskId"),
+            }
+            if result.get("metadata") is not None:
+                event["metadata"] = result["metadata"]
+            events.append(event)
+            continue
+        if kind == "artifact-update":
+            artifact = result.get("artifact") if isinstance(result.get("artifact"), dict) else {}
+            data_parts = [
+                part["data"]
+                for part in artifact.get("parts", [])
+                if isinstance(part, dict) and part.get("data") is not None
+            ]
+            events.append(
+                {
+                    "kind": kind,
+                    "artifact_id": artifact.get("artifactId"),
+                    "name": artifact.get("name"),
+                    "task_id": result.get("taskId"),
+                    "data": data_parts,
+                }
+            )
+            continue
+        if kind == "task":
+            status = result.get("status") if isinstance(result.get("status"), dict) else {}
+            events.append(
+                {
+                    "kind": kind,
+                    "state": status.get("state") or result.get("state"),
+                    "task_id": result.get("id") or result.get("taskId"),
+                }
+            )
+    return events
 
 
 def extract_stream_timeout(frames: list[dict[str, Any]]) -> bool:
@@ -458,16 +580,18 @@ def run_case(case: dict[str, Any], base_url: str, headers: dict[str, str], timeo
     stream_timeout = extract_stream_timeout(frames) if frames else False
     if stream_timeout and error is None:
         error = f"stream timed out after {timeout_s:.1f}s"
-    actual_query = extract_search_query(frames) if frames else None
-    comparison = compare_queries(case["expected"], actual_query)
     task_state = extract_task_state(frames) if frames else None
     tool_calls = extract_tool_calls(frames) if frames else []
+    trace_events = collect_trace_events(frames) if frames else []
+    actual_query = extract_search_query(frames) if frames else None
+    comparison = compare_queries(case["expected"], actual_query)
+    reference_check = validate_required_reference_reads(tool_calls)
 
     return {
         "id": case["id"],
         "description": case.get("description"),
         "user_prompt": case.get("user_prompt"),
-        "passed": comparison["overall_pass"] and error is None,
+        "passed": comparison["overall_pass"] and reference_check["passed"] and error is None,
         "duration_s": round(duration, 3),
         "task_state": task_state,
         "error": error,
@@ -475,7 +599,9 @@ def run_case(case: dict[str, Any], base_url: str, headers: dict[str, str], timeo
         "expected_query": case["expected"],
         "actual_query": actual_query,
         "comparison": comparison,
+        "reference_check": reference_check,
         "tool_calls": tool_calls,
+        "trace_events": trace_events,
     }
 
 
@@ -485,6 +611,86 @@ def load_benchmark(path: Path) -> list[dict[str, Any]]:
     if not isinstance(data, list):
         raise RuntimeError(f"Benchmark file must contain a JSON array: {path}")
     return data
+
+
+def filter_benchmark_cases(cases: list[dict[str, Any]], eval_id: str | None) -> list[dict[str, Any]]:
+    if not eval_id:
+        return cases
+
+    filtered = [case for case in cases if case.get("id") == eval_id]
+    if not filtered:
+        raise RuntimeError(f"No benchmark case found for eval id: {eval_id}")
+    return filtered
+
+
+def resolve_eval_id(args: argparse.Namespace) -> str | None:
+    positional_eval_id = getattr(args, "eval_id", None)
+    flag_eval_id = getattr(args, "eval_id_option", None)
+    if positional_eval_id and flag_eval_id and positional_eval_id != flag_eval_id:
+        raise RuntimeError(f"Conflicting eval ids: {positional_eval_id} and {flag_eval_id}")
+    return flag_eval_id or positional_eval_id
+
+
+def format_tool_payload(value: Any, indent: int = 6) -> str:
+    prefix = " " * indent
+    if value is None:
+        return f"{prefix}<none>"
+    if isinstance(value, str):
+        return "\n".join(f"{prefix}{line}" for line in value.splitlines() or [""])
+    rendered = json.dumps(value, indent=2, sort_keys=True)
+    return "\n".join(f"{prefix}{line}" for line in rendered.splitlines())
+
+
+def print_tool_call_trace(tool_calls: list[dict[str, Any]]) -> None:
+    if not tool_calls:
+        print("  Tool calls: <none emitted by stream>")
+        return
+
+    print("  Tool calls:")
+    for index, call in enumerate(tool_calls, 1):
+        details = [f"status={call.get('status', 'unknown')}"]
+        if call.get("duration_s") is not None:
+            details.append(f"duration={call['duration_s']}s")
+        if call.get("method"):
+            details.append(f"method={call['method']}")
+        if call.get("path"):
+            details.append(f"path={call['path']}")
+
+        print(f"    {index}. {call.get('tool', 'tool')} ({', '.join(details)})")
+        print("      input:")
+        print(format_tool_payload(call.get("input")))
+        print("      output:")
+        print(format_tool_payload(call.get("result")))
+        if call.get("error") is not None:
+            print("      error:")
+            print(format_tool_payload(call.get("error")))
+
+
+def print_stream_event_trace(trace_events: list[dict[str, Any]]) -> None:
+    if not trace_events:
+        return
+
+    print("  Stream events:")
+    for index, event in enumerate(trace_events, 1):
+        details = []
+        if event.get("state"):
+            details.append(f"state={event['state']}")
+        if event.get("final") is not None:
+            details.append(f"final={str(event['final']).lower()}")
+        if event.get("task_id"):
+            details.append(f"task_id={event['task_id']}")
+        if event.get("artifact_id"):
+            details.append(f"artifact_id={event['artifact_id']}")
+        if event.get("name"):
+            details.append(f"name={event['name']}")
+        suffix = f" {' '.join(details)}" if details else ""
+        print(f"    {index}. {event.get('kind', 'event')}{suffix}")
+        if event.get("data"):
+            print("      data:")
+            print(format_tool_payload(event["data"]))
+        if event.get("metadata"):
+            print("      metadata:")
+            print(format_tool_payload(event["metadata"]))
 
 
 def print_case_result(index: int, total: int, result: dict[str, Any]) -> None:
@@ -504,6 +710,13 @@ def print_case_result(index: int, total: int, result: dict[str, Any]) -> None:
         print(f"  Missing: {'; '.join(comparison['missing_clauses'])}")
     if comparison["extra_clauses"]:
         print(f"  Extra: {'; '.join(comparison['extra_clauses'])}")
+    reference_check = result.get("reference_check") or {}
+    if reference_check.get("missing"):
+        print(f"  Missing reference read before search: {', '.join(reference_check['missing'])}")
+    tool_calls = result.get("tool_calls") or []
+    print_tool_call_trace(tool_calls)
+    if not tool_calls:
+        print_stream_event_trace(result.get("trace_events") or [])
 
 
 def summarize(results: list[dict[str, Any]]) -> dict[str, Any]:
@@ -522,11 +735,13 @@ def summarize(results: list[dict[str, Any]]) -> dict[str, Any]:
 
 def parse_args(argv: list[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("eval_id", nargs="?", help="Run only the benchmark case with this id")
     parser.add_argument("--benchmark", type=Path, default=DEFAULT_BENCHMARK)
     parser.add_argument("--base-url", default="http://localhost:8080")
     parser.add_argument("--manifest", default="aem-aia")
     parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT)
     parser.add_argument("--case-timeout", type=float, default=300.0)
+    parser.add_argument("--eval-id", dest="eval_id_option", help="Run only the benchmark case with this id")
     return parser.parse_args(argv)
 
 
@@ -538,6 +753,7 @@ def main(argv: list[str] | None = None) -> int:
         headers = validate_credentials()
         check_health(args.base_url)
         cases = load_benchmark(args.benchmark)
+        cases = filter_benchmark_cases(cases, resolve_eval_id(args))
     except Exception as exc:  # noqa: BLE001 - CLI should print clear failures.
         print(f"error: {exc}", file=sys.stderr)
         return 2
