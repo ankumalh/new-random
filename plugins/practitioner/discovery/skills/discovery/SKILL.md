@@ -40,6 +40,8 @@ Classify the user's request before making AEM calls:
 
 If an AEM author URL is missing, ask for it before any AEM API call. Do not guess or use a default host.
 
+Also classify the query's **nature**: does it contain identifiers, SKUs, product codes, or number-heavy strings with `-`, `_`, `:` delimiters (e.g., "asset ABC-12345", "SKU 789-XYZ")? If yes, flag the query as **identifier-heavy** — Phase 4 will use `FULLTEXT` mode instead of `HYBRID`, because semantic search tokenizes at those delimiters and produces poor results for ID/number lookups.
+
 ### Phase 2: Resolve Tags And Custom Fields
 
 Build a plain query string from the user's request by extracting key themes, filters, categories, and descriptors. Drop generic verbs such as find, show, get, and list. URL-encode only this plain text value when using it as `match_query`.
@@ -112,7 +114,7 @@ api_request(
     method="POST",
     body={
         "query": [
-            {"match": {"text": "product photos", "mode": "FULLTEXT"}},
+            {"match": {"text": "product photos", "mode": "HYBRID"}},
             {"term": {"assetMetadata.cq:tags": ["properties:season/holiday"]}},
             {"term": {"repositoryMetadata.dc:format": ["image/jpeg", "image/png"]}}
         ],
