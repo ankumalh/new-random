@@ -268,6 +268,7 @@ class EvalOpenApiQueriesTests(unittest.TestCase):
 
         self.assertTrue(comparison["overall_pass"])
         self.assertFalse(comparison["limit_match"])
+        self.assertEqual(comparison["wrong_fields"]["limit"], {"expected": 4, "actual": 50})
 
     def test_projected_field_mismatch_gates_pass(self):
         expected = {
@@ -295,6 +296,13 @@ class EvalOpenApiQueriesTests(unittest.TestCase):
         self.assertFalse(comparison["body_match"])
         self.assertIn("repositoryMetadata.dc:format", comparison["missing_clauses"][0])
         self.assertIn("match", comparison["extra_clauses"][0])
+        self.assertEqual(
+            comparison["wrong_fields"]["projectedFields"],
+            {
+                "missing_required": ["repositoryMetadata.repo:path"],
+                "extra": ["assetMetadata.dc:title"],
+            },
+        )
 
     def test_sort_is_order_dependent_and_gates_pass(self):
         expected = {
@@ -318,6 +326,7 @@ class EvalOpenApiQueriesTests(unittest.TestCase):
 
         self.assertFalse(comparison["sort_match"])
         self.assertFalse(comparison["overall_pass"])
+        self.assertEqual(comparison["wrong_fields"]["sort"], {"expected": expected["sort"], "actual": actual["sort"]})
 
     def test_unexpected_sort_gates_pass_when_benchmark_has_no_sort_expectation(self):
         expected = {
@@ -367,6 +376,10 @@ class EvalOpenApiQueriesTests(unittest.TestCase):
         self.assertFalse(comparison["body_match"])
         self.assertFalse(comparison["overall_pass"])
         self.assertFalse(comparison["limit_match"])
+        self.assertEqual(
+            comparison["wrong_fields"]["facets"],
+            {"expected": [{"field": "repositoryMetadata.dc:format"}], "actual": [{"field": "assetMetadata.cq:tags"}]},
+        )
 
     def test_projected_fields_compare_includes_both_sides(self):
         expected = {
@@ -511,8 +524,7 @@ class EvalOpenApiQueriesTests(unittest.TestCase):
         self.assertNotIn("tool_calls", record)
         self.assertNotIn("trace_events", record)
 
-    def test_print_case_progress_prints_start_and_finish_without_verbose_trace(self):
-        case = {"id": "COFFEE-EVAL-001", "description": "Find coffee assets"}
+    def test_print_case_finished_prints_status_plus_id_user_prompt_and_comparison(self):
         result = {
             "id": "COFFEE-EVAL-001",
             "description": "Find coffee assets",
@@ -534,14 +546,19 @@ class EvalOpenApiQueriesTests(unittest.TestCase):
         output = io.StringIO()
 
         with redirect_stdout(output):
-            self.eval_module.print_case_started(1, 2, case)
             self.eval_module.print_case_finished(1, 2, result)
 
         text = output.getvalue()
-        self.assertIn("[1/2] COFFEE-EVAL-001 running: Find coffee assets", text)
         self.assertIn("[1/2] COFFEE-EVAL-001 finished: PASS", text)
+        self.assertIn('"id": "COFFEE-EVAL-001"', text)
+        self.assertIn('"user_prompt": "get me coffee assets"', text)
+        self.assertIn('"comparison"', text)
         self.assertNotIn("Tool calls:", text)
         self.assertNotIn("Stream events:", text)
+        self.assertNotIn("duration_s", text)
+        self.assertNotIn("task_state", text)
+        self.assertNotIn("reference_check", text)
+        self.assertNotIn("error", text)
 
     def test_main_writes_json_report_without_teeing_stdout(self):
         output = io.StringIO()
@@ -598,30 +615,40 @@ class EvalOpenApiQueriesTests(unittest.TestCase):
                 )
 
             stdout = output.getvalue()
-            report = json.loads(output_path.read_text(encoding="utf-8"))
+            report_text = output_path.read_text(encoding="utf-8")
+            report = json.loads(report_text)
 
         self.assertEqual(exit_code, 1)
+        self.assertIn('"id": "CASE-1"', stdout)
+        self.assertIn('"id": "CASE-2"', stdout)
+        self.assertIn('"user_prompt": null', stdout)
+        self.assertIn('"comparison"', stdout)
         self.assertIn("[1/2] CASE-1 running: First case", stdout)
         self.assertIn("[1/2] CASE-1 finished: PASS", stdout)
         self.assertIn("[2/2] CASE-2 running: Second case", stdout)
         self.assertIn("[2/2] CASE-2 finished: FAIL", stdout)
-        self.assertIn("=== Failures ===", stdout)
+        self.assertIn("=== Summary ===", stdout)
+        self.assertIn("Passed: 1/2 (50.0%)", stdout)
         self.assertIn("Failed: 1/2", stdout)
         self.assertIn("Failure ratio: 1/2 (50.0%)", stdout)
-        self.assertIn("CASE-2: query=0.00 sort=fail projected_fields=0.50", stdout)
-        self.assertIn("Error: query mismatch", stdout)
-        self.assertIn("Missing clauses: term(repositoryMetadata.dc:format=[\"image/png\"])", stdout)
-        self.assertIn("Extra clauses: match(mode=\"HYBRID\", text=\"png\")", stdout)
-        self.assertIn("Missing reference read: references/api_specs/assets_search.yaml", stdout)
+        self.assertNotIn("query mismatch", stdout)
+        self.assertNotIn("Missing reference read", stdout)
         self.assertNotIn('"tool": "api_request"', stdout)
         self.assertEqual(report["summary"]["total"], 2)
         self.assertEqual(report["summary"]["passed"], 1)
-        self.assertEqual(report["cases"][0]["status"], "passed")
-        self.assertEqual(report["cases"][1]["status"], "failed")
-        self.assertNotIn("tool_calls", report["cases"][0])
-        self.assertNotIn("trace_events", report["cases"][0])
-        self.assertEqual(report["results"][0]["tool_calls"], [{"tool": "api_request"}])
-        self.assertEqual(report["results"][0]["trace_events"], [{"kind": "status-update"}])
+        self.assertNotIn("cases", report)
+        self.assertNotIn("results", report)
+        self.assertEqual(report["tests"][0]["status"], "passed")
+        self.assertEqual(report["tests"][1]["status"], "failed")
+        self.assertEqual(report["tests"][0]["tool_calls"], [{"tool": "api_request"}])
+        self.assertNotIn("trace_events", report["tests"][0])
+        self.assertNotIn("reference_check", report["tests"][0])
+        tests_start = report_text.index('"tests"')
+        second_test_start = report_text.index('"id": "CASE-2"', tests_start)
+        first_test_text = report_text[tests_start:second_test_start]
+        self.assertLess(first_test_text.index('"id": "CASE-1"'), first_test_text.index('"user_prompt"'))
+        self.assertLess(first_test_text.index('"user_prompt"'), first_test_text.index('"comparison"'))
+        self.assertLess(first_test_text.index('"comparison"'), first_test_text.index('"tool_calls"'))
 
     def test_main_runs_cases_with_bounded_parallelism_and_live_progress(self):
         output = io.StringIO()
@@ -689,11 +716,14 @@ class EvalOpenApiQueriesTests(unittest.TestCase):
         self.assertIn("[1/10] CASE-1 running: Case 1", stdout)
         self.assertIn("[5/10] CASE-5 running: Case 5", stdout)
         self.assertIn("[10/10] CASE-10 finished: PASS", stdout)
-        self.assertLess(stdout.index("[1/10] CASE-1 running"), stdout.index("=== Summary ==="))
+        self.assertIn('"id": "CASE-1"', stdout)
+        self.assertIn('"id": "CASE-10"', stdout)
+        self.assertIn("=== Summary ===", stdout)
+        self.assertIn("Passed: 10/10 (100.0%)", stdout)
+        self.assertIn("Failed: 0/10", stdout)
         self.assertEqual(report["summary"]["total"], 10)
         self.assertEqual(report["summary"]["passed"], 10)
-        self.assertEqual([case["id"] for case in report["cases"]], [case["id"] for case in benchmark_cases])
-        self.assertEqual([case["id"] for case in report["results"]], [case["id"] for case in benchmark_cases])
+        self.assertEqual([case["id"] for case in report["tests"]], [case["id"] for case in benchmark_cases])
         self.assertEqual(len(report["events"]), 20)
 
     def test_extracts_final_task_state_from_last_task_payload(self):
