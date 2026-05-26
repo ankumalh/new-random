@@ -1,0 +1,11 @@
+{
+  "name": "aem-pipeline-troubleshooter",
+  "description": "Diagnose failed AEM Cloud Manager pipelines using logs and source code; propose code fixes and open a PR on approval",
+  "version": "0.1.0",
+  "metadata": {
+    "lifecycle": "experimental"
+  },
+  "dependencies": {
+    "system": ["cloud-manager-api"]
+  }
+}

@@ -15,8 +15,9 @@ This repo ships two kinds of plugins: **system** plugins provide API reference d
 | [`aem-cloud-manager-ops`](plugins/practitioner/aem-cloud-manager-ops) | practitioner | Manage Cloud Manager programs, pipelines, and environments — list, inspect, trigger, configure, and troubleshoot via the CM API |
 | [`aem-release-management`](plugins/practitioner/aem-release-management) | practitioner | Manage Cloud Manager release/update preferences — quiet hours and update-free periods, with code-freeze visibility |
 | [`experience-replication`](plugins/practitioner/experience-replication) | practitioner | Troubleshoot AEM Cloud Service replication and content distribution — failures, queue/agent status, distribution health, and environment access |
+| [`aem-pipeline-troubleshooter`](plugins/practitioner/aem-pipeline-troubleshooter) | practitioner | Diagnose failed Cloud Manager pipelines using logs and source code; propose code fixes and open a PR on approval |
 
-Practitioner plugins depend on system plugins for API reference: `aem-cloud-manager-ops` → `cloud-manager-api`, and `aem-release-management` → `update-profile-api`.
+Practitioner plugins depend on system plugins for API reference: `aem-cloud-manager-ops` → `cloud-manager-api`, `aem-release-management` → `update-profile-api`, and `aem-pipeline-troubleshooter` → `cloud-manager-api`.
 
 ## Repository Layout
 
@@ -40,6 +41,7 @@ aem-aia-extensions/
       aem-cloud-manager-ops/
       aem-release-management/
       experience-replication/
+      aem-pipeline-troubleshooter/
         .claude-plugin/
           plugin.json           # Plugin manifest with dependencies on system plugins
         skills/

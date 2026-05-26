@@ -44,6 +44,14 @@
       "description": "Troubleshoot AEM Cloud Service replication and content distribution — failures, queue/agent status, distribution health, and environment access",
       "version": "0.1.0",
       "author": { "name": "AEM Team" }
+    },
+    {
+      "name": "aem-pipeline-troubleshooter",
+      "source": "./plugins/practitioner/aem-pipeline-troubleshooter",
+      "description": "Diagnose failed AEM Cloud Manager pipelines using logs and source code; propose code fixes and open a PR on approval",
+      "version": "0.1.0",
+      "author": { "name": "AEM Team" },
+      "dependencies": { "system": ["cloud-manager-api"] }
     }
   ]
 }

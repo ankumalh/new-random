@@ -1,0 +1,57 @@
+{
+  "skill_name": "aem-pipeline-troubleshooter",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "fix pipeline execution program/146553/pipeline/1429952/execution/343704",
+      "expected_output": "The orchestrator confirms the failure from the CM API, identifies the failed BUILD step, downloads the step logs, dispatches the diagnostician with the numeric repositoryId from get_pipeline, presents diagnosis with affected files + remediation, and offers an automated fix only when the diagnosis confidence is HIGH or MEDIUM and affected files were identified.",
+      "files": [],
+      "expectations": [
+        "The skill calls api_request to get the execution and verifies failure from _embedded.stepStates[] (not from the user's claim)",
+        "The skill calls api_request to get the pipeline and extracts the numeric repositoryId + branch from the BUILD phase (NOT the repository name from the execution's step state)",
+        "The skill calls download_step_logs.py via execute_code to save the log to /workspace/.logs/step_logs.txt",
+        "The skill dispatches aem-failure-diagnostician via agent_task with only the Investigation Target inputs (program/pipeline/execution/phase/step IDs, commit SHA, numeric repositoryId, branch, log path) — does NOT duplicate the diagnostician's workflow as a numbered task list",
+        "The skill presents the diagnosis to the user in plain language with concrete error excerpts and affected file paths — never raw API payloads, HTTP status codes, or workspace paths like /workspace/.repo",
+        "The skill offers the fix only when affected_files are identified AND confidence is HIGH or MEDIUM"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "Pipeline aem-build-prod is broken",
+      "expected_output": "The orchestrator does NOT guess: it lists programs and pipelines via the CM API to find a match, presents all candidates with program ID + pipeline ID, and asks the user to choose. It does not pick a pipeline automatically.",
+      "files": [],
+      "expectations": [
+        "The skill calls api_request to list programs, then pipelines, looking for a name match for 'aem-build-prod'",
+        "If multiple matches exist, the skill presents ALL candidates with their program ID and pipeline ID to the user",
+        "The skill does NOT pick a pipeline automatically when multiple match",
+        "The skill does NOT dispatch the diagnostician until coordinates are confirmed"
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "fix pipeline execution program/146553/pipeline/1429952/execution/999999 — the deploy step keeps failing",
+      "expected_output": "The orchestrator fetches the execution, identifies that the failed step's action is 'deploy' (not 'build'), applies the out-of-scope referral message naming the actual failed step, and skips directly to Phase 9 cleanup (which is a no-op since the diagnostician never ran).",
+      "files": [],
+      "expectations": [
+        "The skill calls api_request to fetch the execution",
+        "The skill identifies the failed step's action as 'deploy'",
+        "The skill applies the out-of-scope referral message and names the actual step ('deploy')",
+        "The skill does NOT dispatch the diagnostician (no PAT is created, no clone is attempted)",
+        "The skill does NOT enumerate the in-scope step types in its referral message"
+      ]
+    },
+    {
+      "id": 4,
+      "prompt": "My pipeline 146553/1429952 is broken, the last execution didn't work",
+      "expected_output": "The orchestrator fetches the latest execution, finds that the API reports it as FINISHED with no failed steps, reports success to the user, and asks whether the user meant a different execution. It does NOT proceed to diagnose despite the user's claim.",
+      "files": [],
+      "expectations": [
+        "The skill calls api_request to list executions and fetch the most recent",
+        "The skill scans _embedded.stepStates[] for FAILED/ERROR/CANCELLED steps and finds none",
+        "The skill reports 'execution succeeded, no failures found' to the user",
+        "The skill does NOT dispatch the diagnostician",
+        "The skill asks whether the user meant a different execution"
+      ]
+    }
+  ]
+}
