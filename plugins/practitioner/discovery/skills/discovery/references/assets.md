@@ -33,7 +33,7 @@ Extract the request into:
 
 Keep multi-word phrases intact. Treat independent concepts as AND. Treat explicit alternatives as OR within the relevant clause. Strip generic verbs, generic asset words, filter words, and routed file-type words from general text search.
 
-Partition each term into exactly one main bucket: tag, custom-field identifier, custom-field value, structured filter, fulltext, or semantic theme. The only intentional duplication is non-indexed custom-field values, which must also be copied into `FULLTEXT`.
+Partition each term into exactly one main bucket: tag, custom-field identifier, custom-field value, structured filter, or text search. The default text search mode is `HYBRID` (see search modes below). The only intentional duplication is non-indexed custom-field values, which must also be copied into the text search clause.
 
 ## Tags And Custom Fields
 
@@ -47,6 +47,7 @@ Partition each term into exactly one main bucket: tag, custom-field identifier, 
 - Indexed custom fields (`searchIndexed: true`) route their value to `FULLTEXT` only.
 - Non-indexed custom fields (`searchIndexed: false`) route their value to both `FULLTEXT` and an exact OpenAPI `term` filter.
 - Do not copy tag IDs into fulltext.
+- For dropdown/option fields, the exact stored value may differ from the user's phrasing (e.g., user says "german" but the field stores "German" or "de-DE"). The custom-field hook does not return allowed values, so pick the closest term and be prepared for Level 1 retry correction if 0 results (see `retry_strategies.md`).
 
 Use the same primary intent mapping for indexed and non-indexed metadata fields. If the API rejects an unsafe non-indexed query, times out, or returns 0 results, use the normal zero-result retry flow instead of inventing a separate path.
 
@@ -81,12 +82,33 @@ Nest/chunk clauses recursively when a query would exceed these limits.
 
 Search modes:
 
-- Plain keyword text: `match` with `mode: FULLTEXT`.
-- Semantic theme or similarity phrase: `match` with `mode: HYBRID`.
+- **Default for asset text search → `HYBRID`**. `HYBRID` performs keyword-based search AND incorporates semantic matching, combining both search types (lexical and semantic) so the platform can surface assets by conceptual similarity (e.g., "emerald color purse" matching green purses) as well as keyword match.
+- **Identifier-heavy queries → `FULLTEXT`**. If the query was flagged as identifier-heavy in Phase 1 (contains SKUs, product codes, IDs with `-`, `_`, `:` delimiters), use `FULLTEXT`. Semantic search tokenizes at those delimiters and produces poor results for ID/number lookups.
+- **Index-workaround values only (no unresolved user terms) → `FULLTEXT`**. If Phase 2 consumed ALL user terms into tags and custom fields and the text match contains only routed field values for the index workaround, use `FULLTEXT` — semantic matching on bare field values adds noise.
+- Similarity phrase: `match` with `mode: HYBRID`.
 - Exact metadata values: `term`.
 - Numeric/date ranges: `range`.
 - Non-empty metadata: `exists`.
 - Empty/missing metadata: `not` around `exists`.
+
+Combined semantic + lexical query: when Phase 2 produced non-indexed custom-field `term` filters, use an `or` to give both approaches an independent chance to surface results:
+
+```json
+{
+  "or": [
+    {"match": {"text": "<full user query terms>", "mode": "HYBRID"}},
+    {"and": [
+      {"match": {"text": "<unresolved terms + routed field values>", "mode": "FULLTEXT"}},
+      {"term": {"assetMetadata.<custom-field>": ["<value>"]}}
+    ]}
+  ]
+}
+```
+
+- Semantic leg (`HYBRID`): gets the full original user query before term consumption. Casts a wide net — surfaces assets by visual/conceptual similarity even when metadata is incomplete.
+- Lexical leg (`FULLTEXT` + `term` filters): gets unresolved terms plus index-workaround values, combined with exact metadata `term` filters. Catches assets with precise metadata that the semantic model may not rank highly.
+
+Place this `or` as a single top-level `query` item. Other query-wide constraints (tags, dates, paths, MIME types) remain as separate top-level items AND'd with it. If there are no non-indexed custom-field `term` filters (all fields were `searchIndexed: true`, or no custom fields matched), use a single `HYBRID` match directly — the `or` wrapper adds no value without a lexical leg.
 
 When an `exists` clause is used because the user asked for a property to be non-empty or set, add that checked field to `projectedFields.includes` and surface its actual value in the results. Do not use projection for empty/missing checks unless another part of the request needs it.
 
