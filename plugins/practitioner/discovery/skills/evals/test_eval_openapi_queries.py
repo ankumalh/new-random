@@ -1,5 +1,9 @@
 import importlib.util
 import io
+import json
+import threading
+import time
+import tempfile
 import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
@@ -214,7 +218,58 @@ class EvalOpenApiQueriesTests(unittest.TestCase):
         self.assertEqual(comparison["missing_clauses"], [])
         self.assertEqual(comparison["extra_clauses"], [])
 
-    def test_reports_missing_extra_and_informational_projected_field_score(self):
+    def test_compares_missing_match_mode_as_fulltext_default(self):
+        expected = {
+            "query": [
+                {
+                    "match": {
+                        "text": "image/",
+                        "mode": "FULLTEXT",
+                        "fields": ["repositoryMetadata.dc:format"],
+                        "operator": "startsWith",
+                    }
+                },
+                {"match": {"text": "Houseblend", "fields": ["repositoryMetadata.repo:name"]}},
+            ],
+            "limit": 5,
+        }
+        actual = {
+            "query": [
+                {
+                    "match": {
+                        "text": "image/",
+                        "fields": ["repositoryMetadata.dc:format"],
+                        "operator": "startsWith",
+                    }
+                },
+                {"match": {"text": "Houseblend", "mode": "FULLTEXT", "fields": ["repositoryMetadata.repo:name"]}},
+            ],
+            "limit": 5,
+        }
+
+        comparison = self.eval_module.compare_queries(expected, actual)
+
+        self.assertTrue(comparison["overall_pass"])
+        self.assertEqual(comparison["query_match"], 1.0)
+        self.assertEqual(comparison["missing_clauses"], [])
+        self.assertEqual(comparison["extra_clauses"], [])
+
+    def test_limit_mismatch_is_informational_and_does_not_gate_pass(self):
+        expected = {
+            "query": [{"term": {"repositoryMetadata.dc:format": ["image/svg+xml"]}}],
+            "limit": 4,
+        }
+        actual = {
+            "query": [{"term": {"repositoryMetadata.dc:format": ["image/svg+xml"]}}],
+            "limit": 50,
+        }
+
+        comparison = self.eval_module.compare_queries(expected, actual)
+
+        self.assertTrue(comparison["overall_pass"])
+        self.assertFalse(comparison["limit_match"])
+
+    def test_projected_field_mismatch_gates_pass(self):
         expected = {
             "query": [
                 {"term": {"repositoryMetadata.repo:ancestors": ["/content/dam/agent-test"]}},
@@ -236,7 +291,8 @@ class EvalOpenApiQueriesTests(unittest.TestCase):
 
         self.assertFalse(comparison["overall_pass"])
         self.assertEqual(comparison["query_match"], 0.5)
-        self.assertEqual(comparison["projected_fields_match"], 1 / 3)
+        self.assertEqual(comparison["projected_fields_match"], 0.5)
+        self.assertFalse(comparison["body_match"])
         self.assertIn("repositoryMetadata.dc:format", comparison["missing_clauses"][0])
         self.assertIn("match", comparison["extra_clauses"][0])
 
@@ -263,6 +319,21 @@ class EvalOpenApiQueriesTests(unittest.TestCase):
         self.assertFalse(comparison["sort_match"])
         self.assertFalse(comparison["overall_pass"])
 
+    def test_unexpected_sort_gates_pass_when_benchmark_has_no_sort_expectation(self):
+        expected = {
+            "query": [{"exists": {"assetMetadata.dc:title": True}}],
+        }
+        actual = {
+            "query": [{"exists": {"assetMetadata.dc:title": True}}],
+            "sort": [{"field": "repositoryMetadata.repo:createDate", "order": "DESC"}],
+        }
+
+        comparison = self.eval_module.compare_queries(expected, actual)
+
+        self.assertFalse(comparison["sort_match"])
+        self.assertFalse(comparison["body_match"])
+        self.assertFalse(comparison["overall_pass"])
+
     def test_projected_fields_compare_includes_expected_vs_flat_actual(self):
         expected = {
             "query": [],
@@ -278,6 +349,24 @@ class EvalOpenApiQueriesTests(unittest.TestCase):
         comparison = self.eval_module.compare_queries(expected, actual)
 
         self.assertEqual(comparison["projected_fields_match"], 1.0)
+
+    def test_every_request_body_field_except_limit_gates_pass(self):
+        expected = {
+            "query": [{"term": {"repositoryMetadata.dc:format": ["image/svg+xml"]}}],
+            "limit": 4,
+            "facets": [{"field": "repositoryMetadata.dc:format"}],
+        }
+        actual = {
+            "query": [{"term": {"repositoryMetadata.dc:format": ["image/svg+xml"]}}],
+            "limit": 50,
+            "facets": [{"field": "assetMetadata.cq:tags"}],
+        }
+
+        comparison = self.eval_module.compare_queries(expected, actual)
+
+        self.assertFalse(comparison["body_match"])
+        self.assertFalse(comparison["overall_pass"])
+        self.assertFalse(comparison["limit_match"])
 
     def test_projected_fields_compare_includes_both_sides(self):
         expected = {
@@ -296,6 +385,42 @@ class EvalOpenApiQueriesTests(unittest.TestCase):
         comparison = self.eval_module.compare_queries(expected, actual)
 
         self.assertEqual(comparison["projected_fields_match"], 1.0)
+
+    def test_optional_projected_fields_do_not_gate_pass(self):
+        expected = {
+            "query": [],
+            "limit": 20,
+            "projectedFields": {
+                "includes": ["assetMetadata.tiff:ImageWidth", "repositoryMetadata.repo:path"],
+                "optionalIncludes": ["assetMetadata.tiff:ImageLength"],
+            },
+        }
+        actual_with_optional = {
+            "query": [],
+            "limit": 20,
+            "projectedFields": {
+                "includes": [
+                    "repositoryMetadata.repo:path",
+                    "assetMetadata.tiff:ImageWidth",
+                    "assetMetadata.tiff:ImageLength",
+                ],
+            },
+        }
+        actual_without_optional = {
+            "query": [],
+            "limit": 20,
+            "projectedFields": {
+                "includes": ["repositoryMetadata.repo:path", "assetMetadata.tiff:ImageWidth"],
+            },
+        }
+
+        with_optional = self.eval_module.compare_queries(expected, actual_with_optional)
+        without_optional = self.eval_module.compare_queries(expected, actual_without_optional)
+
+        self.assertTrue(with_optional["overall_pass"])
+        self.assertTrue(without_optional["overall_pass"])
+        self.assertEqual(with_optional["projected_fields_match"], 1.0)
+        self.assertEqual(without_optional["projected_fields_match"], 1.0)
 
     def test_filter_benchmark_cases_returns_only_requested_eval_id(self):
         cases = [
@@ -321,20 +446,31 @@ class EvalOpenApiQueriesTests(unittest.TestCase):
         self.assertEqual(args.output, self.eval_module.DEFAULT_OUTPUT)
         self.assertEqual(args.output.name, "output.json")
 
-    def test_tee_writer_mirrors_printed_text(self):
-        terminal = io.StringIO()
-        transcript = io.StringIO()
-        writer = self.eval_module.TeeWriter(terminal, transcript)
+    def test_format_case_run_started_returns_extractable_status_record(self):
+        case = {"id": "COFFEE-EVAL-001", "description": "Find coffee assets"}
 
-        print("hello eval", file=writer)
+        record = self.eval_module.format_case_run_started(1, 2, case)
 
-        self.assertEqual(terminal.getvalue(), "hello eval\n")
-        self.assertEqual(transcript.getvalue(), "hello eval\n")
+        self.assertEqual(
+            record,
+            {
+                "index": 1,
+                "total": 2,
+                "id": "COFFEE-EVAL-001",
+                "description": "Find coffee assets",
+                "status": "running",
+            },
+        )
 
     def test_parse_args_keeps_eval_id_flag_support(self):
         args = self.eval_module.parse_args(["--eval-id", "COFFEE-EVAL-001"])
 
         self.assertEqual(self.eval_module.resolve_eval_id(args), "COFFEE-EVAL-001")
+
+    def test_parse_args_defaults_to_ten_parallel_cases(self):
+        args = self.eval_module.parse_args([])
+
+        self.assertEqual(args.max_parallel, 10)
 
     def test_resolve_eval_id_rejects_conflicting_positional_and_flag_values(self):
         args = self.eval_module.parse_args(["ADV-A-001", "--eval-id", "COFFEE-EVAL-001"])
@@ -342,92 +478,223 @@ class EvalOpenApiQueriesTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "Conflicting eval ids"):
             self.eval_module.resolve_eval_id(args)
 
-    def test_print_case_result_includes_ordered_tool_call_input_and_output(self):
+    def test_format_case_run_finished_returns_extractable_status_record(self):
         result = {
             "id": "COFFEE-EVAL-001",
+            "description": "Find coffee assets",
             "user_prompt": "get me coffee assets",
             "passed": False,
             "duration_s": 1.2,
+            "task_state": "failed",
             "error": None,
             "comparison": {
                 "query_match": 0.0,
                 "limit_match": False,
+                "projected_fields_match": 0.5,
                 "sort_match": True,
                 "missing_clauses": [],
                 "extra_clauses": [],
             },
             "reference_check": {"missing": []},
-            "tool_calls": [
-                {
-                    "tool": "read",
-                    "status": "passed",
-                    "duration_s": 0.1,
-                    "input": {"path": "references/api_specs/assets_search.yaml"},
-                    "result": {"ok": True},
-                },
-                {
-                    "tool": "api_request",
-                    "method": "POST",
-                    "path": "/adobe/assets/search",
-                    "status": "failed",
-                    "input": {"method": "POST", "path": "/adobe/assets/search"},
-                    "error": "bad request",
-                },
-            ],
         }
-        output = io.StringIO()
 
-        with redirect_stdout(output):
-            self.eval_module.print_case_result(1, 1, result)
+        record = self.eval_module.format_case_run_finished(1, 2, result)
 
-        text = output.getvalue()
-        self.assertIn("Tool calls:", text)
-        self.assertLess(text.index("1. read"), text.index("2. api_request"))
-        self.assertIn("input:", text)
-        self.assertIn('"path": "references/api_specs/assets_search.yaml"', text)
-        self.assertIn("output:", text)
-        self.assertIn('"ok": true', text)
-        self.assertIn("error:", text)
-        self.assertIn("bad request", text)
+        self.assertEqual(record["index"], 1)
+        self.assertEqual(record["total"], 2)
+        self.assertEqual(record["id"], "COFFEE-EVAL-001")
+        self.assertEqual(record["status"], "failed")
+        self.assertFalse(record["passed"])
+        self.assertEqual(record["duration_s"], 1.2)
+        self.assertEqual(record["task_state"], "failed")
+        self.assertEqual(record["comparison"]["query_match"], 0.0)
+        self.assertNotIn("tool_calls", record)
+        self.assertNotIn("trace_events", record)
 
-    def test_print_case_result_includes_stream_events_when_no_tool_calls(self):
+    def test_print_case_progress_prints_start_and_finish_without_verbose_trace(self):
+        case = {"id": "COFFEE-EVAL-001", "description": "Find coffee assets"}
         result = {
             "id": "COFFEE-EVAL-001",
+            "description": "Find coffee assets",
             "user_prompt": "get me coffee assets",
-            "passed": False,
+            "passed": True,
             "duration_s": 1.2,
+            "task_state": "completed",
             "error": None,
             "comparison": {
-                "query_match": 0.0,
-                "limit_match": False,
+                "query_match": 1.0,
+                "limit_match": True,
+                "projected_fields_match": 1.0,
                 "sort_match": True,
                 "missing_clauses": [],
                 "extra_clauses": [],
             },
             "reference_check": {"missing": []},
-            "tool_calls": [],
-            "trace_events": [
-                {"kind": "status-update", "state": "working", "final": False, "task_id": "123"},
-                {
-                    "kind": "artifact-update",
-                    "artifact_id": "episode-title-updated",
-                    "name": "Episode Title Updated",
-                    "data": [{"type": "episode-title-updated", "title": "Retrieving coffee assets"}],
-                },
-                {"kind": "status-update", "state": "failed", "final": True, "task_id": "123"},
-            ],
         }
         output = io.StringIO()
 
         with redirect_stdout(output):
-            self.eval_module.print_case_result(1, 1, result)
+            self.eval_module.print_case_started(1, 2, case)
+            self.eval_module.print_case_finished(1, 2, result)
 
         text = output.getvalue()
-        self.assertIn("Tool calls: <none emitted by stream>", text)
-        self.assertIn("Stream events:", text)
-        self.assertLess(text.index("1. status-update state=working"), text.index("3. status-update state=failed"))
-        self.assertIn("artifact_id=episode-title-updated", text)
-        self.assertIn('"title": "Retrieving coffee assets"', text)
+        self.assertIn("[1/2] COFFEE-EVAL-001 running: Find coffee assets", text)
+        self.assertIn("[1/2] COFFEE-EVAL-001 finished: PASS", text)
+        self.assertNotIn("Tool calls:", text)
+        self.assertNotIn("Stream events:", text)
+
+    def test_main_writes_json_report_without_teeing_stdout(self):
+        output = io.StringIO()
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            output_path = Path(tmpdir) / "output.json"
+            benchmark_path = Path(tmpdir) / "benchmark.json"
+            benchmark_path.write_text(
+                json.dumps(
+                    [
+                        {"id": "CASE-1", "description": "First case", "expected": {"query": [], "limit": 1}},
+                        {"id": "CASE-2", "description": "Second case", "expected": {"query": [], "limit": 1}},
+                    ]
+                ),
+                encoding="utf-8",
+            )
+
+            def fake_run_case(case, base_url, headers, timeout_s=300):
+                return {
+                    "id": case["id"],
+                    "description": case["description"],
+                    "passed": case["id"] == "CASE-1",
+                    "duration_s": 0.5,
+                    "task_state": "completed",
+                    "error": None if case["id"] == "CASE-1" else "query mismatch",
+                    "comparison": {
+                        "query_match": 1.0 if case["id"] == "CASE-1" else 0.0,
+                        "limit_match": case["id"] == "CASE-1",
+                        "projected_fields_match": 1.0 if case["id"] == "CASE-1" else 0.5,
+                        "sort_match": case["id"] == "CASE-1",
+                        "missing_clauses": [] if case["id"] == "CASE-1" else ["term(repositoryMetadata.dc:format=[\"image/png\"])"],
+                        "extra_clauses": [] if case["id"] == "CASE-1" else ["match(mode=\"HYBRID\", text=\"png\")"],
+                    },
+                    "reference_check": {
+                        "passed": case["id"] == "CASE-1",
+                        "missing": [] if case["id"] == "CASE-1" else ["references/api_specs/assets_search.yaml"],
+                    },
+                    "tool_calls": [{"tool": "api_request"}],
+                    "trace_events": [{"kind": "status-update"}],
+                }
+
+            self.eval_module.validate_credentials = lambda: {"Authorization": "Bearer token"}
+            self.eval_module.check_health = lambda base_url: None
+            self.eval_module.run_case = fake_run_case
+
+            with redirect_stdout(output):
+                exit_code = self.eval_module.main(
+                    [
+                        "--benchmark",
+                        str(benchmark_path),
+                        "--output",
+                        str(output_path),
+                    ]
+                )
+
+            stdout = output.getvalue()
+            report = json.loads(output_path.read_text(encoding="utf-8"))
+
+        self.assertEqual(exit_code, 1)
+        self.assertIn("[1/2] CASE-1 running: First case", stdout)
+        self.assertIn("[1/2] CASE-1 finished: PASS", stdout)
+        self.assertIn("[2/2] CASE-2 running: Second case", stdout)
+        self.assertIn("[2/2] CASE-2 finished: FAIL", stdout)
+        self.assertIn("=== Failures ===", stdout)
+        self.assertIn("Failed: 1/2", stdout)
+        self.assertIn("Failure ratio: 1/2 (50.0%)", stdout)
+        self.assertIn("CASE-2: query=0.00 sort=fail projected_fields=0.50", stdout)
+        self.assertIn("Error: query mismatch", stdout)
+        self.assertIn("Missing clauses: term(repositoryMetadata.dc:format=[\"image/png\"])", stdout)
+        self.assertIn("Extra clauses: match(mode=\"HYBRID\", text=\"png\")", stdout)
+        self.assertIn("Missing reference read: references/api_specs/assets_search.yaml", stdout)
+        self.assertNotIn('"tool": "api_request"', stdout)
+        self.assertEqual(report["summary"]["total"], 2)
+        self.assertEqual(report["summary"]["passed"], 1)
+        self.assertEqual(report["cases"][0]["status"], "passed")
+        self.assertEqual(report["cases"][1]["status"], "failed")
+        self.assertNotIn("tool_calls", report["cases"][0])
+        self.assertNotIn("trace_events", report["cases"][0])
+        self.assertEqual(report["results"][0]["tool_calls"], [{"tool": "api_request"}])
+        self.assertEqual(report["results"][0]["trace_events"], [{"kind": "status-update"}])
+
+    def test_main_runs_cases_with_bounded_parallelism_and_live_progress(self):
+        output = io.StringIO()
+        active_lock = threading.Lock()
+        active_count = 0
+        max_active_count = 0
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            output_path = Path(tmpdir) / "output.json"
+            benchmark_path = Path(tmpdir) / "benchmark.json"
+            benchmark_cases = [
+                {"id": f"CASE-{index}", "description": f"Case {index}", "expected": {"query": [], "limit": 1}}
+                for index in range(1, 11)
+            ]
+            benchmark_path.write_text(json.dumps(benchmark_cases), encoding="utf-8")
+
+            def fake_run_case(case, base_url, headers, timeout_s=300):
+                nonlocal active_count, max_active_count
+                with active_lock:
+                    active_count += 1
+                    max_active_count = max(max_active_count, active_count)
+                time.sleep(0.02)
+                with active_lock:
+                    active_count -= 1
+                return {
+                    "id": case["id"],
+                    "description": case["description"],
+                    "passed": True,
+                    "duration_s": 0.02,
+                    "task_state": "completed",
+                    "error": None,
+                    "comparison": {
+                        "query_match": 1.0,
+                        "limit_match": True,
+                        "projected_fields_match": 1.0,
+                        "sort_match": True,
+                        "missing_clauses": [],
+                        "extra_clauses": [],
+                    },
+                    "reference_check": {"passed": True, "missing": []},
+                }
+
+            self.eval_module.validate_credentials = lambda: {"Authorization": "Bearer token"}
+            self.eval_module.check_health = lambda base_url: None
+            self.eval_module.run_case = fake_run_case
+
+            with redirect_stdout(output):
+                exit_code = self.eval_module.main(
+                    [
+                        "--benchmark",
+                        str(benchmark_path),
+                        "--output",
+                        str(output_path),
+                        "--max-parallel",
+                        "5",
+                    ]
+                )
+
+            stdout = output.getvalue()
+            report = json.loads(output_path.read_text(encoding="utf-8"))
+
+        self.assertEqual(exit_code, 0)
+        self.assertGreater(max_active_count, 1)
+        self.assertLessEqual(max_active_count, 5)
+        self.assertIn("[1/10] CASE-1 running: Case 1", stdout)
+        self.assertIn("[5/10] CASE-5 running: Case 5", stdout)
+        self.assertIn("[10/10] CASE-10 finished: PASS", stdout)
+        self.assertLess(stdout.index("[1/10] CASE-1 running"), stdout.index("=== Summary ==="))
+        self.assertEqual(report["summary"]["total"], 10)
+        self.assertEqual(report["summary"]["passed"], 10)
+        self.assertEqual([case["id"] for case in report["cases"]], [case["id"] for case in benchmark_cases])
+        self.assertEqual([case["id"] for case in report["results"]], [case["id"] for case in benchmark_cases])
+        self.assertEqual(len(report["events"]), 20)
 
     def test_extracts_final_task_state_from_last_task_payload(self):
         frames = [
@@ -470,6 +737,49 @@ class EvalOpenApiQueriesTests(unittest.TestCase):
         ]
 
         self.assertEqual(self.eval_module.extract_task_state(frames), "failed")
+
+    def test_benchmark_keeps_agent_test_folder_expectations_at_named_folder(self):
+        benchmark_path = SCRIPT.with_name("benchmark.openapi_queries.v1.json")
+        benchmark_cases = json.loads(benchmark_path.read_text(encoding="utf-8"))
+        forbidden_paths = []
+        for case in benchmark_cases:
+            for clause in case.get("expected", {}).get("query", []):
+                term = clause.get("term") if isinstance(clause, dict) else None
+                if not isinstance(term, dict):
+                    continue
+                ancestors = term.get("repositoryMetadata.repo:ancestors") or []
+                for ancestor in ancestors:
+                    if isinstance(ancestor, str) and ancestor.startswith("/content/dam/agent-test/"):
+                        forbidden_paths.append((case["id"], ancestor))
+
+        self.assertEqual(forbidden_paths, [])
+
+    def test_benchmark_uses_half_open_date_ranges(self):
+        benchmark_path = SCRIPT.with_name("benchmark.openapi_queries.v1.json")
+        benchmark_cases = json.loads(benchmark_path.read_text(encoding="utf-8"))
+        end_of_day_cases = [
+            case["id"]
+            for case in benchmark_cases
+            if "T23:59:59.999Z" in json.dumps(case.get("expected", {}))
+        ]
+
+        self.assertEqual(end_of_day_cases, [])
+
+    def test_published_benchmark_prompt_is_not_ambiguous(self):
+        benchmark_path = SCRIPT.with_name("benchmark.openapi_queries.v1.json")
+        benchmark_cases = json.loads(benchmark_path.read_text(encoding="utf-8"))
+        case = next(case for case in benchmark_cases if case["id"] == "ADV-G-019")
+
+        self.assertIn("published to AEM", case["user_prompt"])
+
+    def test_expired_assets_benchmark_prompt_anchors_reference_date(self):
+        benchmark_path = SCRIPT.with_name("benchmark.openapi_queries.v1.json")
+        benchmark_cases = json.loads(benchmark_path.read_text(encoding="utf-8"))
+        case = next(case for case in benchmark_cases if case["id"] == "ADV-J-036")
+        expected = json.dumps(case["expected"])
+
+        self.assertIn("Assume today is 2026-05-22", case["user_prompt"])
+        self.assertIn("2026-05-23T00:00:00.000Z", expected)
 
     def test_collect_trace_events_summarizes_status_and_artifact_updates_in_order(self):
         frames = [

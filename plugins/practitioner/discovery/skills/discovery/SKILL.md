@@ -2,8 +2,9 @@
 name: discovery
 description: >
   Search and discover AEM assets and content fragments. Use this skill when the
-  user wants to find, search, browse, list, or retrieve assets or content fragments
-  in Adobe Experience Manager (AEM).
+  user wants to find, search, browse, list, or retrieve assets, files, folders,
+  PDFs, documents, images, videos, audio, or content fragments in Adobe
+  Experience Manager (AEM), especially when the prompt includes an AEM author URL.
 apis:
   - aem
 metadata:
@@ -30,6 +31,8 @@ Pick one or more APIs based on the user's intent. Before calling an API, read it
 
 ## Workflow
 
+**IMPORTANT: Execute all steps inline in this conversation. Do NOT use TaskCreate or dispatch subagents. All work must be done by the main agent directly.**
+
 ### Phase 1: Classify
 
 Classify the user's request before making AEM calls:
@@ -44,7 +47,7 @@ Also classify the query's **nature**: does it contain identifiers, SKUs, product
 
 ### Phase 2: Resolve Tags And Custom Fields
 
-Build a plain query string from the user's request by extracting key themes, filters, categories, and descriptors. Drop generic verbs such as find, show, get, and list. URL-encode only this plain text value when using it as `match_query`.
+Build a plain query string from the user's request by extracting key themes, filters, categories, and descriptors. Drop generic verbs such as find, show, get, and list. Do not include explicit repository scope terms in `match_query`: `/content/dam/...` paths and folder names from phrases such as "in folder X", "inside X", "under X", or "from X folder" are path constraints, not tag/custom-field discovery terms. URL-encode only this plain text value when using it as `match_query`.
 
 Examples:
 
@@ -88,6 +91,19 @@ api_request(
 
 The custom-field PostToolUse hook returns matched fields with `jcr_path`, `fieldLabel`, `metaType`, optional `fieldDescription`, and `searchIndexed` when available. These outputs identify fields only; infer field values from the user's request before final search.
 
+### Path And Folder Constraints
+
+For asset searches, route every explicit DAM path or folder scope to `repositoryMetadata.repo:ancestors` in the final OpenAPI request. Never put a requested folder/path into an unfielded `match`, and never use a folder name as a substitute for the ancestor term.
+
+Resolve folder phrases as follows:
+
+| User says | Asset search clause |
+|-----------|---------------------|
+| "in folder 'campaigns'" | `{"term": {"repositoryMetadata.repo:ancestors": ["/content/dam/campaigns"]}}` |
+| "inside /content/dam/brand/summer" | `{"term": {"repositoryMetadata.repo:ancestors": ["/content/dam/brand/summer"]}}` |
+
+If the user provides only a bare folder name, treat it as a DAM folder under `/content/dam`. If the folder path is ambiguous or invalid and you can discover likely alternatives, ask the user to choose instead of broadening to a semantic match.
+
 ### Phase 3: Read Runtime References
 
 Wait for Phase 2 to complete before reading references; Phase 2 results affect how final filters are built.
@@ -124,9 +140,12 @@ api_request(
                 "repositoryMetadata.repo:name",
                 "repositoryMetadata.repo:path",
                 "assetMetadata.dc:title",
-                "repositoryMetadata.repo:createDate",
-                "repositoryMetadata.repo:modifyDate",
                 "repositoryMetadata.dc:format",
+                "repositoryMetadata.repo:createDate",
+                "repositoryMetadata.repo:createdBy",
+                "repositoryMetadata.repo:modifyDate",
+                "repositoryMetadata.repo:modifiedBy",
+                "repositoryMetadata.repo:size",
                 "assetMetadata.cq:tags"
             ]
         },
@@ -146,9 +165,13 @@ For non-asset requests, use only the selected API spec and the resolved tag data
 
 ### Phase 5: Present Results
 
+**STRICT RULE — No downstream skill invocation:** After presenting results, do NOT invoke, load, or trigger any other skill (e.g., visualization, visual artifacts, rendering, charting, or any non-discovery skill). The discovery skill is terminal — once results are presented, the task is complete. Do not interpret the results as input for another skill. Do not offer to visualize, render, chart, or graphically display the results unless the user explicitly asks for it in a separate request.
+
+**STRICT RULE — Terminal response after final search:** Once the final selected search request returns results, present a concise answer and stop. Do not continue browsing files, loading other skills, fetching unrelated APIs, or chasing more pages unless the user explicitly asks for more.
+
 Before showing results, briefly summarize what ran:
 
-- For assets: terms resolved as tags, custom fields and values, text/HYBRID matches, structured filters, and any post-processing.
+- For assets: terms resolved as tags, custom fields and values, HYBRID matches, structured filters, and any post-processing.
 - For other content types: the API, key filters, and relevant resolved tags.
 
 Present results as plain markdown. If the response includes a cursor or pagination signal, offer to fetch more.

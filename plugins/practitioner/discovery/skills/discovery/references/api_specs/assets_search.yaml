@@ -664,12 +664,14 @@ components:
           $ref: '#/components/schemas/RepositoryId'
         repo:ancestors:
           type: array
-          description: Absolute Ancestor Asset ID List that starts with id of the root directory of the Repository and ends
-            with id of the immediate parent of the Asset.
+          description: |
+            Ancestor list for the asset. In search request `term` clauses, filter this field with absolute DAM folder path
+            strings to search descendants under a folder, for example `/content/dam/campaigns`.
           uniqueItems: true
           readOnly: true
           items:
             type: string
+            example: /content/dam/campaigns
         repo:state:
           type: string
           description: Indicates the state change of an asset. This property is an enumeration that can have values - ACTIVE,
@@ -988,21 +990,33 @@ components:
             type: object
             properties:
               gt:
-                type: string
+                oneOf:
+                - type: number
+                - type: string
+                  format: date-time
                 description: Greater-than
               gte:
-                type: string
+                oneOf:
+                - type: number
+                - type: string
+                  format: date-time
                 description: Greater-than or equal-to
               lt:
-                type: string
+                oneOf:
+                - type: number
+                - type: string
+                  format: date-time
                 description: Less-than
               lte:
-                type: string
+                oneOf:
+                - type: number
+                - type: string
+                  format: date-time
                 description: Less-than or equal-to
           example:
             repositoryMetadata.repo:size:
-              lt: '20000000'
-              gte: '50'
+              lt: 20000000
+              gte: 50
       required:
       - range
       example:
@@ -1055,6 +1069,19 @@ components:
           type: string
           maxLength: 256
           minLength: 0
+        fields:
+          description: Optional fields to restrict the match to.
+          type: array
+          items:
+            type: string
+            maxLength: 256
+          minItems: 1
+          maxItems: 5
+        operator:
+          description: Optional text operator. Use `startsWith` for prefix matches such as broad MIME categories.
+          type: string
+          enum:
+          - startsWith
       required:
       - text
       discriminator:

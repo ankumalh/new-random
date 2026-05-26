@@ -4,39 +4,28 @@
 from __future__ import annotations
 
 import argparse
+from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 import json
 import os
 import socket
+import subprocess
 import sys
 import time
 import urllib.error
 import urllib.request
 import uuid
-from contextlib import redirect_stdout
 from pathlib import Path
 from typing import Any
 
 
 DEFAULT_BENCHMARK = Path(__file__).with_name("benchmark.openapi_queries.v1.json")
 DEFAULT_OUTPUT = Path(__file__).with_name("output.json")
+DEFAULT_MAX_PARALLEL = 10
+DEFAULT_STALE_SANDBOX_AGE_S = 300
+SANDBOX_LABEL = "agent-platform.component=sandbox"
 SEARCH_PATH = "/adobe/assets/search"
 ASSETS_SEARCH_SPEC_PATH = "references/api_specs/assets_search.yaml"
 TERMINAL_TASK_STATES = {"completed", "failed", "canceled", "cancelled", "rejected", "input-required", "auth-required"}
-
-
-class TeeWriter:
-    def __init__(self, *streams: Any):
-        self.streams = streams
-
-    def write(self, text: str) -> int:
-        for stream in self.streams:
-            stream.write(text)
-            stream.flush()
-        return len(text)
-
-    def flush(self) -> None:
-        for stream in self.streams:
-            stream.flush()
 
 
 def validate_credentials() -> dict[str, str]:
@@ -475,6 +464,9 @@ def parse_json_if_string(value: Any) -> Any:
 
 def normalize_clause(clause: Any) -> Any:
     if isinstance(clause, dict):
+        if set(clause) == {"match"} and isinstance(clause["match"], dict):
+            match = {key: value for key, value in clause["match"].items() if not (key == "mode" and value == "FULLTEXT")}
+            return {"match": normalize_clause(match)}
         return {key: normalize_clause(clause[key]) for key in sorted(clause)}
     if isinstance(clause, list):
         return sorted((normalize_clause(item) for item in clause), key=canonical_json)
@@ -487,6 +479,38 @@ def normalize_ordered(value: Any) -> Any:
     if isinstance(value, list):
         return [normalize_ordered(item) for item in value]
     return value
+
+
+def normalize_projected_fields(value: Any) -> Any:
+    value = parse_json_if_string(value)
+    if isinstance(value, list):
+        return {"includes": sorted(field for field in value if isinstance(field, str))}
+    if isinstance(value, dict):
+        normalized = {key: normalize_ordered(value[key]) for key in sorted(value)}
+        if isinstance(value.get("includes"), list):
+            normalized["includes"] = sorted(field for field in value["includes"] if isinstance(field, str))
+        if isinstance(value.get("optionalIncludes"), list):
+            normalized["optionalIncludes"] = sorted(
+                field for field in value["optionalIncludes"] if isinstance(field, str)
+            )
+        return normalized
+    return normalize_ordered(value)
+
+
+def normalize_request_body_for_match(value: Any) -> Any:
+    value = parse_json_if_string(value)
+    if not isinstance(value, dict):
+        return normalize_ordered(value)
+
+    normalized = {}
+    for key in sorted(value):
+        if key in {"limit", "query"}:
+            continue
+        if key == "projectedFields":
+            normalized[key] = normalize_projected_fields(value[key])
+        else:
+            normalized[key] = normalize_ordered(value[key])
+    return normalized
 
 
 def canonical_json(value: Any) -> str:
@@ -547,29 +571,126 @@ def compare_queries(expected: dict[str, Any], actual: dict[str, Any] | None) -> 
 
     query_match = 1.0 if not expected_clauses else matched / len(expected_clauses)
     fields = compare_fields(expected, actual)
-    return {
+    comparison = {
         "query_match": query_match,
         "limit_match": fields["limit_match"],
         "projected_fields_match": fields["projected_fields_match"],
         "sort_match": fields["sort_match"],
-        "overall_pass": query_match == 1.0 and fields["limit_match"] and fields["sort_match"],
+        "body_match": fields["body_match"],
+        "overall_pass": query_match == 1.0 and fields["body_match"],
         "matched_clauses": matched_clauses,
         "missing_clauses": missing,
         "extra_clauses": extra,
     }
+    if fields["wrong_fields"]:
+        comparison["wrong_fields"] = fields["wrong_fields"]
+    return comparison
 
 
 def compare_fields(expected: dict[str, Any], actual: dict[str, Any]) -> dict[str, Any]:
-    expected_fields = projected_field_names(expected.get("projectedFields"))
-    actual_fields = projected_field_names(actual.get("projectedFields"))
-    union = expected_fields | actual_fields
-    projected_match = 1.0 if not union else len(expected_fields & actual_fields) / len(union)
+    projected = compare_projected_fields(expected.get("projectedFields"), actual.get("projectedFields"))
+    expected_body = normalize_request_body_for_match(expected)
+    actual_body = normalize_request_body_for_match(actual)
+    wrong_fields = compare_wrong_fields(expected, actual, expected_body, actual_body, projected)
 
     return {
         "limit_match": expected.get("limit") == actual.get("limit"),
-        "projected_fields_match": projected_match,
-        "sort_match": normalize_ordered(expected.get("sort") or []) == normalize_ordered(actual.get("sort") or []),
+        "projected_fields_match": projected["projected_fields_match"],
+        "sort_match": normalize_ordered(expected.get("sort")) == normalize_ordered(actual.get("sort")),
+        "body_match": request_body_match(expected, actual, expected_body, actual_body),
+        "wrong_fields": wrong_fields,
     }
+
+
+def compare_wrong_fields(
+    expected: dict[str, Any],
+    actual: dict[str, Any],
+    expected_body: dict[str, Any],
+    actual_body: dict[str, Any],
+    projected: dict[str, Any],
+) -> dict[str, Any]:
+    wrong_fields: dict[str, Any] = {}
+
+    if expected.get("limit") != actual.get("limit"):
+        wrong_fields["limit"] = {"expected": expected.get("limit"), "actual": actual.get("limit")}
+
+    if normalize_ordered(expected.get("sort")) != normalize_ordered(actual.get("sort")):
+        wrong_fields["sort"] = {"expected": expected.get("sort"), "actual": actual.get("sort")}
+
+    projected_details = {
+        "missing_required": projected.get("missing_required_fields") or [],
+        "extra": projected.get("extra_fields") or [],
+    }
+    if projected_details["missing_required"] or projected_details["extra"]:
+        wrong_fields["projectedFields"] = projected_details
+
+    for key in sorted(set(expected_body) | set(actual_body)):
+        if key in {"projectedFields", "sort"}:
+            continue
+        if expected_body.get(key) != actual_body.get(key):
+            wrong_fields[key] = {"expected": expected.get(key), "actual": actual.get(key)}
+
+    return wrong_fields
+
+
+def projected_field_spec(value: Any) -> tuple[set[str], set[str]]:
+    value = parse_json_if_string(value)
+    if isinstance(value, dict):
+        required = {field for field in (value.get("includes") or []) if isinstance(field, str)}
+        optional = {field for field in (value.get("optionalIncludes") or []) if isinstance(field, str)}
+        return required, optional
+    if isinstance(value, list):
+        return {field for field in value if isinstance(field, str)}, set()
+    return set(), set()
+
+
+def compare_projected_fields(expected: Any, actual: Any) -> dict[str, Any]:
+    if expected is None:
+        return {"projected_fields_match": 1.0}
+
+    required, optional = projected_field_spec(expected)
+    actual_fields = projected_field_names(actual)
+    allowed = required | optional
+    missing_required = required - actual_fields
+    extra_fields = actual_fields - allowed
+
+    if not required:
+        projected_match = 1.0
+    else:
+        projected_match = len(required & actual_fields) / len(required)
+
+    return {
+        "projected_fields_match": projected_match,
+        "missing_required_fields": sorted(missing_required),
+        "extra_fields": sorted(extra_fields),
+    }
+
+
+def request_body_match(
+    expected: dict[str, Any],
+    actual: dict[str, Any],
+    expected_body: dict[str, Any],
+    actual_body: dict[str, Any],
+) -> bool:
+    expected_keys = set(expected_body) | set(actual_body)
+    for key in expected_keys:
+        if key == "projectedFields":
+            if not projected_fields_body_match(expected.get("projectedFields"), actual.get("projectedFields")):
+                return False
+            continue
+        if expected_body.get(key) != actual_body.get(key):
+            return False
+    return True
+
+
+def projected_fields_body_match(expected: Any, actual: Any) -> bool:
+    if expected is None:
+        return True
+
+    required, optional = projected_field_spec(expected)
+    actual_fields = projected_field_names(actual)
+    allowed = required | optional
+    return required <= actual_fields and not (actual_fields - allowed)
 
 
 def projected_field_names(value: Any) -> set[str]:
@@ -581,6 +702,113 @@ def projected_field_names(value: Any) -> set[str]:
     return {field for field in value if isinstance(field, str)}
 
 
+def extract_episode_id(frames: list[dict[str, Any]]) -> str | None:
+    for frame in frames:
+        if not isinstance(frame, dict):
+            continue
+        result = frame.get("result")
+        if not isinstance(result, dict):
+            continue
+        metadata = result.get("metadata")
+        if isinstance(metadata, dict) and metadata.get("episode_id"):
+            return str(metadata["episode_id"])
+    return None
+
+
+def remove_sandbox_container(episode_id: str, case_id: str = "") -> bool:
+    label = f"{case_id} " if case_id else ""
+    try:
+        find_result = subprocess.run(
+            ["docker", "ps", "-q", "--filter", f"label=agent-platform.episode-id={episode_id}"],
+            capture_output=True, text=True, timeout=10,
+        )
+        container_ids = find_result.stdout.strip().splitlines()
+        if not container_ids:
+            print(f"{label}sandbox removal: no container found for episode {episode_id}", flush=True)
+            return False
+
+        names_result = subprocess.run(
+            ["docker", "inspect", "--format", "{{.Name}}", *container_ids],
+            capture_output=True, text=True, timeout=10,
+        )
+        container_names = [n.lstrip("/") for n in names_result.stdout.strip().splitlines()] if names_result.returncode == 0 else container_ids
+
+        result = subprocess.run(
+            ["docker", "rm", "-f", *container_ids],
+            capture_output=True, text=True, timeout=15,
+        )
+        if result.returncode != 0:
+            print(f"{label}sandbox removal failed for episode {episode_id}: {result.stderr.strip()}", flush=True)
+            return False
+        print(f"{label}removed sandbox {', '.join(container_names)} (episode={episode_id})", flush=True)
+        return True
+    except FileNotFoundError:
+        print(f"{label}sandbox removal skipped: docker not found", flush=True)
+        return False
+    except subprocess.TimeoutExpired:
+        print(f"{label}sandbox removal timed out for episode {episode_id}", flush=True)
+        return False
+
+
+def reap_stale_sandboxes(max_age_s: float = DEFAULT_STALE_SANDBOX_AGE_S) -> int:
+    try:
+        result = subprocess.run(
+            [
+                "docker", "ps", "-q",
+                "--filter", f"label={SANDBOX_LABEL}",
+                "--format", "{{.ID}}\t{{.RunningFor}}",
+            ],
+            capture_output=True, text=True, timeout=10,
+        )
+    except (FileNotFoundError, subprocess.TimeoutExpired):
+        return 0
+
+    if result.returncode != 0 or not result.stdout.strip():
+        return 0
+
+    stale_ids: list[str] = []
+    for line in result.stdout.strip().splitlines():
+        parts = line.split("\t", 1)
+        if len(parts) != 2:
+            continue
+        container_id, running_for = parts
+        if _running_for_exceeds(running_for, max_age_s):
+            stale_ids.append(container_id)
+
+    if not stale_ids:
+        return 0
+
+    try:
+        subprocess.run(
+            ["docker", "rm", "-f", *stale_ids],
+            capture_output=True, timeout=30,
+        )
+    except (FileNotFoundError, subprocess.TimeoutExpired):
+        return 0
+
+    print(f"Reaped {len(stale_ids)} stale sandbox container(s)", flush=True)
+    return len(stale_ids)
+
+
+def _running_for_exceeds(running_for: str, max_age_s: float) -> bool:
+    text = running_for.lower().strip()
+    if "hour" in text or "day" in text or "week" in text or "month" in text or "year" in text:
+        return True
+    if "minute" in text:
+        try:
+            minutes = int(text.split()[0])
+            return minutes * 60 >= max_age_s
+        except (ValueError, IndexError):
+            return False
+    if "second" in text:
+        try:
+            seconds = int(text.split()[0])
+            return seconds >= max_age_s
+        except (ValueError, IndexError):
+            return False
+    return False
+
+
 def run_case(case: dict[str, Any], base_url: str, headers: dict[str, str], timeout_s: float = 300) -> dict[str, Any]:
     start = time.time()
     frames: list[dict[str, Any]] = []
@@ -590,6 +818,12 @@ def run_case(case: dict[str, Any], base_url: str, headers: dict[str, str], timeo
         frames = send_streaming_request(base_url, case, headers, timeout_s=timeout_s)
     except Exception as exc:  # noqa: BLE001 - include per-case failures in the report.
         error = str(exc)
+
+    episode_id = extract_episode_id(frames) if frames else None
+    if episode_id:
+        remove_sandbox_container(episode_id, case_id=case["id"])
+    else:
+        print(f"{case['id']} sandbox removal skipped: no episode_id in stream", flush=True)
 
     duration = time.time() - start
     stream_timeout = extract_stream_timeout(frames) if frames else False
@@ -646,92 +880,103 @@ def resolve_eval_id(args: argparse.Namespace) -> str | None:
     return flag_eval_id or positional_eval_id
 
 
-def format_tool_payload(value: Any, indent: int = 6) -> str:
-    prefix = " " * indent
-    if value is None:
-        return f"{prefix}<none>"
-    if isinstance(value, str):
-        return "\n".join(f"{prefix}{line}" for line in value.splitlines() or [""])
-    rendered = json.dumps(value, indent=2, sort_keys=True)
-    return "\n".join(f"{prefix}{line}" for line in rendered.splitlines())
+def case_label(case: dict[str, Any], max_length: int = 80) -> str:
+    label = str(case.get("description") or case.get("user_prompt") or "")
+    if len(label) <= max_length:
+        return label
+    return f"{label[: max_length - 3]}..."
 
 
-def print_tool_call_trace(tool_calls: list[dict[str, Any]]) -> None:
-    if not tool_calls:
-        print("  Tool calls: <none emitted by stream>")
+def format_case_run_started(index: int, total: int, case: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "index": index,
+        "total": total,
+        "id": case["id"],
+        "description": case.get("description"),
+        "status": "running",
+    }
+
+
+def format_case_run_finished(index: int, total: int, result: dict[str, Any]) -> dict[str, Any]:
+    comparison = result.get("comparison") or {}
+    return {
+        "index": index,
+        "total": total,
+        "id": result["id"],
+        "description": result.get("description"),
+        "status": "passed" if result.get("passed") else "failed",
+        "passed": bool(result.get("passed")),
+        "duration_s": result.get("duration_s"),
+        "task_state": result.get("task_state"),
+        "error": result.get("error"),
+        "stream_timeout": result.get("stream_timeout", False),
+        "comparison": {
+            "query_match": comparison.get("query_match"),
+            "limit_match": comparison.get("limit_match"),
+            "projected_fields_match": comparison.get("projected_fields_match"),
+            "sort_match": comparison.get("sort_match"),
+            "body_match": comparison.get("body_match"),
+            "missing_clauses": comparison.get("missing_clauses") or [],
+            "extra_clauses": comparison.get("extra_clauses") or [],
+            "wrong_fields": comparison.get("wrong_fields") or {},
+        },
+    }
+
+
+def print_case_started(index: int, total: int, case: dict[str, Any]) -> None:
+    print(f"[{index}/{total}] {case['id']} running: {case_label(case)}", flush=True)
+
+
+def print_case_finished(index: int, total: int, result: dict[str, Any]) -> None:
+    mark = "PASS" if result.get("passed") else "FAIL"
+    print(f"[{index}/{total}] {result['id']} finished: {mark}", flush=True)
+    diagnostic = {
+        "id": result["id"],
+        "user_prompt": result.get("user_prompt"),
+        "comparison": result.get("comparison") or {},
+    }
+    print(json.dumps(diagnostic, indent=2, ensure_ascii=True), flush=True)
+
+
+def format_match_score(value: Any) -> str:
+    if isinstance(value, int | float):
+        return f"{float(value):.2f}"
+    return "n/a"
+
+
+def format_match_bool(value: Any) -> str:
+    if value is True:
+        return "ok"
+    if value is False:
+        return "fail"
+    return "n/a"
+
+
+def print_failure_summary(results: list[dict[str, Any]]) -> None:
+    failed_results = [result for result in results if not result.get("passed")]
+    if not failed_results:
         return
 
-    print("  Tool calls:")
-    for index, call in enumerate(tool_calls, 1):
-        details = [f"status={call.get('status', 'unknown')}"]
-        if call.get("duration_s") is not None:
-            details.append(f"duration={call['duration_s']}s")
-        if call.get("method"):
-            details.append(f"method={call['method']}")
-        if call.get("path"):
-            details.append(f"path={call['path']}")
-
-        print(f"    {index}. {call.get('tool', 'tool')} ({', '.join(details)})")
-        print("      input:")
-        print(format_tool_payload(call.get("input")))
-        print("      output:")
-        print(format_tool_payload(call.get("result")))
-        if call.get("error") is not None:
-            print("      error:")
-            print(format_tool_payload(call.get("error")))
-
-
-def print_stream_event_trace(trace_events: list[dict[str, Any]]) -> None:
-    if not trace_events:
-        return
-
-    print("  Stream events:")
-    for index, event in enumerate(trace_events, 1):
-        details = []
-        if event.get("state"):
-            details.append(f"state={event['state']}")
-        if event.get("final") is not None:
-            details.append(f"final={str(event['final']).lower()}")
-        if event.get("task_id"):
-            details.append(f"task_id={event['task_id']}")
-        if event.get("artifact_id"):
-            details.append(f"artifact_id={event['artifact_id']}")
-        if event.get("name"):
-            details.append(f"name={event['name']}")
-        suffix = f" {' '.join(details)}" if details else ""
-        print(f"    {index}. {event.get('kind', 'event')}{suffix}")
-        if event.get("data"):
-            print("      data:")
-            print(format_tool_payload(event["data"]))
-        if event.get("metadata"):
-            print("      metadata:")
-            print(format_tool_payload(event["metadata"]))
-
-
-def print_case_result(index: int, total: int, result: dict[str, Any]) -> None:
-    comparison = result["comparison"]
-    mark = "PASS" if result["passed"] else "FAIL"
-    limit_mark = "ok" if comparison["limit_match"] else "fail"
-    sort_mark = "ok" if comparison["sort_match"] else "fail"
-    prompt = (result.get("user_prompt") or result.get("description") or "")[:52]
-    print(
-        f"[{index}/{total}] {result['id']}: {prompt:<52} {mark} "
-        f"query={comparison['query_match']:.2f} limit={limit_mark} sort={sort_mark} "
-        f"({result['duration_s']:.1f}s)"
-    )
-    if result.get("error"):
-        print(f"  Error: {result['error']}")
-    if comparison["missing_clauses"]:
-        print(f"  Missing: {'; '.join(comparison['missing_clauses'])}")
-    if comparison["extra_clauses"]:
-        print(f"  Extra: {'; '.join(comparison['extra_clauses'])}")
-    reference_check = result.get("reference_check") or {}
-    if reference_check.get("missing"):
-        print(f"  Missing reference read before search: {', '.join(reference_check['missing'])}")
-    tool_calls = result.get("tool_calls") or []
-    print_tool_call_trace(tool_calls)
-    if not tool_calls:
-        print_stream_event_trace(result.get("trace_events") or [])
+    print("=== Failures ===", flush=True)
+    for result in failed_results:
+        comparison = result.get("comparison") or {}
+        reference_check = result.get("reference_check") or {}
+        print(
+            f"{result['id']}: "
+            f"query={format_match_score(comparison.get('query_match'))} "
+            f"sort={format_match_bool(comparison.get('sort_match'))} "
+            f"projected_fields={format_match_score(comparison.get('projected_fields_match'))} "
+            f"body={format_match_bool(comparison.get('body_match'))}",
+            flush=True,
+        )
+        if result.get("error"):
+            print(f"  Error: {result['error']}", flush=True)
+        if comparison.get("missing_clauses"):
+            print(f"  Missing clauses: {'; '.join(comparison['missing_clauses'])}", flush=True)
+        if comparison.get("extra_clauses"):
+            print(f"  Extra clauses: {'; '.join(comparison['extra_clauses'])}", flush=True)
+        if reference_check.get("missing"):
+            print(f"  Missing reference read: {', '.join(reference_check['missing'])}", flush=True)
 
 
 def summarize(results: list[dict[str, Any]]) -> dict[str, Any]:
@@ -748,6 +993,134 @@ def summarize(results: list[dict[str, Any]]) -> dict[str, Any]:
     }
 
 
+def build_output_report(
+    summary: dict[str, Any],
+    events: list[dict[str, Any]],
+    cases: list[dict[str, Any]],
+    results: list[dict[str, Any]],
+) -> dict[str, Any]:
+    return {
+        "summary": summary,
+        "events": events,
+        "tests": [format_test_report_entry(result) for result in results],
+    }
+
+
+def format_test_report_entry(result: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "id": result["id"],
+        "user_prompt": result.get("user_prompt"),
+        "comparison": result.get("comparison") or {},
+        "description": result.get("description"),
+        "status": "passed" if result.get("passed") else "failed",
+        "passed": bool(result.get("passed")),
+        "duration_s": result.get("duration_s"),
+        "task_state": result.get("task_state"),
+        "error": result.get("error"),
+        "stream_timeout": result.get("stream_timeout", False),
+        "expected_query": result.get("expected_query"),
+        "actual_query": result.get("actual_query"),
+        "tool_calls": result.get("tool_calls") or [],
+    }
+
+
+def build_case_error_result(case: dict[str, Any], error: Exception, duration_s: float) -> dict[str, Any]:
+    return {
+        "id": case["id"],
+        "description": case.get("description"),
+        "user_prompt": case.get("user_prompt"),
+        "passed": False,
+        "duration_s": round(duration_s, 3),
+        "task_state": None,
+        "error": str(error),
+        "stream_timeout": False,
+        "expected_query": case.get("expected"),
+        "actual_query": None,
+        "comparison": {
+            "query_match": 0.0,
+            "limit_match": False,
+            "projected_fields_match": 0.0,
+            "sort_match": False,
+            "body_match": False,
+            "overall_pass": False,
+            "matched_clauses": [],
+            "missing_clauses": [],
+            "extra_clauses": [],
+        },
+        "reference_check": {
+            "passed": False,
+            "required": [],
+            "missing": [],
+            "read_before_search": [],
+        },
+        "tool_calls": [],
+        "trace_events": [],
+    }
+
+
+def run_cases(
+    cases: list[dict[str, Any]],
+    base_url: str,
+    headers: dict[str, str],
+    timeout_s: float,
+    max_parallel: int = DEFAULT_MAX_PARALLEL,
+    stale_sandbox_age_s: float = DEFAULT_STALE_SANDBOX_AGE_S,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]]]:
+    total = len(cases)
+    if total == 0:
+        return [], [], []
+    if max_parallel < 1:
+        raise RuntimeError("--max-parallel must be at least 1")
+
+    max_workers = min(max_parallel, total)
+    indexed_cases = list(enumerate(cases, 1))
+    results_by_index: list[dict[str, Any] | None] = [None] * total
+    case_records_by_index: list[dict[str, Any] | None] = [None] * total
+    progress_events: list[dict[str, Any]] = []
+    running: dict[Future[dict[str, Any]], tuple[int, dict[str, Any], float]] = {}
+    next_case_index = 0
+
+    def submit_next(executor: ThreadPoolExecutor) -> None:
+        nonlocal next_case_index
+        if next_case_index >= total:
+            return
+
+        reap_stale_sandboxes(stale_sandbox_age_s)
+        index, case = indexed_cases[next_case_index]
+        next_case_index += 1
+        started = format_case_run_started(index, total, case)
+        progress_events.append(started)
+        print_case_started(index, total, case)
+        future = executor.submit(run_case, case, base_url, headers, timeout_s=timeout_s)
+        running[future] = (index, case, time.time())
+
+    with ThreadPoolExecutor(max_workers=max_workers) as executor:
+        for _ in range(max_workers):
+            submit_next(executor)
+
+        while running:
+            done, _ = wait(running, return_when=FIRST_COMPLETED)
+            for future in done:
+                index, case, started_at = running.pop(future)
+                try:
+                    result = future.result()
+                except Exception as exc:  # noqa: BLE001 - preserve per-case failure reports.
+                    result = build_case_error_result(case, exc, time.time() - started_at)
+
+                results_by_index[index - 1] = result
+                finished = format_case_run_finished(index, total, result)
+                progress_events.append(finished)
+                case_records_by_index[index - 1] = finished
+                print_case_finished(index, total, result)
+                submit_next(executor)
+
+    return (
+        [result for result in results_by_index if result is not None],
+        progress_events,
+        [record for record in case_records_by_index if record is not None],
+    )
+
+
 def parse_args(argv: list[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("eval_id", nargs="?", help="Run only the benchmark case with this id")
@@ -756,6 +1129,9 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("--manifest", default="aem-aia")
     parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT)
     parser.add_argument("--case-timeout", type=float, default=300.0)
+    parser.add_argument("--max-parallel", type=int, default=DEFAULT_MAX_PARALLEL)
+    parser.add_argument("--stale-sandbox-age", type=float, default=DEFAULT_STALE_SANDBOX_AGE_S,
+                        help="Kill sandbox containers older than this many seconds (default: 300)")
     parser.add_argument("--eval-id", dest="eval_id_option", help="Run only the benchmark case with this id")
     return parser.parse_args(argv)
 
@@ -772,22 +1148,31 @@ def main(argv: list[str] | None = None) -> int:
         print(f"error: {exc}", file=sys.stderr)
         return 2
 
+    try:
+        results, progress_events, case_records = run_cases(
+            cases,
+            args.base_url,
+            headers,
+            timeout_s=args.case_timeout,
+            max_parallel=args.max_parallel,
+            stale_sandbox_age_s=args.stale_sandbox_age,
+        )
+        summary = summarize(results)
+    except Exception as exc:  # noqa: BLE001 - CLI should print clear failures.
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+
     args.output.parent.mkdir(parents=True, exist_ok=True)
+    report = build_output_report(summary, progress_events, case_records, results)
     with args.output.open("w", encoding="utf-8") as handle:
-        with redirect_stdout(TeeWriter(sys.stdout, handle)):
-            results = []
-            for index, case in enumerate(cases, 1):
-                result = run_case(case, args.base_url, headers, timeout_s=args.case_timeout)
-                results.append(result)
-                print_case_result(index, len(cases), result)
+        json.dump(report, handle, indent=2)
+        handle.write("\n")
 
-            summary = summarize(results)
-
-            print("=== Summary ===")
-            print(f"Passed: {summary['passed']}/{summary['total']} ({summary['pass_rate'] * 100:.1f}%)")
-            print(f"Failed: {summary['failed']}/{summary['total']}")
-            print(f"Avg duration: {summary['avg_duration_s']:.1f}s")
-            print(f"Results: {args.output}")
+    print("=== Summary ===", flush=True)
+    print(f"Passed: {summary['passed']}/{summary['total']} ({summary['pass_rate'] * 100:.1f}%)", flush=True)
+    print(f"Failed: {summary['failed']}/{summary['total']}", flush=True)
+    failure_rate = summary["failed"] / summary["total"] if summary["total"] else 0.0
+    print(f"Failure ratio: {summary['failed']}/{summary['total']} ({failure_rate * 100:.1f}%)", flush=True)
     return 0 if summary["failed"] == 0 else 1
 
 

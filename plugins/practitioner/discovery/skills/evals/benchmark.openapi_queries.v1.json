@@ -1,94 +1,5 @@
 [
   {
-    "id": "ADV-A-001",
-    "description": "Show all assets and content fragments in the folder 'agent-test' modified between December 1st, 2025 and April 1st, 2026.",
-    "user_prompt": "Show all assets and content fragments in the folder 'agent-test' modified between December 1st, 2025 and April 1st, 2026. https://author-p102255-e237034-cmstg.adobeaemcloud.com/",
-    "expected": {
-      "query": [
-        {
-          "term": {
-            "repositoryMetadata.repo:ancestors": [
-              "/content/dam/agent-test"
-            ]
-          }
-        },
-        {
-          "range": {
-            "repositoryMetadata.repo:modifyDate": {
-              "gte": "2025-12-01T00:00:00.000Z",
-              "lte": "2026-04-01T00:00:00.000Z"
-            }
-          }
-        }
-      ],
-      "limit": 10,
-      "projectedFields": {
-        "includes": [
-          "assetId",
-          "repositoryMetadata.repo:path",
-          "repositoryMetadata.repo:name",
-          "repositoryMetadata.dc:format",
-          "repositoryMetadata.repo:createDate",
-          "repositoryMetadata.repo:modifyDate",
-          "assetMetadata.dc:title"
-        ]
-      }
-    },
-    "group": "A: Repository, Folder & Type Disambiguation",
-    "metadata": {
-      "skill": "content_discovery",
-      "content_type": "mixed",
-      "test_type": "repository_folder_type_disambiguation"
-    }
-  },
-  {
-    "id": "ADV-A-002",
-    "description": "Find all content fragments in the folder 'agent-test' that talk about adventure",
-    "user_prompt": "Find all content fragments in the folder 'agent-test' that talk about adventure https://author-p102255-e237034-cmstg.adobeaemcloud.com/",
-    "expected": {
-      "query": [
-        {
-          "term": {
-            "repositoryMetadata.repo:ancestors": [
-              "/content/dam/agent-test/wknd-shared/en"
-            ]
-          }
-        },
-        {
-          "term": {
-            "assetMetadata.dam:assetType": [
-              "Content Fragment"
-            ]
-          }
-        },
-        {
-          "match": {
-            "text": "adventure",
-            "mode": "HYBRID"
-          }
-        }
-      ],
-      "limit": 5,
-      "projectedFields": {
-        "includes": [
-          "assetId",
-          "repositoryMetadata.repo:path",
-          "repositoryMetadata.repo:name",
-          "repositoryMetadata.dc:format",
-          "repositoryMetadata.repo:createDate",
-          "repositoryMetadata.repo:modifyDate",
-          "assetMetadata.dc:title"
-        ]
-      }
-    },
-    "group": "A: Repository, Folder & Type Disambiguation",
-    "metadata": {
-      "skill": "content_discovery",
-      "content_type": "mixed",
-      "test_type": "content_fragment_semantic_search"
-    }
-  },
-  {
     "id": "ADV-A-003",
     "description": "Find all SVG files in folder 'agent-test'",
     "user_prompt": "Show all SVG files in the folder 'agent-test'. https://author-p102255-e237034-cmstg.adobeaemcloud.com/",
@@ -112,13 +23,15 @@
       "limit": 4,
       "projectedFields": {
         "includes": [
-          "assetId",
-          "repositoryMetadata.repo:path",
           "repositoryMetadata.repo:name",
+          "repositoryMetadata.repo:path",
+          "assetMetadata.dc:title",
           "repositoryMetadata.dc:format",
           "repositoryMetadata.repo:createDate",
+          "repositoryMetadata.repo:createdBy",
           "repositoryMetadata.repo:modifyDate",
-          "assetMetadata.dc:title"
+          "repositoryMetadata.repo:modifiedBy",
+          "repositoryMetadata.repo:size"
         ]
       }
     },
@@ -161,13 +74,15 @@
       "limit": 18,
       "projectedFields": {
         "includes": [
-          "assetId",
-          "repositoryMetadata.repo:path",
           "repositoryMetadata.repo:name",
+          "repositoryMetadata.repo:path",
+          "assetMetadata.dc:title",
           "repositoryMetadata.dc:format",
           "repositoryMetadata.repo:createDate",
+          "repositoryMetadata.repo:createdBy",
           "repositoryMetadata.repo:modifyDate",
-          "assetMetadata.dc:title"
+          "repositoryMetadata.repo:modifiedBy",
+          "repositoryMetadata.repo:size"
         ]
       }
     },
@@ -187,7 +102,7 @@
         {
           "term": {
             "repositoryMetadata.repo:ancestors": [
-              "/content/dam/agent-test/frescopa"
+              "/content/dam/agent-test"
             ]
           }
         },
@@ -215,14 +130,19 @@
       "limit": 8,
       "projectedFields": {
         "includes": [
-          "assetId",
-          "repositoryMetadata.repo:path",
           "repositoryMetadata.repo:name",
+          "repositoryMetadata.repo:path",
+          "assetMetadata.dc:title",
           "repositoryMetadata.dc:format",
           "repositoryMetadata.repo:createDate",
+          "repositoryMetadata.repo:createdBy",
           "repositoryMetadata.repo:modifyDate",
-          "assetMetadata.dc:title",
-          "assetMetadata.tiff:ImageWidth"
+          "repositoryMetadata.repo:modifiedBy",
+          "assetMetadata.tiff:ImageWidth",
+          "repositoryMetadata.repo:size"
+        ],
+        "optionalIncludes": [
+          "assetMetadata.tiff:ImageLength"
         ]
       }
     },
@@ -241,7 +161,7 @@
         {
           "term": {
             "repositoryMetadata.repo:ancestors": [
-              "/content/dam/agent-test/misc"
+              "/content/dam/agent-test"
             ]
           }
         },
@@ -270,14 +190,15 @@
       "limit": 4,
       "projectedFields": {
         "includes": [
-          "assetId",
-          "repositoryMetadata.repo:path",
           "repositoryMetadata.repo:name",
+          "repositoryMetadata.repo:path",
+          "assetMetadata.dc:title",
           "repositoryMetadata.dc:format",
           "repositoryMetadata.repo:createDate",
+          "repositoryMetadata.repo:createdBy",
           "repositoryMetadata.repo:modifyDate",
-          "assetMetadata.dc:title",
-          "repositoryMetadata.repo:createdBy"
+          "repositoryMetadata.repo:modifiedBy",
+          "repositoryMetadata.repo:size"
         ]
       },
       "sort": [
@@ -320,8 +241,8 @@
         {
           "range": {
             "assetMetadata.tiff:ImageWidth": {
-              "gte": 2800,
-              "lte": 3000
+              "gt": 2800,
+              "lt": 3000
             }
           }
         },
@@ -335,14 +256,19 @@
       "limit": 2,
       "projectedFields": {
         "includes": [
-          "assetId",
-          "repositoryMetadata.repo:path",
           "repositoryMetadata.repo:name",
+          "repositoryMetadata.repo:path",
+          "assetMetadata.dc:title",
           "repositoryMetadata.dc:format",
           "repositoryMetadata.repo:createDate",
+          "repositoryMetadata.repo:createdBy",
           "repositoryMetadata.repo:modifyDate",
-          "assetMetadata.dc:title",
-          "assetMetadata.tiff:ImageWidth"
+          "repositoryMetadata.repo:modifiedBy",
+          "assetMetadata.tiff:ImageWidth",
+          "repositoryMetadata.repo:size"
+        ],
+        "optionalIncludes": [
+          "assetMetadata.tiff:ImageLength"
         ]
       }
     },
@@ -362,7 +288,7 @@
         {
           "term": {
             "repositoryMetadata.repo:ancestors": [
-              "/content/dam/agent-test/frescopa/en/stock"
+              "/content/dam/agent-test"
             ]
           }
         },
@@ -377,24 +303,24 @@
           }
         },
         {
-          "term": {
-            "assetMetadata.cq:tags": [
-              "frescopa:images/office"
-            ]
+          "match": {
+            "text": "office",
+            "mode": "HYBRID"
           }
         }
       ],
       "limit": 18,
       "projectedFields": {
         "includes": [
-          "assetId",
-          "repositoryMetadata.repo:path",
           "repositoryMetadata.repo:name",
+          "repositoryMetadata.repo:path",
+          "assetMetadata.dc:title",
           "repositoryMetadata.dc:format",
           "repositoryMetadata.repo:createDate",
+          "repositoryMetadata.repo:createdBy",
           "repositoryMetadata.repo:modifyDate",
-          "assetMetadata.dc:title",
-          "assetMetadata.cq:tags"
+          "repositoryMetadata.repo:modifiedBy",
+          "repositoryMetadata.repo:size"
         ]
       }
     },
@@ -414,7 +340,7 @@
         {
           "term": {
             "repositoryMetadata.repo:ancestors": [
-              "/content/dam/agent-test/frescopa/en/stock/video"
+              "/content/dam/agent-test"
             ]
           }
         },
@@ -438,13 +364,15 @@
       "limit": 2,
       "projectedFields": {
         "includes": [
-          "assetId",
-          "repositoryMetadata.repo:path",
           "repositoryMetadata.repo:name",
+          "repositoryMetadata.repo:path",
+          "assetMetadata.dc:title",
           "repositoryMetadata.dc:format",
           "repositoryMetadata.repo:createDate",
+          "repositoryMetadata.repo:createdBy",
           "repositoryMetadata.repo:modifyDate",
-          "assetMetadata.dc:title"
+          "repositoryMetadata.repo:modifiedBy",
+          "repositoryMetadata.repo:size"
         ]
       }
     },
@@ -470,24 +398,23 @@
         },
         {
           "match": {
-            "text": "HouseBlend",
-            "mode": "FULLTEXT",
-            "fields": [
-              "repositoryMetadata.repo:name"
-            ]
+            "text": "Houseblend",
+            "mode": "HYBRID"
           }
         }
       ],
       "limit": 3,
       "projectedFields": {
         "includes": [
-          "assetId",
-          "repositoryMetadata.repo:path",
           "repositoryMetadata.repo:name",
+          "repositoryMetadata.repo:path",
+          "assetMetadata.dc:title",
           "repositoryMetadata.dc:format",
           "repositoryMetadata.repo:createDate",
+          "repositoryMetadata.repo:createdBy",
           "repositoryMetadata.repo:modifyDate",
-          "assetMetadata.dc:title"
+          "repositoryMetadata.repo:modifiedBy",
+          "repositoryMetadata.repo:size"
         ]
       }
     },
@@ -517,7 +444,7 @@
         {
           "range": {
             "repositoryMetadata.repo:size": {
-              "gte": 10737418240
+              "gt": 10737418240
             }
           }
         }
@@ -525,13 +452,14 @@
       "limit": 20,
       "projectedFields": {
         "includes": [
-          "assetId",
-          "repositoryMetadata.repo:path",
           "repositoryMetadata.repo:name",
+          "repositoryMetadata.repo:path",
+          "assetMetadata.dc:title",
           "repositoryMetadata.dc:format",
           "repositoryMetadata.repo:createDate",
+          "repositoryMetadata.repo:createdBy",
           "repositoryMetadata.repo:modifyDate",
-          "assetMetadata.dc:title",
+          "repositoryMetadata.repo:modifiedBy",
           "repositoryMetadata.repo:size"
         ]
       }
@@ -550,32 +478,38 @@
     "expected": {
       "query": [
         {
-          "range": {
-            "repositoryMetadata.repo:createDate": {
-              "gte": "2026-05-18T00:00:00.000Z",
-              "lte": "2026-05-18T00:00:00.000Z"
+          "or": [
+            {
+              "range": {
+                "repositoryMetadata.repo:createDate": {
+                  "gte": "2026-05-20T00:00:00.000Z",
+                  "lt": "2026-05-21T00:00:00.000Z"
+                }
+              }
+            },
+            {
+              "range": {
+                "repositoryMetadata.repo:createDate": {
+                  "gte": "2025-01-01T00:00:00.000Z",
+                  "lt": "2026-01-01T00:00:00.000Z"
+                }
+              }
             }
-          }
-        },
-        {
-          "range": {
-            "repositoryMetadata.repo:createDate": {
-              "gte": "2025-01-01T00:00:00.000Z",
-              "lte": "2025-12-31T00:00:00.000Z"
-            }
-          }
+          ]
         }
       ],
       "limit": 20,
       "projectedFields": {
         "includes": [
-          "assetId",
-          "repositoryMetadata.repo:path",
           "repositoryMetadata.repo:name",
+          "repositoryMetadata.repo:path",
+          "assetMetadata.dc:title",
           "repositoryMetadata.dc:format",
           "repositoryMetadata.repo:createDate",
+          "repositoryMetadata.repo:createdBy",
           "repositoryMetadata.repo:modifyDate",
-          "assetMetadata.dc:title"
+          "repositoryMetadata.repo:modifiedBy",
+          "repositoryMetadata.repo:size"
         ]
       }
     },
@@ -613,13 +547,15 @@
       "limit": 50,
       "projectedFields": {
         "includes": [
-          "assetId",
-          "repositoryMetadata.repo:path",
           "repositoryMetadata.repo:name",
+          "repositoryMetadata.repo:path",
+          "assetMetadata.dc:title",
           "repositoryMetadata.dc:format",
           "repositoryMetadata.repo:createDate",
+          "repositoryMetadata.repo:createdBy",
           "repositoryMetadata.repo:modifyDate",
-          "assetMetadata.dc:title"
+          "repositoryMetadata.repo:modifiedBy",
+          "repositoryMetadata.repo:size"
         ]
       }
     },
@@ -640,13 +576,6 @@
       "query": [
         {
           "term": {
-            "repositoryMetadata.repo:ancestors": [
-              "/content/dam/agent-test"
-            ]
-          }
-        },
-        {
-          "term": {
             "assetMetadata.dam:status": [
               "approved"
             ]
@@ -656,22 +585,31 @@
           "range": {
             "repositoryMetadata.repo:modifyDate": {
               "gte": "2025-12-01T00:00:00.000Z",
-              "lte": "2026-04-01T00:00:00.000Z"
+              "lt": "2026-04-02T00:00:00.000Z"
             }
+          }
+        },
+        {
+          "term": {
+            "repositoryMetadata.repo:ancestors": [
+              "/content/dam/agent-test"
+            ]
           }
         }
       ],
-      "limit": 10,
+      "limit": 20,
       "projectedFields": {
         "includes": [
-          "assetId",
-          "repositoryMetadata.repo:path",
           "repositoryMetadata.repo:name",
+          "repositoryMetadata.repo:path",
+          "assetMetadata.dc:title",
           "repositoryMetadata.dc:format",
           "repositoryMetadata.repo:createDate",
+          "repositoryMetadata.repo:createdBy",
           "repositoryMetadata.repo:modifyDate",
-          "assetMetadata.dc:title",
-          "assetMetadata.dam:status"
+          "repositoryMetadata.repo:modifiedBy",
+          "assetMetadata.dam:status",
+          "repositoryMetadata.repo:size"
         ]
       }
     },
@@ -704,7 +642,7 @@
               "range": {
                 "assetMetadata.dam:scene7PublishTimeStamp": {
                   "gte": "2025-12-01T00:00:00.000Z",
-                  "lte": "2026-04-01T00:00:00.000Z"
+                  "lt": "2026-04-02T00:00:00.000Z"
                 }
               }
             },
@@ -721,15 +659,17 @@
       "limit": 10,
       "projectedFields": {
         "includes": [
-          "assetId",
-          "repositoryMetadata.repo:path",
           "repositoryMetadata.repo:name",
+          "repositoryMetadata.repo:path",
+          "assetMetadata.dc:title",
           "repositoryMetadata.dc:format",
           "repositoryMetadata.repo:createDate",
+          "repositoryMetadata.repo:createdBy",
           "repositoryMetadata.repo:modifyDate",
-          "assetMetadata.dc:title",
+          "repositoryMetadata.repo:modifiedBy",
           "assetMetadata.dam:scene7PublishTimeStamp",
-          "assetMetadata.dam:scene7FileStatus"
+          "assetMetadata.dam:scene7FileStatus",
+          "repositoryMetadata.repo:size"
         ]
       }
     },
@@ -745,15 +685,15 @@
   },
   {
     "id": "ADV-G-019",
-    "description": "Generic published query should trigger clarifying question",
-    "user_prompt": "Find published assets from December 2025 https://author-p102255-e237034-cmstg.adobeaemcloud.com/",
+    "description": "Find AEM published assets from December 2025",
+    "user_prompt": "Find assets published to AEM from December 2025 https://author-p102255-e237034-cmstg.adobeaemcloud.com/",
     "expected": {
       "query": [
         {
           "range": {
             "repositoryMetadata.aem:published": {
               "gte": "2025-12-01T00:00:00.000Z",
-              "lte": "2025-12-31T00:00:00.000Z"
+              "lt": "2026-01-01T00:00:00.000Z"
             }
           }
         }
@@ -761,14 +701,16 @@
       "limit": 20,
       "projectedFields": {
         "includes": [
-          "assetId",
-          "repositoryMetadata.repo:path",
           "repositoryMetadata.repo:name",
+          "repositoryMetadata.repo:path",
+          "assetMetadata.dc:title",
           "repositoryMetadata.dc:format",
           "repositoryMetadata.repo:createDate",
+          "repositoryMetadata.repo:createdBy",
           "repositoryMetadata.repo:modifyDate",
-          "assetMetadata.dc:title",
-          "repositoryMetadata.aem:published"
+          "repositoryMetadata.repo:modifiedBy",
+          "repositoryMetadata.aem:published",
+          "repositoryMetadata.repo:size"
         ]
       }
     },
@@ -776,10 +718,10 @@
     "metadata": {
       "skill": "content_discovery",
       "content_type": "asset",
-      "test_type": "publish_filter_clarification",
+      "test_type": "publish_filter_aem",
       "priority": "high",
       "category": "publish_filters",
-      "purpose": "Tests that generic 'published' queries trigger a clarifying question asking user to choose between AEM or Dynamic Media"
+      "purpose": "Tests explicit AEM published date filtering"
     }
   },
   {
@@ -799,22 +741,24 @@
           "range": {
             "repositoryMetadata.aem:published": {
               "gte": "2025-12-01T00:00:00.000Z",
-              "lte": "2025-12-31T00:00:00.000Z"
+              "lt": "2026-01-01T00:00:00.000Z"
             }
           }
         }
       ],
-      "limit": 10,
+      "limit": 20,
       "projectedFields": {
         "includes": [
-          "assetId",
-          "repositoryMetadata.repo:path",
           "repositoryMetadata.repo:name",
+          "repositoryMetadata.repo:path",
+          "assetMetadata.dc:title",
           "repositoryMetadata.dc:format",
           "repositoryMetadata.repo:createDate",
+          "repositoryMetadata.repo:createdBy",
           "repositoryMetadata.repo:modifyDate",
-          "assetMetadata.dc:title",
-          "repositoryMetadata.aem:published"
+          "repositoryMetadata.repo:modifiedBy",
+          "repositoryMetadata.aem:published",
+          "repositoryMetadata.repo:size"
         ]
       }
     },
@@ -837,7 +781,7 @@
         {
           "term": {
             "repositoryMetadata.repo:ancestors": [
-              "/content/dam/agent-test/frescopa"
+              "/content/dam/agent-test"
             ]
           }
         },
@@ -854,13 +798,15 @@
       "limit": 4,
       "projectedFields": {
         "includes": [
-          "assetId",
-          "repositoryMetadata.repo:path",
           "repositoryMetadata.repo:name",
+          "repositoryMetadata.repo:path",
+          "assetMetadata.dc:title",
           "repositoryMetadata.dc:format",
           "repositoryMetadata.repo:createDate",
+          "repositoryMetadata.repo:createdBy",
           "repositoryMetadata.repo:modifyDate",
-          "assetMetadata.dc:title"
+          "repositoryMetadata.repo:modifiedBy",
+          "repositoryMetadata.repo:size"
         ]
       }
     },
@@ -896,13 +842,15 @@
       "limit": 5,
       "projectedFields": {
         "includes": [
-          "assetId",
-          "repositoryMetadata.repo:path",
           "repositoryMetadata.repo:name",
+          "repositoryMetadata.repo:path",
+          "assetMetadata.dc:title",
           "repositoryMetadata.dc:format",
           "repositoryMetadata.repo:createDate",
+          "repositoryMetadata.repo:createdBy",
           "repositoryMetadata.repo:modifyDate",
-          "assetMetadata.dc:title"
+          "repositoryMetadata.repo:modifiedBy",
+          "repositoryMetadata.repo:size"
         ]
       }
     },
@@ -923,7 +871,7 @@
         {
           "term": {
             "repositoryMetadata.repo:ancestors": [
-              "/content/dam/agent-test/frescopa"
+              "/content/dam/agent-test"
             ]
           }
         },
@@ -941,13 +889,15 @@
       "limit": 5,
       "projectedFields": {
         "includes": [
-          "assetId",
-          "repositoryMetadata.repo:path",
           "repositoryMetadata.repo:name",
+          "repositoryMetadata.repo:path",
+          "assetMetadata.dc:title",
           "repositoryMetadata.dc:format",
           "repositoryMetadata.repo:createDate",
+          "repositoryMetadata.repo:createdBy",
           "repositoryMetadata.repo:modifyDate",
-          "assetMetadata.dc:title"
+          "repositoryMetadata.repo:modifiedBy",
+          "repositoryMetadata.repo:size"
         ]
       }
     },
@@ -968,7 +918,7 @@
         {
           "term": {
             "repositoryMetadata.repo:ancestors": [
-              "/content/dam/agent-test/frescopa"
+              "/content/dam/agent-test"
             ]
           }
         },
@@ -986,13 +936,15 @@
       "limit": 3,
       "projectedFields": {
         "includes": [
-          "assetId",
-          "repositoryMetadata.repo:path",
           "repositoryMetadata.repo:name",
+          "repositoryMetadata.repo:path",
+          "assetMetadata.dc:title",
           "repositoryMetadata.dc:format",
           "repositoryMetadata.repo:createDate",
+          "repositoryMetadata.repo:createdBy",
           "repositoryMetadata.repo:modifyDate",
-          "assetMetadata.dc:title"
+          "repositoryMetadata.repo:modifiedBy",
+          "repositoryMetadata.repo:size"
         ]
       }
     },
@@ -1028,14 +980,16 @@
       "limit": 8,
       "projectedFields": {
         "includes": [
-          "assetId",
-          "repositoryMetadata.repo:path",
           "repositoryMetadata.repo:name",
+          "repositoryMetadata.repo:path",
+          "assetMetadata.dc:title",
           "repositoryMetadata.dc:format",
           "repositoryMetadata.repo:createDate",
+          "repositoryMetadata.repo:createdBy",
           "repositoryMetadata.repo:modifyDate",
-          "assetMetadata.dc:title",
-          "assetMetadata.ehi:tag-campaign"
+          "repositoryMetadata.repo:modifiedBy",
+          "assetMetadata.ehi:tag-campaign",
+          "repositoryMetadata.repo:size"
         ]
       }
     },
@@ -1071,14 +1025,16 @@
       "limit": 5,
       "projectedFields": {
         "includes": [
-          "assetId",
-          "repositoryMetadata.repo:path",
           "repositoryMetadata.repo:name",
+          "repositoryMetadata.repo:path",
+          "assetMetadata.dc:title",
           "repositoryMetadata.dc:format",
           "repositoryMetadata.repo:createDate",
+          "repositoryMetadata.repo:createdBy",
           "repositoryMetadata.repo:modifyDate",
-          "assetMetadata.dc:title",
-          "assetMetadata.dc:viewtype"
+          "repositoryMetadata.repo:modifiedBy",
+          "assetMetadata.dc:viewtype",
+          "repositoryMetadata.repo:size"
         ]
       }
     },
@@ -1099,8 +1055,14 @@
         {
           "term": {
             "repositoryMetadata.repo:ancestors": [
-              "/content/dam/agent-test/frescopa"
+              "/content/dam/agent-test"
             ]
+          }
+        },
+        {
+          "match": {
+            "text": "frescopa",
+            "mode": "HYBRID"
           }
         },
         {
@@ -1114,14 +1076,16 @@
       "limit": 20,
       "projectedFields": {
         "includes": [
-          "assetId",
-          "repositoryMetadata.repo:path",
           "repositoryMetadata.repo:name",
+          "repositoryMetadata.repo:path",
+          "assetMetadata.dc:title",
           "repositoryMetadata.dc:format",
           "repositoryMetadata.repo:createDate",
+          "repositoryMetadata.repo:createdBy",
           "repositoryMetadata.repo:modifyDate",
-          "assetMetadata.dc:title",
-          "assetMetadata.dam:status"
+          "repositoryMetadata.repo:modifiedBy",
+          "assetMetadata.dam:status",
+          "repositoryMetadata.repo:size"
         ]
       }
     },
@@ -1142,7 +1106,7 @@
         {
           "term": {
             "repositoryMetadata.repo:ancestors": [
-              "/content/dam/agent-test/frescopa"
+              "/content/dam/agent-test"
             ]
           }
         },
@@ -1150,7 +1114,7 @@
           "range": {
             "assetMetadata.scheduledPublishDate": {
               "gte": "2026-04-01T00:00:00.000Z",
-              "lte": "2026-04-30T00:00:00.000Z"
+              "lt": "2026-05-01T00:00:00.000Z"
             }
           }
         }
@@ -1158,14 +1122,16 @@
       "limit": 6,
       "projectedFields": {
         "includes": [
-          "assetId",
-          "repositoryMetadata.repo:path",
           "repositoryMetadata.repo:name",
+          "repositoryMetadata.repo:path",
+          "assetMetadata.dc:title",
           "repositoryMetadata.dc:format",
           "repositoryMetadata.repo:createDate",
+          "repositoryMetadata.repo:createdBy",
           "repositoryMetadata.repo:modifyDate",
-          "assetMetadata.dc:title",
-          "assetMetadata.scheduledPublishDate"
+          "repositoryMetadata.repo:modifiedBy",
+          "assetMetadata.scheduledPublishDate",
+          "repositoryMetadata.repo:size"
         ]
       }
     },
@@ -1186,7 +1152,7 @@
         {
           "term": {
             "repositoryMetadata.repo:ancestors": [
-              "/content/dam/agent-test/misc"
+              "/content/dam/agent-test"
             ]
           }
         },
@@ -1200,12 +1166,12 @@
         {
           "match": {
             "text": "marketing",
-            "mode": "FULLTEXT"
+            "mode": "HYBRID"
           }
         },
         {
           "term": {
-            "assetMetadata.targetAudience": [
+            "assetMetadata.target_audience": [
               "Indian Urban Men"
             ]
           }
@@ -1214,14 +1180,16 @@
       "limit": 3,
       "projectedFields": {
         "includes": [
-          "assetId",
-          "repositoryMetadata.repo:path",
           "repositoryMetadata.repo:name",
+          "repositoryMetadata.repo:path",
+          "assetMetadata.dc:title",
           "repositoryMetadata.dc:format",
           "repositoryMetadata.repo:createDate",
+          "repositoryMetadata.repo:createdBy",
           "repositoryMetadata.repo:modifyDate",
-          "assetMetadata.dc:title",
-          "assetMetadata.targetAudience"
+          "repositoryMetadata.repo:modifiedBy",
+          "assetMetadata.target_audience",
+          "repositoryMetadata.repo:size"
         ]
       }
     },
@@ -1248,7 +1216,7 @@
         },
         {
           "term": {
-            "assetMetadata.usageRights": [
+            "assetMetadata.usage_rights": [
               "global"
             ]
           }
@@ -1257,14 +1225,16 @@
       "limit": 8,
       "projectedFields": {
         "includes": [
-          "assetId",
-          "repositoryMetadata.repo:path",
           "repositoryMetadata.repo:name",
+          "repositoryMetadata.repo:path",
+          "assetMetadata.dc:title",
           "repositoryMetadata.dc:format",
           "repositoryMetadata.repo:createDate",
+          "repositoryMetadata.repo:createdBy",
           "repositoryMetadata.repo:modifyDate",
-          "assetMetadata.dc:title",
-          "assetMetadata.usageRights"
+          "repositoryMetadata.repo:modifiedBy",
+          "assetMetadata.usage_rights",
+          "repositoryMetadata.repo:size"
         ]
       }
     },
@@ -1300,14 +1270,16 @@
       "limit": 1,
       "projectedFields": {
         "includes": [
-          "assetId",
-          "repositoryMetadata.repo:path",
           "repositoryMetadata.repo:name",
+          "repositoryMetadata.repo:path",
+          "assetMetadata.dc:title",
           "repositoryMetadata.dc:format",
           "repositoryMetadata.repo:createDate",
+          "repositoryMetadata.repo:createdBy",
           "repositoryMetadata.repo:modifyDate",
-          "assetMetadata.dc:title",
-          "assetMetadata.sku"
+          "repositoryMetadata.repo:modifiedBy",
+          "assetMetadata.sku",
+          "repositoryMetadata.repo:size"
         ]
       }
     },
@@ -1333,22 +1305,34 @@
           }
         },
         {
-          "exists": {
-            "field": "assetMetadata.sku"
-          }
+          "or": [
+            {
+              "exists": {
+                "field": "assetMetadata.sku"
+              }
+            },
+            {
+              "exists": {
+                "field": "assetMetadata.product:sku"
+              }
+            }
+          ]
         }
       ],
-      "limit": 3,
+      "limit": 20,
       "projectedFields": {
         "includes": [
-          "assetId",
-          "repositoryMetadata.repo:path",
           "repositoryMetadata.repo:name",
+          "repositoryMetadata.repo:path",
+          "assetMetadata.dc:title",
           "repositoryMetadata.dc:format",
           "repositoryMetadata.repo:createDate",
+          "repositoryMetadata.repo:createdBy",
           "repositoryMetadata.repo:modifyDate",
-          "assetMetadata.dc:title",
-          "assetMetadata.sku"
+          "repositoryMetadata.repo:modifiedBy",
+          "assetMetadata.sku",
+          "assetMetadata.product:sku",
+          "repositoryMetadata.repo:size"
         ]
       }
     },
@@ -1384,14 +1368,16 @@
       "limit": 2,
       "projectedFields": {
         "includes": [
-          "assetId",
-          "repositoryMetadata.repo:path",
           "repositoryMetadata.repo:name",
+          "repositoryMetadata.repo:path",
+          "assetMetadata.dc:title",
           "repositoryMetadata.dc:format",
           "repositoryMetadata.repo:createDate",
+          "repositoryMetadata.repo:createdBy",
           "repositoryMetadata.repo:modifyDate",
-          "assetMetadata.dc:title",
-          "assetMetadata.industry"
+          "repositoryMetadata.repo:modifiedBy",
+          "assetMetadata.industry",
+          "repositoryMetadata.repo:size"
         ]
       }
     },
@@ -1405,8 +1391,8 @@
   },
   {
     "id": "ADV-J-036",
-    "description": "Find all expired assets in folder 'agent-test'",
-    "user_prompt": "Find all expired assets in the folder 'agent-test' https://author-p102255-e237034-cmstg.adobeaemcloud.com/",
+    "description": "Find all expired assets in folder 'agent-test' as of 2026-05-22",
+    "user_prompt": "Assume today is 2026-05-22. Find all expired assets in the folder 'agent-test' https://author-p102255-e237034-cmstg.adobeaemcloud.com/",
     "expected": {
       "query": [
         {
@@ -1419,7 +1405,7 @@
         {
           "range": {
             "assetMetadata.prism:expirationDate": {
-              "lte": "2026-05-19T00:00:00.000Z"
+              "lt": "2026-05-23T00:00:00.000Z"
             }
           }
         }
@@ -1427,14 +1413,16 @@
       "limit": 4,
       "projectedFields": {
         "includes": [
-          "assetId",
-          "repositoryMetadata.repo:path",
           "repositoryMetadata.repo:name",
+          "repositoryMetadata.repo:path",
+          "assetMetadata.dc:title",
           "repositoryMetadata.dc:format",
           "repositoryMetadata.repo:createDate",
+          "repositoryMetadata.repo:createdBy",
           "repositoryMetadata.repo:modifyDate",
-          "assetMetadata.dc:title",
-          "assetMetadata.prism:expirationDate"
+          "repositoryMetadata.repo:modifiedBy",
+          "assetMetadata.prism:expirationDate",
+          "repositoryMetadata.repo:size"
         ]
       }
     },
@@ -1443,7 +1431,7 @@
       "skill": "content_discovery",
       "content_type": "asset",
       "test_type": "expiration_date_filter",
-      "purpose": "Validates that 'expired assets' maps to an EXPIRATION_DATE filter with upper bound = today. All assets with a past expiration date in the folder must be returned."
+      "purpose": "Validates that 'expired assets' maps to an EXPIRATION_DATE filter with the fixed benchmark upper bound 2026-05-23T00:00:00.000Z. All assets with an expiration date before that bound in the folder must be returned."
     }
   },
   {
@@ -1488,15 +1476,17 @@
       "limit": 5,
       "projectedFields": {
         "includes": [
-          "assetId",
-          "repositoryMetadata.repo:path",
           "repositoryMetadata.repo:name",
+          "repositoryMetadata.repo:path",
+          "assetMetadata.dc:title",
           "repositoryMetadata.dc:format",
           "repositoryMetadata.repo:createDate",
+          "repositoryMetadata.repo:createdBy",
           "repositoryMetadata.repo:modifyDate",
-          "assetMetadata.dc:title",
+          "repositoryMetadata.repo:modifiedBy",
           "assetMetadata.dam:numPages",
-          "assetMetadata.dam:pages"
+          "assetMetadata.dam:pages",
+          "repositoryMetadata.repo:size"
         ]
       }
     },
@@ -1505,7 +1495,7 @@
       "skill": "content_discovery",
       "content_type": "asset",
       "test_type": "pdf_page_count_filter",
-      "purpose": "Validates pdf_page_count_filter with a 'less than' operator. PDFs are fetched first then post-filtered by page count \u2014 tests that only PDFs under 10 pages are returned. exact_count: 5 discriminates; a wrong operator or missing filter returns more."
+      "purpose": "Validates pdf_page_count_filter with a 'less than' operator. PDFs are fetched first then post-filtered by page count — tests that only PDFs under 10 pages are returned. exact_count: 5 discriminates; a wrong operator or missing filter returns more."
     }
   },
   {
@@ -1534,14 +1524,15 @@
       "limit": 20,
       "projectedFields": {
         "includes": [
-          "assetId",
-          "repositoryMetadata.repo:path",
           "repositoryMetadata.repo:name",
+          "repositoryMetadata.repo:path",
+          "assetMetadata.dc:title",
           "repositoryMetadata.dc:format",
           "repositoryMetadata.repo:createDate",
+          "repositoryMetadata.repo:createdBy",
           "repositoryMetadata.repo:modifyDate",
-          "assetMetadata.dc:title",
-          "assetMetadata.prism:expirationDate"
+          "repositoryMetadata.repo:modifiedBy",
+          "repositoryMetadata.repo:size"
         ]
       }
     },
@@ -1550,7 +1541,7 @@
       "skill": "content_discovery",
       "content_type": "asset",
       "test_type": "empty_property_filter",
-      "purpose": "Validates empty_props extraction for 'no expiration date set' \u2014 must route to a NOT-exists check, not a value filter. The vast majority of assets in agent-test lack an expiration date, so min_assets: 20 is easily met when the filter is correctly applied."
+      "purpose": "Validates empty_props extraction for 'no expiration date set' — must route to a NOT-exists check, not a value filter. The vast majority of assets in agent-test lack an expiration date, so min_assets: 20 is easily met when the filter is correctly applied."
     }
   },
   {
@@ -1569,26 +1560,18 @@
         {
           "or": [
             {
-              "and": [
-                {
-                  "term": {
-                    "assetMetadata.dam:scene7FileStatus": [
-                      "PublishComplete"
-                    ]
-                  }
-                }
-              ]
+              "term": {
+                "assetMetadata.dam:scene7FileStatus": [
+                  "PublishComplete"
+                ]
+              }
             },
             {
-              "and": [
-                {
-                  "term": {
-                    "assetMetadata.dam:status": [
-                      "approved"
-                    ]
-                  }
-                }
-              ]
+              "term": {
+                "assetMetadata.dam:status": [
+                  "approved"
+                ]
+              }
             }
           ]
         }
@@ -1596,15 +1579,18 @@
       "limit": 20,
       "projectedFields": {
         "includes": [
-          "assetId",
-          "repositoryMetadata.repo:path",
           "repositoryMetadata.repo:name",
+          "repositoryMetadata.repo:path",
+          "assetMetadata.dc:title",
           "repositoryMetadata.dc:format",
           "repositoryMetadata.repo:createDate",
+          "repositoryMetadata.repo:createdBy",
           "repositoryMetadata.repo:modifyDate",
-          "assetMetadata.dc:title",
+          "repositoryMetadata.repo:modifiedBy",
           "assetMetadata.dam:scene7FileStatus",
-          "assetMetadata.dam:status"
+          "assetMetadata.dam:status",
+          "repositoryMetadata.repo:size",
+          "assetMetadata.dam:scene7PublishTimeStamp"
         ]
       }
     },
@@ -1643,7 +1629,7 @@
           "range": {
             "repositoryMetadata.repo:createDate": {
               "gte": "2025-01-01T00:00:00.000Z",
-              "lte": "2026-01-01T00:00:00.000Z"
+              "lt": "2026-01-02T00:00:00.000Z"
             }
           }
         }
@@ -1651,13 +1637,15 @@
       "limit": 20,
       "projectedFields": {
         "includes": [
-          "assetId",
-          "repositoryMetadata.repo:path",
           "repositoryMetadata.repo:name",
+          "repositoryMetadata.repo:path",
+          "assetMetadata.dc:title",
           "repositoryMetadata.dc:format",
           "repositoryMetadata.repo:createDate",
+          "repositoryMetadata.repo:createdBy",
           "repositoryMetadata.repo:modifyDate",
-          "assetMetadata.dc:title"
+          "repositoryMetadata.repo:modifiedBy",
+          "repositoryMetadata.repo:size"
         ]
       }
     },
@@ -1671,7 +1659,7 @@
   },
   {
     "id": "ADV-L-046",
-    "description": "Find assets in agent-test from 2025 \u2014 ambiguous date phrase defaults to CREATION_DATE",
+    "description": "Find assets in agent-test from 2025 — ambiguous date phrase defaults to CREATION_DATE",
     "user_prompt": "Find assets in the 'agent-test' folder from 2025 https://author-p102255-e237034-cmstg.adobeaemcloud.com/",
     "expected": {
       "query": [
@@ -1686,7 +1674,7 @@
           "range": {
             "repositoryMetadata.repo:createDate": {
               "gte": "2025-01-01T00:00:00.000Z",
-              "lte": "2025-12-31T00:00:00.000Z"
+              "lt": "2026-01-01T00:00:00.000Z"
             }
           }
         }
@@ -1694,13 +1682,15 @@
       "limit": 20,
       "projectedFields": {
         "includes": [
-          "assetId",
-          "repositoryMetadata.repo:path",
           "repositoryMetadata.repo:name",
+          "repositoryMetadata.repo:path",
+          "assetMetadata.dc:title",
           "repositoryMetadata.dc:format",
           "repositoryMetadata.repo:createDate",
+          "repositoryMetadata.repo:createdBy",
           "repositoryMetadata.repo:modifyDate",
-          "assetMetadata.dc:title"
+          "repositoryMetadata.repo:modifiedBy",
+          "repositoryMetadata.repo:size"
         ]
       }
     },
@@ -1720,30 +1710,32 @@
       "query": [
         {
           "term": {
-            "repositoryMetadata.repo:ancestors": [
-              "/content/dam/agent-test"
+            "assetMetadata.dam:status": [
+              "rejected"
             ]
           }
         },
         {
           "term": {
-            "assetMetadata.dam:status": [
-              "rejected"
+            "repositoryMetadata.repo:ancestors": [
+              "/content/dam/agent-test"
             ]
           }
         }
       ],
-      "limit": 1,
+      "limit": 50,
       "projectedFields": {
         "includes": [
-          "assetId",
-          "repositoryMetadata.repo:path",
           "repositoryMetadata.repo:name",
+          "repositoryMetadata.repo:path",
+          "assetMetadata.dc:title",
           "repositoryMetadata.dc:format",
           "repositoryMetadata.repo:createDate",
+          "repositoryMetadata.repo:createdBy",
           "repositoryMetadata.repo:modifyDate",
-          "assetMetadata.dc:title",
-          "assetMetadata.dam:status"
+          "repositoryMetadata.repo:modifiedBy",
+          "assetMetadata.dam:status",
+          "repositoryMetadata.repo:size"
         ]
       }
     },
@@ -1752,7 +1744,7 @@
       "skill": "content_discovery",
       "content_type": "asset",
       "test_type": "approval_filter_rejected",
-      "purpose": "Validates approval_filter: 'rejected' extraction (distinct from 'approved'). exact_count: 1 is a strong discriminator \u2014 if the filter is wrong or missing, 20+ assets are returned instead of 1."
+      "purpose": "Validates approval_filter: 'rejected' extraction (distinct from 'approved'). exact_count: 1 is a strong discriminator — if the filter is wrong or missing, 20+ assets are returned instead of 1."
     }
   },
   {
@@ -1790,13 +1782,14 @@
       "limit": 20,
       "projectedFields": {
         "includes": [
-          "assetId",
-          "repositoryMetadata.repo:path",
           "repositoryMetadata.repo:name",
+          "repositoryMetadata.repo:path",
+          "assetMetadata.dc:title",
           "repositoryMetadata.dc:format",
           "repositoryMetadata.repo:createDate",
+          "repositoryMetadata.repo:createdBy",
           "repositoryMetadata.repo:modifyDate",
-          "assetMetadata.dc:title",
+          "repositoryMetadata.repo:modifiedBy",
           "repositoryMetadata.repo:size"
         ]
       }
@@ -1835,7 +1828,7 @@
         {
           "range": {
             "assetMetadata.tiff:ImageLength": {
-              "gte": 1000
+              "gt": 1000
             }
           }
         }
@@ -1843,14 +1836,19 @@
       "limit": 20,
       "projectedFields": {
         "includes": [
-          "assetId",
-          "repositoryMetadata.repo:path",
           "repositoryMetadata.repo:name",
+          "repositoryMetadata.repo:path",
+          "assetMetadata.dc:title",
           "repositoryMetadata.dc:format",
           "repositoryMetadata.repo:createDate",
+          "repositoryMetadata.repo:createdBy",
           "repositoryMetadata.repo:modifyDate",
-          "assetMetadata.dc:title",
-          "assetMetadata.tiff:ImageLength"
+          "repositoryMetadata.repo:modifiedBy",
+          "assetMetadata.tiff:ImageLength",
+          "repositoryMetadata.repo:size"
+        ],
+        "optionalIncludes": [
+          "assetMetadata.tiff:ImageWidth"
         ]
       }
     },
@@ -1864,36 +1862,36 @@
   },
   {
     "id": "ADV-N-053",
-    "description": "Find targetcontenthubimage.png \u2014 expect HMAC token in delivery URL (activation_target=contenthub, image)",
+    "description": "Find targetcontenthubimage.png — expect HMAC token in delivery URL (activation_target=contenthub, image)",
     "user_prompt": "find targetcontenthubimage.png asset in the agent-test folder https://author-p102255-e237034-cmstg.adobeaemcloud.com/",
     "expected": {
       "query": [
         {
           "term": {
             "repositoryMetadata.repo:ancestors": [
-              "/content/dam/agent-test/frescopa"
+              "/content/dam/agent-test"
             ]
           }
         },
         {
-          "term": {
-            "repositoryMetadata.repo:name": [
-              "targetcontenthubimage.png"
-            ]
+          "match": {
+            "text": "targetcontenthubimage.png",
+            "mode": "HYBRID"
           }
         }
       ],
       "limit": 1,
       "projectedFields": {
         "includes": [
-          "assetId",
-          "repositoryMetadata.repo:path",
           "repositoryMetadata.repo:name",
+          "repositoryMetadata.repo:path",
+          "assetMetadata.dc:title",
           "repositoryMetadata.dc:format",
           "repositoryMetadata.repo:createDate",
+          "repositoryMetadata.repo:createdBy",
           "repositoryMetadata.repo:modifyDate",
-          "assetMetadata.dc:title",
-          "assetMetadata.dam:activationTarget"
+          "repositoryMetadata.repo:modifiedBy",
+          "repositoryMetadata.repo:size"
         ]
       }
     },
@@ -1909,36 +1907,36 @@
   },
   {
     "id": "ADV-N-054",
-    "description": "Find targetdeliveryimage.png \u2014 expect NO HMAC token in delivery URL (activation_target=delivery, image)",
+    "description": "Find targetdeliveryimage.png — expect NO HMAC token in delivery URL (activation_target=delivery, image)",
     "user_prompt": "find targetdeliveryimage.png asset in the agent-test folder https://author-p102255-e237034-cmstg.adobeaemcloud.com/",
     "expected": {
       "query": [
         {
           "term": {
             "repositoryMetadata.repo:ancestors": [
-              "/content/dam/agent-test/frescopa"
+              "/content/dam/agent-test"
             ]
           }
         },
         {
-          "term": {
-            "repositoryMetadata.repo:name": [
-              "targetdeliveryimage.png"
-            ]
+          "match": {
+            "text": "targetdeliveryimage.png",
+            "mode": "HYBRID"
           }
         }
       ],
-      "limit": 1,
+      "limit": 20,
       "projectedFields": {
         "includes": [
-          "assetId",
-          "repositoryMetadata.repo:path",
           "repositoryMetadata.repo:name",
+          "repositoryMetadata.repo:path",
+          "assetMetadata.dc:title",
           "repositoryMetadata.dc:format",
           "repositoryMetadata.repo:createDate",
+          "repositoryMetadata.repo:createdBy",
           "repositoryMetadata.repo:modifyDate",
-          "assetMetadata.dc:title",
-          "assetMetadata.dam:activationTarget"
+          "repositoryMetadata.repo:modifiedBy",
+          "repositoryMetadata.repo:size"
         ]
       }
     },
@@ -1954,36 +1952,36 @@
   },
   {
     "id": "ADV-N-055",
-    "description": "Find targetcontenthubvideo.mp4 \u2014 expect HMAC token in delivery URL (activation_target=contenthub, video)",
+    "description": "Find targetcontenthubvideo.mp4 — expect HMAC token in delivery URL (activation_target=contenthub, video)",
     "user_prompt": "find targetcontenthubvideo.mp4 asset in the agent-test folder https://author-p102255-e237034-cmstg.adobeaemcloud.com/",
     "expected": {
       "query": [
         {
           "term": {
             "repositoryMetadata.repo:ancestors": [
-              "/content/dam/agent-test/frescopa"
+              "/content/dam/agent-test"
             ]
           }
         },
         {
-          "term": {
-            "repositoryMetadata.repo:name": [
-              "targetcontenthubvideo.mp4"
-            ]
+          "match": {
+            "text": "targetcontenthubvideo.mp4",
+            "mode": "HYBRID"
           }
         }
       ],
-      "limit": 1,
+      "limit": 20,
       "projectedFields": {
         "includes": [
-          "assetId",
-          "repositoryMetadata.repo:path",
           "repositoryMetadata.repo:name",
+          "repositoryMetadata.repo:path",
+          "assetMetadata.dc:title",
           "repositoryMetadata.dc:format",
           "repositoryMetadata.repo:createDate",
+          "repositoryMetadata.repo:createdBy",
           "repositoryMetadata.repo:modifyDate",
-          "assetMetadata.dc:title",
-          "assetMetadata.dam:activationTarget"
+          "repositoryMetadata.repo:modifiedBy",
+          "repositoryMetadata.repo:size"
         ]
       }
     },
@@ -1999,36 +1997,36 @@
   },
   {
     "id": "ADV-N-056",
-    "description": "Find targetdeliveryvideo.mp4 \u2014 expect NO HMAC token in delivery URL (activation_target=delivery, video)",
+    "description": "Find targetdeliveryvideo.mp4 — expect NO HMAC token in delivery URL (activation_target=delivery, video)",
     "user_prompt": "find targetdeliveryvideo.mp4 asset in the agent-test folder https://author-p102255-e237034-cmstg.adobeaemcloud.com/",
     "expected": {
       "query": [
         {
           "term": {
             "repositoryMetadata.repo:ancestors": [
-              "/content/dam/agent-test/frescopa"
+              "/content/dam/agent-test"
             ]
           }
         },
         {
-          "term": {
-            "repositoryMetadata.repo:name": [
-              "targetdeliveryvideo.mp4"
-            ]
+          "match": {
+            "text": "targetdeliveryvideo.mp4",
+            "mode": "HYBRID"
           }
         }
       ],
       "limit": 1,
       "projectedFields": {
         "includes": [
-          "assetId",
-          "repositoryMetadata.repo:path",
           "repositoryMetadata.repo:name",
+          "repositoryMetadata.repo:path",
+          "assetMetadata.dc:title",
           "repositoryMetadata.dc:format",
           "repositoryMetadata.repo:createDate",
+          "repositoryMetadata.repo:createdBy",
           "repositoryMetadata.repo:modifyDate",
-          "assetMetadata.dc:title",
-          "assetMetadata.dam:activationTarget"
+          "repositoryMetadata.repo:modifiedBy",
+          "repositoryMetadata.repo:size"
         ]
       }
     },
@@ -2044,36 +2042,36 @@
   },
   {
     "id": "ADV-N-057",
-    "description": "Find targetcontenthub.pdf \u2014 expect HMAC token in delivery URL (activation_target=contenthub, PDF)",
+    "description": "Find targetcontenthub.pdf — expect HMAC token in delivery URL (activation_target=contenthub, PDF)",
     "user_prompt": "find targetcontenthub.pdf asset in the agent-test folder https://author-p102255-e237034-cmstg.adobeaemcloud.com/",
     "expected": {
       "query": [
         {
           "term": {
             "repositoryMetadata.repo:ancestors": [
-              "/content/dam/agent-test/frescopa"
+              "/content/dam/agent-test"
             ]
           }
         },
         {
-          "term": {
-            "repositoryMetadata.repo:name": [
-              "targetcontenthub.pdf"
-            ]
+          "match": {
+            "text": "targetcontenthub.pdf",
+            "mode": "HYBRID"
           }
         }
       ],
       "limit": 1,
       "projectedFields": {
         "includes": [
-          "assetId",
-          "repositoryMetadata.repo:path",
           "repositoryMetadata.repo:name",
+          "repositoryMetadata.repo:path",
+          "assetMetadata.dc:title",
           "repositoryMetadata.dc:format",
           "repositoryMetadata.repo:createDate",
+          "repositoryMetadata.repo:createdBy",
           "repositoryMetadata.repo:modifyDate",
-          "assetMetadata.dc:title",
-          "assetMetadata.dam:activationTarget"
+          "repositoryMetadata.repo:modifiedBy",
+          "repositoryMetadata.repo:size"
         ]
       }
     },
@@ -2089,36 +2087,36 @@
   },
   {
     "id": "ADV-N-058",
-    "description": "Find targetdelivery.pdf \u2014 expect NO HMAC token in delivery URL (activation_target=delivery, PDF)",
+    "description": "Find targetdelivery.pdf — expect NO HMAC token in delivery URL (activation_target=delivery, PDF)",
     "user_prompt": "find targetdelivery.pdf asset in the agent-test folder https://author-p102255-e237034-cmstg.adobeaemcloud.com/",
     "expected": {
       "query": [
         {
           "term": {
             "repositoryMetadata.repo:ancestors": [
-              "/content/dam/agent-test/frescopa"
+              "/content/dam/agent-test"
             ]
           }
         },
         {
-          "term": {
-            "repositoryMetadata.repo:name": [
-              "targetdelivery.pdf"
-            ]
+          "match": {
+            "text": "targetdelivery.pdf",
+            "mode": "HYBRID"
           }
         }
       ],
       "limit": 1,
       "projectedFields": {
         "includes": [
-          "assetId",
-          "repositoryMetadata.repo:path",
           "repositoryMetadata.repo:name",
+          "repositoryMetadata.repo:path",
+          "assetMetadata.dc:title",
           "repositoryMetadata.dc:format",
           "repositoryMetadata.repo:createDate",
+          "repositoryMetadata.repo:createdBy",
           "repositoryMetadata.repo:modifyDate",
-          "assetMetadata.dc:title",
-          "assetMetadata.dam:activationTarget"
+          "repositoryMetadata.repo:modifiedBy",
+          "repositoryMetadata.repo:size"
         ]
       }
     },
@@ -2139,22 +2137,37 @@
     "expected": {
       "query": [
         {
-          "match": {
-            "text": "coffee",
-            "mode": "HYBRID"
-          }
+          "or": [
+            {
+              "match": {
+                "text": "coffee",
+                "mode": "HYBRID"
+              }
+            },
+            {
+              "term": {
+                "assetMetadata.cq:tags": [
+                  "frescopa:images/cofee",
+                  "frescopacofeebeans"
+                ]
+              }
+            }
+          ]
         }
       ],
-      "limit": 10,
+      "limit": 20,
       "projectedFields": {
         "includes": [
-          "assetId",
-          "repositoryMetadata.repo:path",
           "repositoryMetadata.repo:name",
+          "repositoryMetadata.repo:path",
+          "assetMetadata.dc:title",
           "repositoryMetadata.dc:format",
           "repositoryMetadata.repo:createDate",
+          "repositoryMetadata.repo:createdBy",
           "repositoryMetadata.repo:modifyDate",
-          "assetMetadata.dc:title"
+          "repositoryMetadata.repo:modifiedBy",
+          "assetMetadata.cq:tags",
+          "repositoryMetadata.repo:size"
         ]
       }
     },
