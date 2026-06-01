@@ -15,19 +15,26 @@ metadata:
 
 > **Tools:** `api_request` (`service="aem"`), `read`, `glob`
 
+## Runtime File Paths
+
+All discovery skill support files are seeded under `/.ao/skills/discovery/`.
+When this skill tells you to read a runtime guide or OpenAPI spec, call `read`
+with the exact absolute path shown in this file. Do not call `glob` or `ls` to
+rediscover these files first.
+
 ## API Catalog
 
 Pick one or more APIs based on the user's intent. Before calling an API, read its reference spec using the `read` tool to understand parameters, request format, and response schema.
 
 | API Name | Description | Runtime guide | Reference |
 |----------|-------------|---------------|-----------|
-| `assets_search` | Broad DAM asset search via OpenAPI: metadata, tags, paths, dates, MIME types, dimensions, status, analytics, similarity, pagination | `references/assets.md` | `references/api_specs/assets_search.yaml` |
-| `fragments_search` | Search content fragments by model, status, full-text, tags, locale, date ranges | n/a | `references/api_specs/fragments_search.yaml` |
-| `models_search` | Search content fragment models by name, config folder, status, replication status, tags | n/a | `references/api_specs/models_search.yaml` |
-| `fragments_list` | List/paginate all content fragments with cursor-based pagination | n/a | `references/api_specs/fragments_list.yaml` |
-| `fragments_get` | Get a single content fragment by UUID | n/a | `references/api_specs/fragments_get.yaml` |
-| `models_list` | List/paginate all content fragment models | n/a | `references/api_specs/models_list.yaml` |
-| `models_get` | Get a single content fragment model by Base64URL ID | n/a | `references/api_specs/models_get.yaml` |
+| `assets_search` | Broad DAM asset search via OpenAPI: metadata, tags, paths, dates, MIME types, dimensions, status, analytics, similarity, pagination | `/.ao/skills/discovery/references/assets.md` | `/.ao/skills/discovery/references/api_specs/assets_search.yaml` |
+| `fragments_search` | Search content fragments by model, status, full-text, tags, locale, date ranges | n/a | `/.ao/skills/discovery/references/api_specs/fragments_search.yaml` |
+| `models_search` | Search content fragment models by name, config folder, status, replication status, tags | n/a | `/.ao/skills/discovery/references/api_specs/models_search.yaml` |
+| `fragments_list` | List/paginate all content fragments with cursor-based pagination | n/a | `/.ao/skills/discovery/references/api_specs/fragments_list.yaml` |
+| `fragments_get` | Get a single content fragment by UUID | n/a | `/.ao/skills/discovery/references/api_specs/fragments_get.yaml` |
+| `models_list` | List/paginate all content fragment models | n/a | `/.ao/skills/discovery/references/api_specs/models_list.yaml` |
+| `models_get` | Get a single content fragment model by Base64URL ID | n/a | `/.ao/skills/discovery/references/api_specs/models_get.yaml` |
 
 ## Workflow
 
@@ -108,16 +115,16 @@ If the user provides only a bare folder name, treat it as a DAM folder under `/c
 
 Wait for Phase 2 to complete before reading references; Phase 2 results affect how final filters are built.
 
-- For assets, read `references/assets.md`, then read `references/api_specs/assets_search.yaml`. Both reads are mandatory for asset search; do not skip the YAML even if `assets.md` seems sufficient. Reading `assets_search.yaml` once per conversation is enough for subsequent asset searches in the same conversation.
-- For content fragments search, read `references/api_specs/fragments_search.yaml`.
-- For content fragments list/get, read `references/api_specs/fragments_list.yaml` or `references/api_specs/fragments_get.yaml`.
-- For models search/list/get, read the matching model spec in `references/api_specs/`.
+- For assets, read `/.ao/skills/discovery/references/assets.md`, then read `/.ao/skills/discovery/references/api_specs/assets_search.yaml`. Both reads are mandatory for asset search; do not skip the YAML even if `assets.md` seems sufficient. Reading `assets_search.yaml` once per conversation is enough for subsequent asset searches in the same conversation.
+- For content fragments search, read `/.ao/skills/discovery/references/api_specs/fragments_search.yaml`.
+- For content fragments list/get, read `/.ao/skills/discovery/references/api_specs/fragments_list.yaml` or `/.ao/skills/discovery/references/api_specs/fragments_get.yaml`.
+- For models search/list/get, read the matching model spec under `/.ao/skills/discovery/references/api_specs/`.
 
 Use `assets.md` for asset interpretation, fallback, post-processing, examples, and presentation rules. Use `assets_search.yaml` as the current OpenAPI contract. Do not rely on examples or local behavior notes being present in the YAML.
 
 ### Phase 4: Build And Execute
 
-**Prerequisite for asset searches:** Do not proceed unless you have read `references/api_specs/assets_search.yaml` in this conversation. This file is the authoritative OpenAPI contract and must be consulted before constructing the first asset search request. If you already read it earlier in the same conversation, reuse that context for later asset search requests instead of reading it again.
+**Prerequisite for asset searches:** Do not proceed unless you have read `/.ao/skills/discovery/references/api_specs/assets_search.yaml` in this conversation. This file is the authoritative OpenAPI contract and must be consulted before constructing the first asset search request. If you already read it earlier in the same conversation, reuse that context for later asset search requests instead of reading it again.
 
 Construct the final `api_request` using the relevant OpenAPI spec.
 
@@ -153,7 +160,7 @@ api_request(
 )
 ```
 
-For asset requests, follow `references/assets.md` for:
+For asset requests, follow `/.ao/skills/discovery/references/assets.md` for:
 
 - Natural-language term extraction and term partitioning.
 - Tag, custom-field, MIME, path, date, size, dimension, status, publish, user, filename, metadata, analytics, and similarity mapping.
@@ -178,7 +185,7 @@ Present results as plain markdown. If the response includes a cursor or paginati
 
 ### Phase 6: Retry
 
-For asset searches with 0 final results, stop and read `references/retry_strategies.md`. Follow the retry cascade exactly as written, in order, with a maximum of seven total retries.
+For asset searches with 0 final results, stop and read `/.ao/skills/discovery/references/retry_strategies.md`. Follow the retry cascade exactly as written, in order, with a maximum of seven total retries.
 
 For other content types, use the selected API spec and ask a clarification question when filters are ambiguous or no useful retry is defined.
 

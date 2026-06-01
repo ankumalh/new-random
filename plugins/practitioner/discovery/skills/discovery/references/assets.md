@@ -1,6 +1,6 @@
 # AEM Assets Runtime Guide
 
-`references/api_specs/assets_search.yaml` is the replaceable OpenAPI contract. This file is the concise asset runtime guide. Do not put local examples, legacy behavior notes, retry policy, or agent-only reasoning into the OpenAPI YAML.
+`/.ao/skills/discovery/references/api_specs/assets_search.yaml` is the replaceable OpenAPI contract. This file is the concise asset runtime guide. Do not put local examples, legacy behavior notes, retry policy, or agent-only reasoning into the OpenAPI YAML.
 
 Use this guide only after the request is classified as DAM asset search.
 
@@ -8,10 +8,10 @@ Use this guide only after the request is classified as DAM asset search.
 
 1. Require an AEM author URL before any AEM API call.
 2. Run Phase 2 tag resolution and, for assets only, custom-field resolution from `SKILL.md`.
-3. Read this file, then read `references/api_specs/assets_search.yaml`.
+3. Read this file, then read `/.ao/skills/discovery/references/api_specs/assets_search.yaml`.
 4. Build the final request as `POST <author-url>/adobe/assets/search?allowUnsafeSearch=true` with a JSON body that follows the current OpenAPI schema. Always include `?allowUnsafeSearch=true` as a query parameter.
 5. Apply post-processing for capabilities that are not native OpenAPI query clauses.
-6. If the final asset search returns 0 results, read `references/retry_strategies.md` and follow its cascade exactly.
+6. If the final asset search returns 0 results, read `/.ao/skills/discovery/references/retry_strategies.md` and follow its cascade exactly.
 
 ## Asset Intent
 
@@ -182,7 +182,7 @@ Common format mappings:
 | pdf                   | `application/pdf`                                   |
 
 
-For exact file formats, human-readable format names, aliases, and raw MIME variants, search `references/asset_mime_types.md` for the relevant user phrase or MIME value and resolve it to the listed MIME values before building the filter.
+For exact file formats, human-readable format names, aliases, and raw MIME variants, search `/.ao/skills/discovery/references/asset_mime_types.md` for the relevant user phrase or MIME value and resolve it to the listed MIME values before building the filter.
 
 Use exact `term` filters for known concrete MIME values. Do not put file-type words into semantic `match` text after they have been routed to a MIME filter.
 
@@ -201,6 +201,7 @@ For page-count filters, apply both `assetMetadata.dam:numPages` and `assetMetada
 | no status                                 | missing `assetMetadata.dam:status`                                                                                                                                          |
 | AEM published/replicated                  | `repositoryMetadata.aem:published` date range when available; legacy source fields are `jcr:content/cq:lastReplicated` plus `jcr:content/cq:lastReplicationAction=Activate` |
 | Scene7/Dynamic Media Classic published    | `assetMetadata.dam:scene7PublishTimeStamp` date range plus `assetMetadata.dam:scene7FileStatus=PublishComplete`                                                             |
+| Dynamic Media sync status/readiness       | `assetMetadata.dam:scene7FileStatus=PublishComplete`; this is separate from Dynamic Media with OpenAPI approval                                                             |
 | Dynamic Media with OpenAPI approved       | `assetMetadata.dam:status=approved` plus `repositoryMetadata.repo:modifyDate` as approval-date proxy; legacy source proxy is `jcr:content/jcr:lastModified`                 |
 | Dynamic Media published, unspecified type | OR the Scene7/Dynamic Media Classic published group with the Dynamic Media with OpenAPI approved group                                                                      |
 
@@ -210,6 +211,8 @@ If the user says only "published", ask whether they mean AEM publish/replication
 For approval wording, use `assetMetadata.dam:status` by default, including phrases such as "approved for delivery", unless the user explicitly asks for delivery-tier asset status.
 
 Keep publish mappings grouped. Scene7/Dynamic Media Classic published is one `and` group containing both `assetMetadata.dam:scene7FileStatus=PublishComplete` and any `assetMetadata.dam:scene7PublishTimeStamp` date range. Dynamic Media published, unspecified type, is an `or` of the Scene7 group and the Dynamic Media with OpenAPI approved group; do not add `exists(scene7PublishTimeStamp)` unless the user asks for timestamp presence.
+
+For Dynamic Media sync status or delivery readiness checks, gate results with `assetMetadata.dam:scene7FileStatus=PublishComplete`. Do not use Dynamic Media with OpenAPI approval as the sync/readiness signal, and do not invent custom sync-status metadata.
 
 ### Analytics
 
@@ -334,7 +337,7 @@ Preserve useful result fields for display and post-processing: `assetId`, path, 
 When the final OpenAPI asset search returns 0 results:
 
 1. Stop.
-2. Read `references/retry_strategies.md`.
+2. Read `/.ao/skills/discovery/references/retry_strategies.md`.
 3. Follow the retry levels in order.
 4. Announce each retry using that file's templates.
 5. Stop as soon as a retry returns results.
