@@ -1,0 +1,723 @@
+openapi: 3.0.3
+info:
+  title: Content Fragment Get API
+  version: '2025.09'
+servers:
+- url: https://{bucket}.adobeaemcloud.com/adobe/sites
+  variables:
+    bucket:
+      default: ''
+security:
+- bearerAuth: []
+paths:
+  /cf/fragments/{fragmentId}:
+    parameters:
+    - in: path
+      name: fragmentId
+      required: true
+      schema:
+        $ref: '#/components/schemas/UUID'
+    get:
+      operationId: fragments/getFragment
+      tags:
+      - Fragment Management
+      summary: Get a Content Fragment
+      parameters:
+      - $ref: '#/components/parameters/If-None-Match'
+      - in: query
+        name: references
+        schema:
+          $ref: '#/components/schemas/References'
+        required: false
+      - in: query
+        name: locale
+        schema:
+          $ref: '#/components/schemas/Locale'
+        required: false
+      responses:
+        '200':
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContentFragment'
+        '304':
+          $ref: '#/components/responses/304_NotModified'
+        '400':
+          $ref: '#/components/responses/400_BadRequest'
+        '403':
+          $ref: '#/components/responses/403_Forbidden'
+        '404':
+          $ref: '#/components/responses/404_NotFound'
+        '406':
+          $ref: '#/components/responses/406_Unacceptable'
+        '500':
+          $ref: '#/components/responses/500_InternalServerError'
+components:
+  headers:
+    ETag:
+      schema:
+        type: string
+      description: The `ETag` field in a response provides the current entity tag
+        for the selected representation, as determined at...
+      required: true
+    Last-Modified:
+      schema:
+        type: string
+      description: The "Last-Modified" header field in a response provides a timestamp
+        indicating the date and time at which the...
+      required: true
+  parameters:
+    If-None-Match:
+      name: If-None-Match
+      description: 'The `If-None-Match` header field makes the request method conditional
+        on a recipient cache or origin server either
+
+        not...'
+      in: header
+      required: false
+      schema:
+        type: string
+  responses:
+    304_NotModified:
+      description: Not Modified
+      content: {}
+      headers:
+        ETag:
+          $ref: '#/components/headers/ETag'
+        Last-Modified:
+          $ref: '#/components/headers/Last-Modified'
+    400_BadRequest:
+      description: Bad Request. The Problem Details object will provide more information
+        about the exact cause.
+      content:
+        application/problem+json:
+          schema:
+            allOf:
+            - $ref: '#/components/schemas/ProblemDetails'
+            - type: object
+              properties:
+                status:
+                  type: integer
+                  default: 400
+                title:
+                  type: string
+                  default: Bad Request
+    403_Forbidden:
+      description: Forbidden
+      content:
+        application/problem+json:
+          schema:
+            allOf:
+            - $ref: '#/components/schemas/ProblemDetails'
+            - type: object
+              properties:
+                status:
+                  type: integer
+                  default: 403
+                title:
+                  type: string
+                  default: Forbidden
+    404_NotFound:
+      description: Not Found
+      content:
+        application/problem+json:
+          schema:
+            allOf:
+            - $ref: '#/components/schemas/ProblemDetails'
+            - type: object
+              properties:
+                status:
+                  type: integer
+                  default: 404
+                title:
+                  type: string
+                  default: Not Found
+    406_Unacceptable:
+      description: Unacceptable. Indicates that the target resource does not have
+        a current representation that would be acceptable to the...
+      content:
+        application/problem+json:
+          schema:
+            allOf:
+            - $ref: '#/components/schemas/ProblemDetails'
+            - type: object
+              properties:
+                title:
+                  type: string
+                status:
+                  type: integer
+                  default: 406
+    500_InternalServerError:
+      description: The server encountered an unexpected error. Retrying the request
+        after a certain time could help.
+      content:
+        application/problem+json:
+          schema:
+            allOf:
+            - $ref: '#/components/schemas/ProblemDetails'
+            - type: object
+              properties:
+                status:
+                  type: integer
+                  default: 500
+                title:
+                  type: string
+                  default: Internal Server Error
+  schemas:
+    AssetOrLaunchPath:
+      type: string
+      pattern: ^\/content\/(dam|launches)(\/.*)?$
+      description: A valid path to a Content Fragment or Content Fragment launch resource.
+    AssetReference:
+      type: object
+      properties:
+        description:
+          type: string
+        assetId:
+          $ref: '#/components/schemas/URN'
+        repo:size:
+          type: integer
+          format: int64
+        dc:format:
+          type: string
+        tiff:ImageWidth:
+          type: integer
+          format: int64
+        tiff:ImageHeight:
+          type: integer
+          format: int64
+    AuthoringInfo:
+      type: object
+      description: Provides details about an authoring operation (e.g. user and date).
+      properties:
+        at:
+          type: string
+          format: date-time
+        by:
+          type: string
+        fullName:
+          type: string
+    Base64URLId:
+      description: Defines a `base64url` with no padding encoded ID.
+      type: string
+    BaseReference:
+      type: object
+      description: Information about referenced resources.
+      discriminator:
+        propertyName: type
+        mapping:
+          asset: '#/components/schemas/AssetReference'
+          content-fragment: '#/components/schemas/ContentFragmentReference'
+          page: '#/components/schemas/PageReference'
+          experience-fragment: '#/components/schemas/ExperienceFragmentReference'
+      properties:
+        name:
+          type: string
+        fieldName:
+          type: string
+        type:
+          $ref: '#/components/schemas/ReferenceType'
+        title:
+          type: string
+        path:
+          $ref: '#/components/schemas/Path'
+        created:
+          $ref: '#/components/schemas/AuthoringInfo'
+        modified:
+          $ref: '#/components/schemas/AuthoringInfo'
+        published:
+          $ref: '#/components/schemas/AuthoringInfo'
+        status:
+          $ref: '#/components/schemas/ContentFragmentStatus'
+        previewReplicationStatus:
+          $ref: '#/components/schemas/ReplicationStatus'
+        previewStatus:
+          $ref: '#/components/schemas/PreviewStatus'
+      required:
+      - type
+      - path
+    BooleanFragmentField:
+      type: object
+      properties:
+        values:
+          type: array
+          items:
+            type: boolean
+    ContentFragment:
+      description: A representation of a content fragment.
+      type: object
+      properties:
+        path:
+          allOf:
+          - $ref: '#/components/schemas/AssetOrLaunchPath'
+        title:
+          type: string
+        description:
+          type: string
+        id:
+          allOf:
+          - $ref: '#/components/schemas/UUID'
+        created:
+          $ref: '#/components/schemas/AuthoringInfo'
+        modified:
+          $ref: '#/components/schemas/AuthoringInfo'
+        published:
+          $ref: '#/components/schemas/AuthoringInfo'
+        status:
+          $ref: '#/components/schemas/ContentFragmentStatus'
+        previewReplicationStatus:
+          $ref: '#/components/schemas/ReplicationStatus'
+        fields:
+          type: array
+          items:
+            $ref: '#/components/schemas/ContentFragmentField'
+        previewStatus:
+          $ref: '#/components/schemas/PreviewStatus'
+        variations:
+          type: array
+          items:
+            $ref: '#/components/schemas/ContentFragmentVariation'
+        tags:
+          type: array
+          items:
+            $ref: '#/components/schemas/Tag'
+        references:
+          type: array
+          items:
+            $ref: '#/components/schemas/BaseReference'
+        model:
+          $ref: '#/components/schemas/ContentFragmentModelIdentifier'
+        validationStatus:
+          $ref: '#/components/schemas/ValidationStatus'
+        fieldTags:
+          type: array
+          items:
+            $ref: '#/components/schemas/Tag'
+      required:
+      - id
+      - path
+      - model
+      - title
+      - status
+      - fields
+      - created
+      - validationStatus
+      - references
+      - tags
+      - fieldTags
+    ContentFragmentField:
+      type: object
+      description: A field value of one of the supported types.
+      discriminator:
+        propertyName: type
+        mapping:
+          text: '#/components/schemas/TextFragmentField'
+          long-text: '#/components/schemas/LongTextFragmentField'
+          number: '#/components/schemas/LongNumberFragmentField'
+          float-number: '#/components/schemas/DoubleNumberFragmentField'
+          boolean: '#/components/schemas/BooleanFragmentField'
+          content-fragment: '#/components/schemas/FragmentReferenceFragmentField'
+          content-reference: '#/components/schemas/ContentReferenceFragmentField'
+          date: '#/components/schemas/DateFragmentField'
+          time: '#/components/schemas/TimeFragmentField'
+          date-time: '#/components/schemas/DateTimeFragmentField'
+          enumeration: '#/components/schemas/EnumerationFragmentField'
+          tag: '#/components/schemas/TagFragmentField'
+          json: '#/components/schemas/JsonFragmentField'
+      properties:
+        name:
+          type: string
+        type:
+          $ref: '#/components/schemas/DataType'
+        multiple:
+          type: boolean
+          default: false
+        locked:
+          type: boolean
+          default: false
+      required:
+      - name
+      - type
+    ContentFragmentModelIdentifier:
+      type: object
+      description: Minimal information about a Content Fragment Model.
+      properties:
+        id:
+          $ref: '#/components/schemas/Base64URLId'
+        path:
+          allOf:
+          - $ref: '#/components/schemas/ContentFragmentModelPath'
+        name:
+          type: string
+        technicalName:
+          type: string
+        title:
+          type: string
+        description:
+          type: string
+        tagIds:
+          type: array
+          items:
+            $ref: '#/components/schemas/TagId'
+      required:
+      - id
+      - path
+      - name
+    ContentFragmentModelPath:
+      type: string
+      description: A valid path to a Content Fragment Model resource.
+      pattern: ^\/conf(\/.*)?$
+    ContentFragmentReference:
+      type: object
+      properties:
+        id:
+          $ref: '#/components/schemas/UUID'
+        references:
+          type: array
+          items:
+            $ref: '#/components/schemas/BaseReference'
+        model:
+          $ref: '#/components/schemas/ContentFragmentModelIdentifier'
+        description:
+          type: string
+        fields:
+          type: array
+          items:
+            $ref: '#/components/schemas/ContentFragmentField'
+        variations:
+          type: array
+          items:
+            $ref: '#/components/schemas/ContentFragmentVariation'
+        tags:
+          type: array
+          items:
+            $ref: '#/components/schemas/Tag'
+    ContentFragmentStatus:
+      description: Status of a Resource
+      type: string
+      enum:
+      - NEW
+      - DRAFT
+      - PUBLISHED
+      - MODIFIED
+      - UNPUBLISHED
+    ContentFragmentVariation:
+      description: A representation of a Content Fragment Variation.
+      type: object
+      properties:
+        name:
+          type: string
+        title:
+          type: string
+        description:
+          type: string
+        fields:
+          type: array
+          items:
+            $ref: '#/components/schemas/ContentFragmentField'
+        tags:
+          type: array
+          items:
+            $ref: '#/components/schemas/Tag'
+        validationStatus:
+          $ref: '#/components/schemas/ValidationStatus'
+        references:
+          type: array
+          items:
+            $ref: '#/components/schemas/BaseReference'
+        fieldTags:
+          type: array
+          items:
+            $ref: '#/components/schemas/Tag'
+        created:
+          $ref: '#/components/schemas/AuthoringInfo'
+        modified:
+          $ref: '#/components/schemas/AuthoringInfo'
+      required:
+      - title
+      - fields
+      - tags
+      - validationStatus
+      - references
+      - fieldTags
+    ContentReferenceFragmentField:
+      type: object
+      properties:
+        values:
+          type: array
+          items:
+            oneOf:
+            - $ref: '#/components/schemas/Path'
+            - $ref: '#/components/schemas/UUID'
+            - $ref: '#/components/schemas/RemoteAssetProperties'
+            - $ref: '#/components/schemas/ContentReferenceUrl'
+    ContentReferenceUrl:
+      type: string
+      format: url
+      description: The URL of the content reference
+    DataType:
+      type: string
+      description: Type of data stored in the field.
+      enum:
+      - text
+      - long-text
+      - number
+      - float-number
+      - date-time
+      - date
+      - time
+      - boolean
+      - enumeration
+      - tag
+      - content-fragment
+      - content-reference
+      - json
+    DateFragmentField:
+      type: object
+      properties:
+        values:
+          type: array
+          items:
+            type: string
+            format: date
+    DateTimeFragmentField:
+      type: object
+      properties:
+        values:
+          type: array
+          items:
+            type: string
+            format: date-time
+    DoubleNumberFragmentField:
+      type: object
+      properties:
+        values:
+          type: array
+          items:
+            type: number
+            format: double
+    EnumerationFragmentField:
+      type: object
+      properties:
+        values:
+          type: array
+          items:
+            type: string
+    ExperienceFragmentReference:
+      type: object
+    FragmentOrLaunchIdentifier:
+      type: string
+      pattern: ^\/content\/(dam|launches)(\/.*)?$|^([0-9a-fA-F]{8}-([0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12})$
+      description: A valid path to a Content Fragment or Content Fragment launch resource
+        or the fragment's UUID.
+    FragmentReferenceFragmentField:
+      type: object
+      properties:
+        values:
+          type: array
+          items:
+            $ref: '#/components/schemas/FragmentOrLaunchIdentifier'
+    JsonFragmentField:
+      type: object
+      properties:
+        values:
+          type: array
+          items:
+            type: object
+    Locale:
+      type: string
+      description: 'A language tag used to identify the language of the content.
+
+        The expected format is a language tag as defined in ISO...'
+    LongNumberFragmentField:
+      type: object
+      properties:
+        values:
+          type: array
+          items:
+            type: integer
+            format: int64
+    LongTextFragmentField:
+      type: object
+      properties:
+        mimeType:
+          $ref: '#/components/schemas/MimeType'
+        values:
+          type: array
+          items:
+            type: string
+    MimeType:
+      type: string
+      description: The mime type of a multiline text field
+      enum:
+      - text/html
+      - text/plain
+      - text/x-markdown
+      - text/markdown
+    PageReference:
+      type: object
+    Path:
+      type: string
+      pattern: ^[^\\\[\]|*]*$
+      description: A valid path to a resource
+    PreviewStatus:
+      type: string
+      enum:
+      - IN_SYNC
+      - OUT_OF_SYNC
+    ProblemDetails:
+      description: A [RFC7807](https://www.rfc-editor.org/rfc/rfc7807) JSON Problem
+        Details Object
+      type: object
+      properties:
+        type:
+          type: string
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        requestId:
+          type: string
+      required:
+      - type
+      - title
+      - status
+      - detail
+    ReferenceType:
+      type: string
+      description: Type of referenced resource
+      enum:
+      - content-fragment
+      - experience-fragment
+      - asset
+      - page
+    References:
+      type: string
+      description: "This parameter defines how references will be retrieved for Content\
+        \ Fragments. The following options are available:\n  *..."
+      enum:
+      - direct
+      - direct-hydrated
+      - all
+      - all-hydrated
+      default: direct-hydrated
+    RemoteAssetProperties:
+      type: object
+      description: The properties of a remote asset reference
+      properties:
+        repository:
+          $ref: '#/components/schemas/RemoteAssetRepository'
+        assetId:
+          allOf:
+          - $ref: '#/components/schemas/URN'
+      required:
+      - repository
+      - assetId
+    RemoteAssetRepository:
+      type: string
+      description: The hostname of the remote repository where the asset is stored.
+    ReplicationStatus:
+      description: "The replication status of a resource, which can also act as a\
+        \ a filtering criterion that allows users \nto select..."
+      type: string
+      enum:
+      - PUBLISHED
+      - UNPUBLISHED
+      - MODIFIED
+      - NEVER_PUBLISHED
+    Tag:
+      description: A representation of a tag.
+      type: object
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        i18n:
+          type: array
+          items:
+            type: object
+            properties:
+              locale:
+                type: string
+              title:
+                type: string
+              titlePath:
+                type: string
+        titlePath:
+          type: string
+        name:
+          type: string
+        path:
+          type: string
+        description:
+          type: string
+      required:
+      - id
+      - i18n
+    TagFragmentField:
+      type: object
+      properties:
+        values:
+          type: array
+          items:
+            $ref: '#/components/schemas/TagId'
+    TagId:
+      description: Tag identifier
+      type: string
+      pattern: ^(?:(?!\.|%|\*|\?|\[|\]|\|).)*$
+    TextFragmentField:
+      type: object
+      properties:
+        values:
+          type: array
+          items:
+            type: string
+    TimeFragmentField:
+      type: object
+      properties:
+        values:
+          type: array
+          items:
+            type: string
+            format: time
+    URN:
+      description: A URN schema object
+      type: string
+      pattern: ^urn:[a-z0-9][a-z0-9-]{0,31}:[a-z0-9()+,-.:=@;$_!*'%/?#]+$
+    UUID:
+      description: Resource unique identifier
+      type: string
+      format: uuid
+    ValidationMessage:
+      type: object
+      properties:
+        property:
+          type: string
+        message:
+          type: string
+    ValidationStatus:
+      type: array
+      description: 'Provides the validation status of the resource addressed by the
+        current request.
+
+        An empty or missing array means that...'
+      items:
+        $ref: '#/components/schemas/ValidationMessage'
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+    Bearer:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+    basicAuth:
+      type: http
+      scheme: basic
