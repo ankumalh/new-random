@@ -29,11 +29,13 @@ DROPDOWN_RESOURCE_TYPE = (
     "dam/gui/coral/components/admin/schemaforms/formbuilder/formfields/v2/metadataselect"
 )
 DATEPICKER_RESOURCE_TYPE = "granite/ui/components/coral/foundation/form/datepicker"
+TAGFIELD_RESOURCE_TYPE = "cq/gui/components/coral/common/form/tagfield"
 SCHEMA_FIELD_RESOURCE_TYPE = "dam/gui/components/admin/schemafield"
 CASCADE_ITEMS_RESOURCE_TYPE = "dam/gui/coral/components/admin/schemaforms/formbuilder/cascadeitems"
-FIELD_TYPES = frozenset({"text", "dropdown", "date"})
+FIELD_TYPES = frozenset({"text", "dropdown", "date", "tagfield"})
 NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 PROPERTY_RE = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.-]*(?::[A-Za-z0-9_][A-Za-z0-9_.-]*)?$")
+TAG_ROOT_PATH_RE = re.compile(r"^/content/cq:tags(?:/[A-Za-z0-9._-]+)*$")
 
 
 @dataclass(frozen=True)
@@ -133,6 +135,13 @@ def validate_field_type(value: str) -> str:
     return clean
 
 
+def validate_tag_root_path(value: str) -> str:
+    clean = value.strip().rstrip("/")
+    if not TAG_ROOT_PATH_RE.fullmatch(clean):
+        raise ValueError("tag root path must be /content/cq:tags or a child path below it")
+    return clean
+
+
 def parse_dropdown_option(value: str) -> DropdownOption:
     raw = value.strip()
     if not raw:
@@ -202,12 +211,16 @@ def build_metadata_schema_field_payload(
     field_type: str = "text",
     description: str = "",
     placeholder: str = "",
+    tag_root_path: str = "",
 ) -> dict[str, str]:
     clean_property = validate_property_name(property_name)
     clean_field_type = validate_field_type(field_type)
     clean_label = field_label.strip()
     if not clean_label:
         raise ValueError("field label is required")
+    clean_tag_root_path = ""
+    if clean_field_type == "tagfield":
+        clean_tag_root_path = validate_tag_root_path(tag_root_path)
 
     payload = {
         "jcr:primaryType": "nt:unstructured",
@@ -225,8 +238,20 @@ def build_metadata_schema_field_payload(
         payload["resourceType"] = DATEPICKER_RESOURCE_TYPE
         payload["type"] = "datetime"
         payload["displayedFormat"] = "YYYY-MM-DD HH:mm"
+    elif clean_field_type == "tagfield":
+        payload["resourceType"] = TAGFIELD_RESOURCE_TYPE
+        payload["rootPath"] = clean_tag_root_path
+        payload["multiple"] = "true"
     if description.strip():
         payload["fieldDescription"] = description.strip()
+    if clean_field_type == "tagfield":
+        tag_picker_description = "Writable field of type tag_picker."
+        if "tag_picker" not in payload.get("fieldDescription", "").lower():
+            payload["fieldDescription"] = (
+                f"{payload['fieldDescription']} {tag_picker_description}"
+                if payload.get("fieldDescription")
+                else tag_picker_description
+            )
     if placeholder.strip() and clean_field_type == "text":
         payload["emptyText"] = placeholder.strip()
     return payload
@@ -253,6 +278,8 @@ def build_metadata_schema_granite_data_payload(
     elif clean_field_type == "date":
         payload["metaType"] = "datepicker"
         payload["typeHint"] = "Date"
+    elif clean_field_type == "tagfield":
+        payload["metaType"] = "tagfield"
     return payload
 
 
@@ -375,6 +402,7 @@ def add_metadata_schema_field(
     dropdown_options: list[DropdownOption] | None = None,
     description: str = "",
     placeholder: str = "",
+    tag_root_path: str = "",
     container_path: str = DEFAULT_SCHEMA_CONTAINER,
     node_name: str | None = None,
     materialize_default: bool = True,
@@ -421,6 +449,7 @@ def add_metadata_schema_field(
         field_type=clean_field_type,
         description=description,
         placeholder=placeholder,
+        tag_root_path=tag_root_path,
     )
     client.post_form(field_path, payload)
     client.post_form(
@@ -599,6 +628,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     field_parser.add_argument("--description", default="")
     field_parser.add_argument("--placeholder", default="")
+    field_parser.add_argument("--tag-root-path", default="")
     field_parser.add_argument("--container-path", default=DEFAULT_SCHEMA_CONTAINER)
     field_parser.add_argument("--node-name")
     field_parser.add_argument("--source-schema-path", default=DEFAULT_SCHEMA_SOURCE)
@@ -647,6 +677,7 @@ def main(argv: list[str] | None = None) -> int:
                 dropdown_options=[parse_dropdown_option(option) for option in args.option],
                 description=args.description,
                 placeholder=args.placeholder,
+                tag_root_path=args.tag_root_path,
                 container_path=args.container_path,
                 node_name=args.node_name,
                 materialize_default=True,
