@@ -922,5 +922,207 @@ class EvalOpenApiQueriesTests(unittest.TestCase):
         self.assertEqual(frames[0]["result"]["status"]["state"], "completed")
 
 
+    def test_search_body_from_call_parses_stringified_body(self):
+        call = {
+            "tool": "api_request",
+            "input": {
+                "body": "{\"query\":[{\"match\":{\"text\":\"coffee\",\"mode\":\"HYBRID\"}}],\"limit\":5,\"facets\":[]}",
+            },
+        }
+
+        body = self.eval_module.search_body_from_call(call)
+
+        self.assertEqual(
+            body,
+            {"query": [{"match": {"text": "coffee", "mode": "HYBRID"}}], "limit": 5},
+        )
+
+    def _search_call(self, text, *, status="passed", path="https://author.example.com/adobe/assets/search?allowUnsafeSearch=true"):
+        return {
+            "tool": "api_request",
+            "method": "POST",
+            "path": path,
+            "status": status,
+            "input": {
+                "method": "POST",
+                "path": path,
+                "body": json.dumps({"query": [{"match": {"text": text, "mode": "HYBRID"}}], "limit": 5}),
+            },
+        }
+
+    def _read_call(self, path):
+        return {"tool": "read", "method": None, "path": path, "status": "passed", "input": {"path": path}}
+
+    def test_match_expected_tool_calls_passes_when_present_in_order_with_gaps(self):
+        actual = [
+            self._read_call("references/api_specs/assets_search.yaml"),
+            {"tool": "glob", "method": None, "path": "/.ao/", "status": "passed", "input": {}},
+            self._search_call("coffee"),
+        ]
+        expected = [
+            {"tool": "read", "path": "references/api_specs/assets_search.yaml"},
+            {
+                "tool": "api_request",
+                "method": "POST",
+                "path": "/adobe/assets/search",
+                "expected": {"query": [{"match": {"text": "coffee", "mode": "HYBRID"}}], "limit": 5},
+            },
+        ]
+
+        result = self.eval_module.match_expected_tool_calls(expected, actual)
+
+        self.assertTrue(result["passed"])
+        self.assertEqual(result["matched_count"], 2)
+        self.assertEqual(result["total"], 2)
+        self.assertEqual([match["actual_index"] for match in result["matches"]], [0, 2])
+
+    def test_match_expected_tool_calls_fails_when_out_of_order(self):
+        actual = [
+            self._read_call("references/api_specs/assets_search.yaml"),
+            self._search_call("coffee"),
+        ]
+        expected = [
+            {
+                "tool": "api_request",
+                "method": "POST",
+                "path": "/adobe/assets/search",
+                "expected": {"query": [{"match": {"text": "coffee", "mode": "HYBRID"}}], "limit": 5},
+            },
+            {"tool": "read", "path": "references/api_specs/assets_search.yaml"},
+        ]
+
+        result = self.eval_module.match_expected_tool_calls(expected, actual)
+
+        self.assertFalse(result["passed"])
+        self.assertTrue(result["matches"][0]["matched"])
+        self.assertFalse(result["matches"][1]["matched"])
+        self.assertEqual(result["matches"][1]["actual_index"], None)
+
+    def test_match_expected_tool_calls_reports_clause_diagnostics_on_body_mismatch(self):
+        actual = [self._search_call("tea")]
+        expected = [
+            {
+                "tool": "api_request",
+                "method": "POST",
+                "path": "/adobe/assets/search",
+                "expected": {"query": [{"match": {"text": "coffee", "mode": "HYBRID"}}], "limit": 5},
+            }
+        ]
+
+        result = self.eval_module.match_expected_tool_calls(expected, actual)
+
+        self.assertFalse(result["passed"])
+        self.assertFalse(result["matches"][0]["matched"])
+        comparison = result["matches"][0]["comparison"]
+        self.assertIsNotNone(comparison)
+        self.assertEqual(comparison["query_match"], 0.0)
+        self.assertTrue(comparison["missing_clauses"])
+
+    def test_match_expected_tool_calls_maps_repeated_searches_to_distinct_indexes(self):
+        actual = [self._search_call("coffee"), self._search_call("espresso")]
+        expected = [
+            {
+                "tool": "api_request",
+                "method": "POST",
+                "path": "/adobe/assets/search",
+                "expected": {"query": [{"match": {"text": "coffee", "mode": "HYBRID"}}], "limit": 5},
+            },
+            {
+                "tool": "api_request",
+                "method": "POST",
+                "path": "/adobe/assets/search",
+                "expected": {"query": [{"match": {"text": "espresso", "mode": "HYBRID"}}], "limit": 5},
+            },
+        ]
+
+        result = self.eval_module.match_expected_tool_calls(expected, actual)
+
+        self.assertTrue(result["passed"])
+        self.assertEqual([match["actual_index"] for match in result["matches"]], [0, 1])
+
+    def test_match_expected_tool_calls_requires_passed_status_for_body_entries(self):
+        actual = [self._search_call("coffee", status="failed")]
+        expected = [
+            {
+                "tool": "api_request",
+                "method": "POST",
+                "path": "/adobe/assets/search",
+                "expected": {"query": [{"match": {"text": "coffee", "mode": "HYBRID"}}], "limit": 5},
+            }
+        ]
+
+        result = self.eval_module.match_expected_tool_calls(expected, actual)
+
+        self.assertFalse(result["passed"])
+        self.assertFalse(result["matches"][0]["matched"])
+
+    def test_main_writes_report_for_list_format_benchmark(self):
+        output = io.StringIO()
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            output_path = Path(tmpdir) / "output.json"
+            benchmark_path = Path(tmpdir) / "benchmark.json"
+            benchmark_path.write_text(
+                json.dumps(
+                    [
+                        {
+                            "id": "LIST-1",
+                            "description": "ordered case",
+                            "expected": [
+                                {"tool": "read", "path": "references/api_specs/assets_search.yaml"},
+                                {"tool": "api_request", "method": "POST", "path": "/adobe/assets/search"},
+                            ],
+                        }
+                    ]
+                ),
+                encoding="utf-8",
+            )
+
+            def fake_run_case(case, base_url, headers, timeout_s=300):
+                tool_calls = [
+                    {"tool": "read", "method": None, "path": "references/api_specs/assets_search.yaml", "status": "passed", "input": {}},
+                    {"tool": "api_request", "method": "POST", "path": "https://author.example.com/adobe/assets/search", "status": "passed", "input": {"method": "POST", "body": "{}"}},
+                ]
+                match = self.eval_module.match_expected_tool_calls(case["expected"], tool_calls)
+                return {
+                    "id": case["id"],
+                    "description": case["description"],
+                    "user_prompt": case.get("user_prompt"),
+                    "passed": match["passed"],
+                    "duration_s": 0.5,
+                    "task_state": "completed",
+                    "error": None,
+                    "stream_timeout": False,
+                    "expected_query": case["expected"],
+                    "actual_query": None,
+                    "comparison": None,
+                    "tool_call_match": match,
+                    "reference_check": {"passed": True, "missing": []},
+                    "tool_calls": tool_calls,
+                    "trace_events": [],
+                }
+
+            self.eval_module.validate_credentials = lambda: {"Authorization": "Bearer token"}
+            self.eval_module.check_health = lambda base_url: None
+            self.eval_module.run_case = fake_run_case
+
+            with redirect_stdout(output):
+                exit_code = self.eval_module.main(
+                    ["--benchmark", str(benchmark_path), "--output", str(output_path)]
+                )
+
+            stdout = output.getvalue()
+            report = json.loads(output_path.read_text(encoding="utf-8"))
+
+        self.assertEqual(exit_code, 0)
+        self.assertIn("[1/1] LIST-1 finished: PASS", stdout)
+        self.assertIn("Passed: 1/1 (100.0%)", stdout)
+        self.assertEqual(report["summary"]["passed"], 1)
+        test_entry = report["tests"][0]
+        self.assertEqual(test_entry["tool_call_match"]["passed"], True)
+        self.assertEqual(test_entry["tool_call_match"]["matched_count"], 2)
+        self.assertEqual(report["events"][1]["tool_call_match"]["matched_count"], 2)
+
+
 if __name__ == "__main__":
     unittest.main()

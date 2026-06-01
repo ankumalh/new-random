@@ -702,6 +702,142 @@ def projected_field_names(value: Any) -> set[str]:
     return {field for field in value if isinstance(field, str)}
 
 
+def search_body_from_call(call: dict[str, Any]) -> dict[str, Any] | None:
+    """Parse a tool call's request body and project the search-relevant fields."""
+
+    arguments = call.get("input") if isinstance(call.get("input"), dict) else {}
+    body = parse_json_if_string(arguments.get("body"))
+    if not isinstance(body, dict):
+        return None
+    return {key: body[key] for key in ("query", "limit", "projectedFields", "sort") if key in body}
+
+
+def tool_call_matches_filters(entry: dict[str, Any], call: dict[str, Any]) -> bool:
+    """Return True when a call matches the entry's tool/method/path/status filters."""
+
+    expected_tool = entry.get("tool")
+    if expected_tool and call.get("tool") != expected_tool:
+        return False
+    expected_method = entry.get("method")
+    if expected_method and tool_call_method(call) != str(expected_method).upper():
+        return False
+    expected_path = entry.get("path")
+    if expected_path and str(expected_path) not in tool_call_path(call):
+        return False
+    expected_status = entry.get("status")
+    if expected_status and call.get("status") != expected_status:
+        return False
+    return True
+
+
+def tool_call_satisfies(entry: dict[str, Any], call: dict[str, Any]) -> tuple[bool, dict[str, Any] | None]:
+    """Check a single expected tool call against an actual call.
+
+    Returns (satisfied, comparison). The comparison is populated only when the
+    entry carries an ``expected`` search body, so callers can surface diagnostics.
+    """
+
+    if not tool_call_matches_filters(entry, call):
+        return False, None
+
+    body_spec = entry.get("expected")
+    if body_spec is None:
+        return True, None
+    if not is_passed_tool_call(call):
+        return False, None
+    comparison = compare_queries(body_spec, search_body_from_call(call))
+    return bool(comparison["overall_pass"]), comparison
+
+
+def best_effort_comparison(
+    entry: dict[str, Any], actual_calls: list[dict[str, Any]], start: int
+) -> dict[str, Any] | None:
+    """Comparison against the nearest filter-matching candidate, for failure diagnostics."""
+
+    body_spec = entry.get("expected")
+    if body_spec is None:
+        return None
+    for call in actual_calls[start:]:
+        if tool_call_matches_filters(entry, call):
+            return compare_queries(body_spec, search_body_from_call(call))
+    return None
+
+
+def match_expected_tool_calls(
+    expected_calls: list[dict[str, Any]], actual_calls: list[dict[str, Any]]
+) -> dict[str, Any]:
+    """Match expected tool calls against actual calls as an ordered subsequence.
+
+    Greedy, left-to-right: a cursor advances past each matched actual index so the
+    expected calls must appear in order, though other calls may be interspersed and
+    repeated calls map to distinct actual indexes.
+    """
+
+    matches: list[dict[str, Any]] = []
+    cursor = 0
+    passed = True
+
+    for entry in expected_calls:
+        found_index = None
+        comparison = None
+        for index in range(cursor, len(actual_calls)):
+            satisfied, candidate_comparison = tool_call_satisfies(entry, actual_calls[index])
+            if satisfied:
+                found_index = index
+                comparison = candidate_comparison
+                break
+
+        if found_index is None:
+            passed = False
+            matches.append(
+                {
+                    "expected": entry,
+                    "matched": False,
+                    "actual_index": None,
+                    "comparison": best_effort_comparison(entry, actual_calls, cursor),
+                }
+            )
+        else:
+            matches.append(
+                {
+                    "expected": entry,
+                    "matched": True,
+                    "actual_index": found_index,
+                    "comparison": comparison,
+                }
+            )
+            cursor = found_index + 1
+
+    return {
+        "passed": passed,
+        "matched_count": sum(1 for match in matches if match["matched"]),
+        "total": len(expected_calls),
+        "matches": matches,
+    }
+
+
+def describe_expected_call(entry: dict[str, Any]) -> str:
+    parts = [str(entry.get("tool") or "tool")]
+    if entry.get("method"):
+        parts.append(str(entry["method"]).upper())
+    if entry.get("path"):
+        parts.append(str(entry["path"]))
+    return " ".join(parts)
+
+
+def summarize_tool_call_match(tool_call_match: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "passed": tool_call_match.get("passed"),
+        "matched_count": tool_call_match.get("matched_count"),
+        "total": tool_call_match.get("total"),
+        "missing": [
+            describe_expected_call(match["expected"])
+            for match in tool_call_match.get("matches", [])
+            if not match.get("matched")
+        ],
+    }
+
+
 def extract_episode_id(frames: list[dict[str, Any]]) -> str | None:
     for frame in frames:
         if not isinstance(frame, dict):
@@ -833,21 +969,31 @@ def run_case(case: dict[str, Any], base_url: str, headers: dict[str, str], timeo
     tool_calls = extract_tool_calls(frames) if frames else []
     trace_events = collect_trace_events(frames) if frames else []
     actual_query = extract_search_query(frames) if frames else None
-    comparison = compare_queries(case["expected"], actual_query)
     reference_check = validate_required_reference_reads(tool_calls)
+
+    expected = case["expected"]
+    if isinstance(expected, list):
+        tool_call_match = match_expected_tool_calls(expected, tool_calls)
+        comparison = None
+        passed = tool_call_match["passed"] and reference_check["passed"] and error is None
+    else:
+        tool_call_match = None
+        comparison = compare_queries(expected, actual_query)
+        passed = comparison["overall_pass"] and reference_check["passed"] and error is None
 
     return {
         "id": case["id"],
         "description": case.get("description"),
         "user_prompt": case.get("user_prompt"),
-        "passed": comparison["overall_pass"] and reference_check["passed"] and error is None,
+        "passed": passed,
         "duration_s": round(duration, 3),
         "task_state": task_state,
         "error": error,
         "stream_timeout": stream_timeout,
-        "expected_query": case["expected"],
+        "expected_query": expected,
         "actual_query": actual_query,
         "comparison": comparison,
+        "tool_call_match": tool_call_match,
         "reference_check": reference_check,
         "tool_calls": tool_calls,
         "trace_events": trace_events,
@@ -898,8 +1044,7 @@ def format_case_run_started(index: int, total: int, case: dict[str, Any]) -> dic
 
 
 def format_case_run_finished(index: int, total: int, result: dict[str, Any]) -> dict[str, Any]:
-    comparison = result.get("comparison") or {}
-    return {
+    record: dict[str, Any] = {
         "index": index,
         "total": total,
         "id": result["id"],
@@ -910,7 +1055,13 @@ def format_case_run_finished(index: int, total: int, result: dict[str, Any]) -> 
         "task_state": result.get("task_state"),
         "error": result.get("error"),
         "stream_timeout": result.get("stream_timeout", False),
-        "comparison": {
+    }
+    tool_call_match = result.get("tool_call_match")
+    if tool_call_match is not None:
+        record["tool_call_match"] = summarize_tool_call_match(tool_call_match)
+    else:
+        comparison = result.get("comparison") or {}
+        record["comparison"] = {
             "query_match": comparison.get("query_match"),
             "limit_match": comparison.get("limit_match"),
             "projected_fields_match": comparison.get("projected_fields_match"),
@@ -919,8 +1070,8 @@ def format_case_run_finished(index: int, total: int, result: dict[str, Any]) -> 
             "missing_clauses": comparison.get("missing_clauses") or [],
             "extra_clauses": comparison.get("extra_clauses") or [],
             "wrong_fields": comparison.get("wrong_fields") or {},
-        },
-    }
+        }
+    return record
 
 
 def print_case_started(index: int, total: int, case: dict[str, Any]) -> None:
@@ -930,11 +1081,15 @@ def print_case_started(index: int, total: int, case: dict[str, Any]) -> None:
 def print_case_finished(index: int, total: int, result: dict[str, Any]) -> None:
     mark = "PASS" if result.get("passed") else "FAIL"
     print(f"[{index}/{total}] {result['id']} finished: {mark}", flush=True)
-    diagnostic = {
+    diagnostic: dict[str, Any] = {
         "id": result["id"],
         "user_prompt": result.get("user_prompt"),
-        "comparison": result.get("comparison") or {},
     }
+    tool_call_match = result.get("tool_call_match")
+    if tool_call_match is not None:
+        diagnostic["tool_call_match"] = summarize_tool_call_match(tool_call_match)
+    else:
+        diagnostic["comparison"] = result.get("comparison") or {}
     print(json.dumps(diagnostic, indent=2, ensure_ascii=True), flush=True)
 
 
@@ -959,8 +1114,32 @@ def print_failure_summary(results: list[dict[str, Any]]) -> None:
 
     print("=== Failures ===", flush=True)
     for result in failed_results:
-        comparison = result.get("comparison") or {}
         reference_check = result.get("reference_check") or {}
+        tool_call_match = result.get("tool_call_match")
+        if tool_call_match is not None:
+            summary = summarize_tool_call_match(tool_call_match)
+            print(
+                f"{result['id']}: tool_calls matched {summary['matched_count']}/{summary['total']}",
+                flush=True,
+            )
+            if result.get("error"):
+                print(f"  Error: {result['error']}", flush=True)
+            if summary["missing"]:
+                print(f"  Missing tool calls: {'; '.join(summary['missing'])}", flush=True)
+            for match in tool_call_match.get("matches", []):
+                if match.get("matched") or not match.get("comparison"):
+                    continue
+                comparison = match["comparison"]
+                label = describe_expected_call(match["expected"])
+                if comparison.get("missing_clauses"):
+                    print(f"  {label} missing clauses: {'; '.join(comparison['missing_clauses'])}", flush=True)
+                if comparison.get("extra_clauses"):
+                    print(f"  {label} extra clauses: {'; '.join(comparison['extra_clauses'])}", flush=True)
+            if reference_check.get("missing"):
+                print(f"  Missing reference read: {', '.join(reference_check['missing'])}", flush=True)
+            continue
+
+        comparison = result.get("comparison") or {}
         print(
             f"{result['id']}: "
             f"query={format_match_score(comparison.get('query_match'))} "
@@ -1007,7 +1186,7 @@ def build_output_report(
 
 
 def format_test_report_entry(result: dict[str, Any]) -> dict[str, Any]:
-    return {
+    entry: dict[str, Any] = {
         "id": result["id"],
         "user_prompt": result.get("user_prompt"),
         "comparison": result.get("comparison") or {},
@@ -1022,21 +1201,27 @@ def format_test_report_entry(result: dict[str, Any]) -> dict[str, Any]:
         "actual_query": result.get("actual_query"),
         "tool_calls": result.get("tool_calls") or [],
     }
+    if result.get("tool_call_match") is not None:
+        entry["tool_call_match"] = result["tool_call_match"]
+    return entry
 
 
 def build_case_error_result(case: dict[str, Any], error: Exception, duration_s: float) -> dict[str, Any]:
-    return {
-        "id": case["id"],
-        "description": case.get("description"),
-        "user_prompt": case.get("user_prompt"),
-        "passed": False,
-        "duration_s": round(duration_s, 3),
-        "task_state": None,
-        "error": str(error),
-        "stream_timeout": False,
-        "expected_query": case.get("expected"),
-        "actual_query": None,
-        "comparison": {
+    expected = case.get("expected")
+    is_tool_call_list = isinstance(expected, list)
+    if is_tool_call_list:
+        comparison = None
+        tool_call_match = {
+            "passed": False,
+            "matched_count": 0,
+            "total": len(expected),
+            "matches": [
+                {"expected": entry, "matched": False, "actual_index": None, "comparison": None}
+                for entry in expected
+            ],
+        }
+    else:
+        comparison = {
             "query_match": 0.0,
             "limit_match": False,
             "projected_fields_match": 0.0,
@@ -1046,7 +1231,22 @@ def build_case_error_result(case: dict[str, Any], error: Exception, duration_s: 
             "matched_clauses": [],
             "missing_clauses": [],
             "extra_clauses": [],
-        },
+        }
+        tool_call_match = None
+
+    return {
+        "id": case["id"],
+        "description": case.get("description"),
+        "user_prompt": case.get("user_prompt"),
+        "passed": False,
+        "duration_s": round(duration_s, 3),
+        "task_state": None,
+        "error": str(error),
+        "stream_timeout": False,
+        "expected_query": expected,
+        "actual_query": None,
+        "comparison": comparison,
+        "tool_call_match": tool_call_match,
         "reference_check": {
             "passed": False,
             "required": [],
