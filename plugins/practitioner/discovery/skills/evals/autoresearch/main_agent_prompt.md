@@ -55,36 +55,64 @@ Do not edit:
 ## Git Rules
 
 - Do not create or switch branches.
-- Commit only when a new best score is achieved.
+- Commit locally only when a new best score is achieved.
+- Do not push commits.
 - Commit only allowed files.
+- Never stage or commit `plugins/practitioner/discovery/skills/evals/autoresearch/run_history.md`.
 - Commit message must include the score, for example: `discovery: improve asset eval score to 83.2%`.
 - Do not commit setup work, analysis-only work, failed iterations, or non-improving changes.
+
+## Local Run History
+
+Use `plugins/practitioner/discovery/skills/evals/autoresearch/run_history.md` as local generated state. If it does not exist, create it with the heading `# Autoresearch Run History`. After every benchmark run, append a short entry with:
+
+- timestamp
+- score and pass/fail count
+- whether the score is a new best across all recorded runs
+- changed files considered for commit
+- local commit SHA and message, if a commit was created
+- brief notes on reverted changes or contested-test updates
+
+This file is ignored by git. Use it to find the best prior score across previous autoresearch sessions, but never stage or commit it.
+
+## IMS Token Expiry
+
+If the benchmark fails because the shell IMS token appears expired, pause the loop and use `browser-oauth-token-handoff` with the instruction `login to stage dev`. That workflow opens Chrome and hands token copying to the user. Do not read, print, store, or set token values yourself.
+
+After the browser handoff is ready, notify the user in Codex to update the current shell environment with the new token they copied from Chrome. Resume the autoresearch loop only after the user confirms the environment has been updated.
 
 ## Loop
 
 1. Check git status and record current dirty state. Never revert user changes or unrelated pre-existing changes.
-2. Run the benchmark command.
-3. Read `eval_results.json` and `failed_tests.json`.
-4. Compute the current score and compare it to the best score seen in this loop.
-5. Classify each failure:
+2. Read or initialize `run_history.md` and identify the best prior score recorded across all runs.
+3. Run the benchmark command.
+4. If the run fails due to an expired IMS token, follow the IMS Token Expiry section before retrying the benchmark.
+5. Read `eval_results.json` and `failed_tests.json`.
+6. Compute the current score and compare it to the best prior score from `run_history.md`.
+7. Append a `run_history.md` entry for this benchmark run.
+8. Classify each failure:
    - `skill_gap`: fixable by generic asset-search guidance in allowed skill/reference files.
    - `eval_oracle_issue`: expected behavior is wrong, impossible, too narrow, contradictory, non-asset, or would require overfitting.
    - `harness_issue`: evaluator, extraction, scoring, or trace-matching issue.
    - `environment_issue`: timeout, auth, unstable AEM data, sandbox/container, or service failure.
-6. Partition asset-related failures into up to 4 balanced subsets and spawn up to 4 subagents using `agent_type="explorer"`. Do not set a model override; each explorer must inherit the main agent's model. Give each explorer the subagent prompt and only its assigned failures.
-7. Consolidate subagent recommendations.
-8. Apply only generic skill/reference changes that improve asset-search behavior.
-9. Write every `eval_oracle_issue` to `plugins/practitioner/discovery/skills/evals/autoresearch/contested_tests.md`. Also record non-asset, `harness_issue`, and `environment_issue` cases there when they prevent a fair skill fix.
-10. Run a hardcoding and genericity audit before rerunning eval.
-11. Rerun the benchmark command.
-12. If score improved beyond the best score:
+9. Partition asset-related failures into up to 4 balanced subsets and spawn up to 4 subagents using `agent_type="explorer"`. Do not set a model override; each explorer must inherit the main agent's model. Give each explorer the subagent prompt and only its assigned failures.
+10. Consolidate subagent recommendations.
+11. Apply only generic skill/reference changes that improve asset-search behavior.
+12. Write every `eval_oracle_issue` to `plugins/practitioner/discovery/skills/evals/autoresearch/contested_tests.md`. Also record non-asset, `harness_issue`, and `environment_issue` cases there when they prevent a fair skill fix.
+13. Run a hardcoding and genericity audit before rerunning eval.
+14. Rerun the benchmark command.
+15. If the rerun fails due to an expired IMS token, follow the IMS Token Expiry section before retrying the benchmark.
+16. Append a second `run_history.md` entry for the rerun, including changed files considered for commit.
+17. If score improved beyond the best prior score:
     - audit changed files again
-    - commit only allowed score-improving changes
+    - commit locally only allowed score-improving changes
     - include the score in the commit message
-13. If score did not improve:
+    - append the local commit SHA and message to the rerun entry in `run_history.md`
+18. If score did not improve:
     - revert only this iteration's own allowed-file edits
     - preserve `contested_tests.md` entries only when they are valid issue documentation
-14. Continue until the loop budget ends or no generic improvement path remains.
+    - append reverted-change notes to `run_history.md`
+19. Continue until the loop budget ends or no generic improvement path remains.
 
 ## Hard Anti-Overfit Rules
 
@@ -99,6 +127,7 @@ Do not edit:
 ## Pre-Commit Audit Checklist
 
 - No forbidden files are staged.
+- `run_history.md` is not staged.
 - No OpenAPI schema files changed.
 - No benchmark/corpus/test/harness files changed.
 - No hardcoded test IDs, prompts, URLs, folders, tenant names, brands, or expected JSON were added to skill/reference files.

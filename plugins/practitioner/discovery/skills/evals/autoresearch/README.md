@@ -16,13 +16,17 @@ python plugins/practitioner/discovery/skills/evals/eval_openapi_queries.py \
 - `main_agent_prompt.md`: prompt for the main autonomous loop agent.
 - `subagent_prompt.md`: prompt for failure-analysis subagents.
 - `contested_tests.md`: single report for eval oracle, harness, environment, and out-of-scope cases.
+- `run_history.md`: local generated run ledger; ignored by git and never committed.
 
 ## Core Rules
 
 - Asset search only.
 - Do not edit benchmark, corpus, test, harness, generated result, or OpenAPI schema files.
 - Do not create branches.
-- Commit only when a new best score is achieved, and include the score in the commit message.
+- Commit locally only when a new best score is achieved, and include the score in the commit message.
+- Do not push commits.
+- Update `run_history.md` after every benchmark run, but never stage or commit it.
+- If the IMS token expires during a long loop, use `browser-oauth-token-handoff` to log in to Stage Dev, then prompt the user in Codex to update the shell environment with the token from Chrome.
 - Do not hardcode failed test IDs, exact prompts, tenant URLs, folders, brands, or expected JSON bodies into the skill.
 - Every skill/reference change must be generic, reusable asset-search guidance.
 - New asset reference files are allowed only as generic Markdown files under `plugins/practitioner/discovery/skills/discovery/references/`, outside `api_specs/`, and must be linked from existing asset guidance.
