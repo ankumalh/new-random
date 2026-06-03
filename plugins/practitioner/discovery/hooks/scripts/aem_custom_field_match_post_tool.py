@@ -10,12 +10,14 @@ from urllib.parse import parse_qs, unquote, urlparse
 from rapidfuzz.distance import Levenshtein
 
 
-TOP_N = 5
+TOP_N = 6
 MIN_SCORE = 40.0
 LABEL_WEIGHT = 1.0
 DESCRIPTION_WEIGHT = 0.8
 NAME_WEIGHT = 0.8
 
+METADATA_APP_REL = "http://ns.adobe.com/adobecloud/rel/metadata/application"
+DROP_PREFIXES = frozenset({"dam", "dc", "tiff", "exif", "pur", "repo", "workfront"})
 OUTPUT_EXCLUDE = frozenset({"name", "source"})
 
 STOP_WORDS = frozenset(
@@ -192,30 +194,42 @@ def field_from_parts(
     return field
 
 
-def parse_custom_schema(data: dict[str, Any]) -> list[dict[str, Any]]:
+def parse_recommended_properties(data: dict[str, Any]) -> list[dict[str, Any]]:
     if not data or not isinstance(data, dict):
         return []
 
-    properties = data.get("properties", {})
-    if not properties or not isinstance(properties, dict):
+    children = data.get("children", [])
+    if not children or not isinstance(children, list):
         return []
 
     fields: list[dict[str, Any]] = []
-    for prop_name, prop_def in properties.items():
-        if not isinstance(prop_def, dict):
+    for child in children:
+        if not isinstance(child, dict):
             continue
 
-        title = str(prop_def.get("title", ""))
-        if not title:
+        name = str(child.get("repo:name") or "").strip()
+        if not name:
             continue
 
-        description = str(prop_def.get("description", ""))
+        prefix = name.split(":", 1)[0] if ":" in name else ""
+        if prefix in DROP_PREFIXES:
+            continue
+
+        embedded = child.get("_embedded") or {}
+        if not isinstance(embedded, dict):
+            embedded = {}
+        app = embedded.get(METADATA_APP_REL) or {}
+        if not isinstance(app, dict):
+            app = {}
+
+        title = str(app.get("aem:schemaPropertyTitle") or humanize_property_name(name))
+        description = str(app.get("aem:schemaPropertyDescription") or "")
         fields.append(
             field_from_parts(
-                str(prop_name).lstrip("@"),
+                name,
                 title,
                 description,
-                source="custom_schema",
+                source="recommended_properties",
             )
         )
 
@@ -423,7 +437,7 @@ def transform(event: dict[str, Any]) -> dict[str, str] | None:
         return {"updated_tool_output": "[]"}
 
     if resource == "metadataschemas":
-        fields = parse_custom_schema(body)
+        fields = parse_recommended_properties(body)
     else:
         fields = parse_searchable_properties(body)
 

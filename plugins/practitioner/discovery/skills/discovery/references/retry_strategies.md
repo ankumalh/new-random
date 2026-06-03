@@ -5,7 +5,7 @@ When an OpenAPI asset search returns 0 results, work through the levels below **
 **Golden rules:**
 - Final asset retries use `POST /adobe/assets/search` with a JSON body.
 - NEVER add filters that were not in the original query.
-- The only structured filters that may be replaced by a `FULLTEXT` fallback are inferred tag filters and inferred custom-property filters that came from Phase 2 API discovery. When replacing them, use the original user theme phrase that caused those filters to be inferred, not the tag ID, metadata field name, folder name, path, or raw custom value by itself.
+- The only structured filters that may be replaced by a `HYBRID` fallback are inferred tag filters and inferred custom-property filters that came from Phase 2 API discovery. When replacing them, use the original user theme phrase that caused those filters to be inferred, not the tag ID, metadata field name, folder name, path, or raw custom value by itself. Use `HYBRID` (lexical + semantic), not `FULLTEXT`, because the replacement carries the user's semantic theme phrase.
 - Non-indexed custom-field values may already have a `FULLTEXT` companion from the initial query. That companion does not relax the matching requirement: keep the exact custom-field `term` until a retry level explicitly removes, corrects, or replaces it.
 - Never remove or relax explicit structural filters from the user's request, including path/ancestor, MIME or broad media type, date, size, page-count, dimensions, status, user, and exact metadata filters. If a query with only structural filters returns 0 results, report that no matching assets were found instead of broadening the search.
 - Keep every top-level `query`, `and`, and `or` array at 5 items or fewer. Recursively nest/chunk when needed.
@@ -114,7 +114,7 @@ Example for two tags:
 
 3. If OR still returns 0 and N >= 2, remove the least-specific tag. Re-run with N-1 tags using the original strict behavior. Repeat until 1 tag remains, staying within the overall retry limit.
 
-4. If N = 1, or reduced to 1 and still 0, replace the remaining inferred tag filter with a `FULLTEXT` match that uses the original user theme phrase that produced the tag. Only the inferred tag filter is replaced; all other query parts stay in their existing structured clauses.
+4. If N = 1, or reduced to 1 and still 0, replace the remaining inferred tag filter with a `HYBRID` match that uses the original user theme phrase that produced the tag. Only the inferred tag filter is replaced; all other query parts stay in their existing structured clauses.
 
 Example single-tag drop:
 
@@ -125,7 +125,7 @@ api_request(
     method="POST",
     body={
         "query": [
-            {"match": {"text": "holiday landscape", "mode": "FULLTEXT"}},
+            {"match": {"text": "holiday landscape", "mode": "HYBRID"}},
             {"term": {"repositoryMetadata.dc:format": ["image/jpeg"]}},
         ],
         "limit": 20,
@@ -142,11 +142,11 @@ api_request(
 > Removing tag filter "[removed tag]" — retrying with [N-1] tags.
 
 **Announce (single-tag drop):**
-> Tag "[tag name]" matched no assets. Replacing the inferred tag filter with a fulltext search for "[original theme]".
+> Tag "[tag name]" matched no assets. Replacing the inferred tag filter with a semantic (hybrid) search for "[original theme]".
 
 ---
 
-## Level 4: Fulltext fallback
+## Level 4: Semantic (HYBRID) fallback
 
 **Gate:** All previous levels exhausted AND query still returns 0.
 
@@ -155,9 +155,9 @@ api_request(
 **Action:**
 
 1. Replace only inferred tag filters and inferred custom-property filters from Phase 2 API discovery.
-2. Build the replacement `FULLTEXT` match from the original user theme phrase that produced those inferred filters.
+2. Build the replacement `HYBRID` match from the original user theme phrase that produced those inferred filters.
 3. Preserve all structural filters from the original intent in structured clauses.
-4. Only inferred tag filters and inferred custom-property filters are replaced by this fulltext clause; all other query parts stay in their existing structured clauses.
+4. Only inferred tag filters and inferred custom-property filters are replaced by this hybrid clause; all other query parts stay in their existing structured clauses.
 5. Set `limit` to 20 unless the user requested a smaller limit.
 
 Example — original: "find christmas banners with status approved in /content/dam/campaigns":
@@ -169,7 +169,7 @@ api_request(
     method="POST",
     body={
         "query": [
-            {"match": {"text": "christmas banners", "mode": "FULLTEXT"}},
+            {"match": {"text": "christmas banners", "mode": "HYBRID"}},
             {"term": {"repositoryMetadata.repo:ancestors": ["/content/dam/campaigns"]}},
             {"term": {"assetMetadata.dam:status": ["approved"]}},
         ],
@@ -183,13 +183,13 @@ api_request(
    - Score each against the user's original theme phrase and preserved structured filters; more matching terms means higher relevance.
    - Present the top 3-5 most relevant results first, with a brief note on why each seems like a match.
    - If there are additional results beyond the top 3-5, summarize: "N more results available — would you like to see them?"
-   - Caveat: "No structured filters matched, so these are fulltext-ranked. Showing closest matches."
+   - Caveat: "No structured filters matched, so these are semantically ranked. Showing closest matches."
 
 7. If this still returns 0, stop and report:
-   > No assets found matching "[original theme]" after trying value correction, tag relaxation, alternative filters, and fulltext search. This may mean the content doesn't exist in the DAM, or uses different terminology. Would you like to try different search terms?
+   > No assets found matching "[original theme]" after trying value correction, tag relaxation, alternative filters, and semantic search. This may mean the content doesn't exist in the DAM, or uses different terminology. Would you like to try different search terms?
 
 **Announce (if results found):**
-> No results with structured filters. Showing closest fulltext matches for "[terms]".
+> No results with structured filters. Showing closest semantic matches for "[terms]".
 
 ---
 
@@ -200,7 +200,7 @@ If the original query had BOTH tag terms and custom metadata terms:
 1. Run Level 1 first (metadata value correction) — tag terms stay.
 2. If still 0, run Level 2 (alternative strategy) — try tag-to-metadata and metadata-to-tag swaps.
 3. If still 0, run Level 3 (tag relaxation) — AND -> OR, then replace inferred tag filters with the original theme phrase.
-4. If still 0, run Level 4 (fulltext fallback for inferred tag/custom filters only).
+4. If still 0, run Level 4 (HYBRID fallback for inferred tag/custom filters only).
 
 Do NOT skip ahead. Each level may unlock the next.
 

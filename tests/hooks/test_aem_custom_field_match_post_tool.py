@@ -11,6 +11,7 @@ SCRIPT = (
     REPO_ROOT
     / "plugins/practitioner/discovery/hooks/scripts/aem_custom_field_match_post_tool.py"
 )
+METADATA_APP_REL = "http://ns.adobe.com/adobecloud/rel/metadata/application"
 
 
 def run_hook(payload):
@@ -39,49 +40,49 @@ def event_for(path, response):
     }
 
 
+def recommended_field(name, title=None, description=None):
+    field = {"repo:name": name, "repo:assetClass": "file"}
+    app = {}
+    if title is not None:
+        app["aem:schemaPropertyTitle"] = title
+    if description is not None:
+        app["aem:schemaPropertyDescription"] = description
+    if app:
+        field["_embedded"] = {METADATA_APP_REL: app}
+    return field
+
+
 class AemCustomFieldMatchPostToolTests(unittest.TestCase):
     def test_transforms_metadata_schema_response_into_top_fuzzy_matches(self):
         query = quote("usage rights product color expiration")
         payload = event_for(
             "/adobe/repository;resource=metadataschemas"
-            "?doc=custom-schema"
+            "?doc=recommended-properties"
             f"&match_query={query}",
             {
                 "status_code": 200,
                 "error": None,
                 "body": {
-                    "properties": {
-                        "@pfe:usage-right-types": {
-                            "title": "Usage Right Types",
-                            "description": "Licensed usage category",
-                            "type": "string",
-                        },
-                        "pfe:primary-color": {
-                            "title": "Primary Color",
-                            "description": "Main product color",
-                            "type": "string",
-                        },
-                        "pfe:expiration-date": {
-                            "title": "Expiration Date",
-                            "description": "Asset expiry",
-                            "type": "string",
-                        },
-                        "pfe:campaign": {
-                            "title": "Campaign",
-                            "description": "Campaign name",
-                            "type": "string",
-                        },
-                        "pfe:audience": {
-                            "title": "Audience",
-                            "description": "Target audience",
-                            "type": "string",
-                        },
-                        "pfe:region": {
-                            "title": "Region",
-                            "description": "Region",
-                            "type": "string",
-                        },
-                    }
+                    "children": [
+                        recommended_field(
+                            "pfe:usage-right-types",
+                            "Usage Right Types",
+                            "Licensed usage category",
+                        ),
+                        recommended_field(
+                            "pfe:primary-color",
+                            "Primary Color",
+                            "Main product color",
+                        ),
+                        recommended_field(
+                            "pfe:expiration-date",
+                            "Expiration Date",
+                            "Asset expiry",
+                        ),
+                        recommended_field("pfe:campaign", "Campaign", "Campaign name"),
+                        recommended_field("pfe:audience", "Audience", "Target audience"),
+                        recommended_field("pfe:region", "Region", "Region"),
+                    ]
                 },
             },
         )
@@ -153,19 +154,15 @@ class AemCustomFieldMatchPostToolTests(unittest.TestCase):
     def test_match_query_is_required_for_matching(self):
         payload = event_for(
             "/adobe/repository;resource=metadataschemas"
-            "?doc=custom-schema"
+            "?doc=recommended-properties"
             f"&match_query={quote('campaign')}",
             {
                 "status_code": 200,
                 "error": None,
                 "body": {
-                    "properties": {
-                        "pfe:campaign": {
-                            "title": "Campaign",
-                            "description": "Campaign name",
-                            "type": "string",
-                        }
-                    }
+                    "children": [
+                        recommended_field("pfe:campaign", "Campaign", "Campaign name")
+                    ]
                 },
             },
         )
@@ -189,19 +186,15 @@ class AemCustomFieldMatchPostToolTests(unittest.TestCase):
     def test_field_match_query_still_works_during_migration(self):
         payload = event_for(
             "/adobe/repository;resource=metadataschemas"
-            "?doc=custom-schema"
+            "?doc=recommended-properties"
             f"&field_match_query={quote('campaign')}",
             {
                 "status_code": 200,
                 "error": None,
                 "body": {
-                    "properties": {
-                        "pfe:campaign": {
-                            "title": "Campaign",
-                            "description": "Campaign name",
-                            "type": "string",
-                        }
-                    }
+                    "children": [
+                        recommended_field("pfe:campaign", "Campaign", "Campaign name")
+                    ]
                 },
             },
         )
@@ -211,6 +204,73 @@ class AemCustomFieldMatchPostToolTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         outer = json.loads(result.stdout)
         self.assertEqual(json.loads(outer["updated_tool_output"])[0]["fieldLabel"], "Campaign")
+
+    def test_drops_wellknown_namespace_prefixes(self):
+        payload = event_for(
+            "/adobe/repository;resource=metadataschemas"
+            f"?doc=recommended-properties&match_query={quote('field')}",
+            {
+                "status_code": 200,
+                "error": None,
+                "body": {
+                    "children": [
+                        recommended_field("dc:title", "Title", "Standard title"),
+                        recommended_field("exif:Model", "Camera Model", "Camera model"),
+                        recommended_field("repo:name", "Repository Name", "Repository name"),
+                        recommended_field("workfront:status", "Status", "Workfront status"),
+                        recommended_field("downloadCount", "Download Count", "Usage field"),
+                    ]
+                },
+            },
+        )
+
+        result = run_hook(payload)
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        outer = json.loads(result.stdout)
+        self.assertEqual(
+            json.loads(outer["updated_tool_output"]),
+            [
+                {
+                    "jcr_path": "jcr:content/metadata/downloadCount",
+                    "fieldLabel": "Download Count",
+                    "metaType": "text",
+                    "fieldDescription": "Usage field",
+                }
+            ],
+        )
+
+    def test_optional_embedded_fields_do_not_error(self):
+        payload = event_for(
+            "/adobe/repository;resource=metadataschemas"
+            f"?doc=recommended-properties&match_query={quote('field')}",
+            {
+                "status_code": 200,
+                "error": None,
+                "body": {
+                    "children": [
+                        {"repo:name": "downloadCount", "repo:assetClass": "file"},
+                        recommended_field(
+                            "searchads:createDate",
+                            description="Date imported from Search Ads",
+                        ),
+                        recommended_field("commerce:skus", "Commerce SKUs"),
+                    ]
+                },
+            },
+        )
+
+        result = run_hook(payload)
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        outer = json.loads(result.stdout)
+        fields = json.loads(outer["updated_tool_output"])
+        self.assertEqual(fields[0]["fieldLabel"], "Downloadcount")
+        self.assertNotIn("fieldDescription", fields[0])
+        self.assertEqual(fields[1]["fieldLabel"], "Createdate")
+        self.assertEqual(fields[1]["fieldDescription"], "Date imported from Search Ads")
+        self.assertEqual(fields[2]["fieldLabel"], "Commerce SKUs")
+        self.assertNotIn("fieldDescription", fields[2])
 
     def test_no_output_when_request_is_not_custom_field_resolution(self):
         payload = event_for(

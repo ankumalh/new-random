@@ -20,6 +20,7 @@ from typing import Any
 
 DEFAULT_BENCHMARK = Path(__file__).with_name("benchmark.openapi_queries.v1.json")
 DEFAULT_OUTPUT = Path(__file__).with_name("output.json")
+DEFAULT_FAILED_OUTPUT = Path(__file__).with_name("failed_tests.json")
 DEFAULT_MAX_PARALLEL = 10
 DEFAULT_STALE_SANDBOX_AGE_S = 300
 SANDBOX_LABEL = "agent-platform.component=sandbox"
@@ -1206,6 +1207,33 @@ def format_test_report_entry(result: dict[str, Any]) -> dict[str, Any]:
     return entry
 
 
+def build_failed_tests_report(results: list[dict[str, Any]]) -> dict[str, Any]:
+    failed_results = [result for result in results if not result.get("passed")]
+    return {
+        "summary": {
+            "total": len(results),
+            "failed": len(failed_results),
+        },
+        "failed_tests": [format_failed_test_entry(result) for result in failed_results],
+    }
+
+
+def format_failed_test_entry(result: dict[str, Any]) -> dict[str, Any]:
+    entry: dict[str, Any] = {
+        "id": result["id"],
+        "user_prompt": result.get("user_prompt"),
+        "description": result.get("description"),
+        "error": result.get("error"),
+        "stream_timeout": result.get("stream_timeout", False),
+        "expected_tool_calls": result.get("expected_query"),
+        "tool_calls": result.get("tool_calls") or [],
+        "comparison": result.get("comparison") or {},
+    }
+    if result.get("tool_call_match") is not None:
+        entry["tool_call_match"] = result["tool_call_match"]
+    return entry
+
+
 def build_case_error_result(case: dict[str, Any], error: Exception, duration_s: float) -> dict[str, Any]:
     expected = case.get("expected")
     is_tool_call_list = isinstance(expected, list)
@@ -1328,6 +1356,8 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("--base-url", default="http://localhost:8080")
     parser.add_argument("--manifest", default="aem-aia")
     parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT)
+    parser.add_argument("--failed-output", type=Path, default=DEFAULT_FAILED_OUTPUT,
+                        help="Write failed tests (with comparison info) to this file (default: failed_tests.json)")
     parser.add_argument("--case-timeout", type=float, default=300.0)
     parser.add_argument("--max-parallel", type=int, default=DEFAULT_MAX_PARALLEL)
     parser.add_argument("--stale-sandbox-age", type=float, default=DEFAULT_STALE_SANDBOX_AGE_S,
@@ -1368,11 +1398,18 @@ def main(argv: list[str] | None = None) -> int:
         json.dump(report, handle, indent=2)
         handle.write("\n")
 
+    args.failed_output.parent.mkdir(parents=True, exist_ok=True)
+    failed_report = build_failed_tests_report(results)
+    with args.failed_output.open("w", encoding="utf-8") as handle:
+        json.dump(failed_report, handle, indent=2)
+        handle.write("\n")
+
     print("=== Summary ===", flush=True)
     print(f"Passed: {summary['passed']}/{summary['total']} ({summary['pass_rate'] * 100:.1f}%)", flush=True)
     print(f"Failed: {summary['failed']}/{summary['total']}", flush=True)
     failure_rate = summary["failed"] / summary["total"] if summary["total"] else 0.0
     print(f"Failure ratio: {summary['failed']}/{summary['total']} ({failure_rate * 100:.1f}%)", flush=True)
+    print(f"Wrote {len(failed_report['failed_tests'])} failed test(s) to {args.failed_output}", flush=True)
     return 0 if summary["failed"] == 0 else 1
 
 
