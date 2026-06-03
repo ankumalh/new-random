@@ -1,0 +1,256 @@
+{
+  "description": "AEM customizations required by query_corpus.openapi.json. These fields and tags make the corpus queries resolvable through assets_search.yaml plus the custom-field/tag handling described in references/assets.md.",
+  "source": "query_corpus.openapi.json",
+  "customFields": [
+    {
+      "field": "assetMetadata.altText",
+      "label": "Alt Text",
+      "type": "text",
+      "searchIndexed": false,
+      "usage": "Missing alt-text checks use not/exists against this field.",
+      "caseIds": [
+        "FRS-022",
+        "FRS-031",
+        "FRS-045",
+        "FRS-124"
+      ]
+    },
+    {
+      "field": "assetMetadata.brandColorStatus",
+      "label": "Brand Color Status",
+      "type": "select",
+      "searchIndexed": true,
+      "suggestedValues": [
+        "approved",
+        "incorrect",
+        "needs-review"
+      ],
+      "caseIds": [
+        "FRS-161"
+      ]
+    },
+    {
+      "field": "assetMetadata.brandComplianceStatus",
+      "label": "Brand Compliance Status",
+      "type": "select",
+      "searchIndexed": true,
+      "suggestedValues": [
+        "approved",
+        "not-approved",
+        "needs-review"
+      ],
+      "caseIds": [
+        "FRS-008",
+        "FRS-074",
+        "FRS-200"
+      ]
+    },
+    {
+      "field": "assetMetadata.campaignTag",
+      "label": "Campaign Tag",
+      "type": "tagfield",
+      "searchIndexed": true,
+      "usage": "Used when the corpus asks whether an asset lacks a campaign tag. Values are selected from Frescopa campaign tags.",
+      "caseIds": [
+        "FRS-144"
+      ],
+      "tagRootPath": "/content/cq:tags/frescopa/campaigns",
+      "suggestedValues": [
+        "frescopa:campaigns/mybarista"
+      ]
+    },
+    {
+      "field": "assetMetadata.downloadCount",
+      "label": "Download Count",
+      "type": "number",
+      "searchIndexed": true,
+      "caseIds": [
+        "FRS-051",
+        "FRS-052"
+      ]
+    },
+    {
+      "field": "assetMetadata.dynamicMediaUrlStatus",
+      "label": "Dynamic Media URL Status",
+      "type": "select",
+      "searchIndexed": true,
+      "suggestedValues": [
+        "ready",
+        "working",
+        "broken",
+        "missing",
+        "unknown"
+      ],
+      "caseIds": [
+        "FRS-096"
+      ]
+    },
+    {
+      "field": "assetMetadata.filenameComplianceStatus",
+      "label": "Filename Compliance Status",
+      "type": "select",
+      "searchIndexed": true,
+      "suggestedValues": [
+        "compliant",
+        "non-compliant",
+        "needs-review"
+      ],
+      "caseIds": [
+        "FRS-225",
+        "FRS-226"
+      ]
+    },
+    {
+      "field": "assetMetadata.integrityStatus",
+      "label": "Asset Integrity Status",
+      "type": "select",
+      "searchIndexed": true,
+      "suggestedValues": [
+        "ok",
+        "corrupted",
+        "needs-review"
+      ],
+      "caseIds": [
+        "FRS-178"
+      ]
+    },
+    {
+      "field": "assetMetadata.lifecycleStatus",
+      "label": "Lifecycle Status",
+      "type": "select",
+      "searchIndexed": true,
+      "suggestedValues": [
+        "active",
+        "retired",
+        "archived",
+        "deprecated"
+      ],
+      "caseIds": [
+        "FRS-137",
+        "FRS-138"
+      ]
+    },
+    {
+      "field": "assetMetadata.previewUrl",
+      "label": "Preview URL",
+      "type": "text",
+      "searchIndexed": false,
+      "caseIds": [
+        "FRS-047",
+        "FRS-048"
+      ]
+    },
+    {
+      "field": "assetMetadata.referenceCount",
+      "label": "AEM Page Reference Count",
+      "type": "number",
+      "searchIndexed": true,
+      "caseIds": [
+        "FRS-187",
+        "FRS-207",
+        "FRS-208"
+      ]
+    },
+    {
+      "field": "assetMetadata.referencedAsset",
+      "label": "Referenced Asset",
+      "type": "text",
+      "searchIndexed": true,
+      "caseIds": [
+        "FRS-125"
+      ]
+    },
+    {
+      "field": "assetMetadata.reviewerComments",
+      "label": "Reviewer Comments",
+      "type": "text",
+      "searchIndexed": false,
+      "caseIds": [
+        "FRS-219"
+      ]
+    },
+    {
+      "field": "assetMetadata.thumbnailUrl",
+      "label": "Thumbnail URL",
+      "type": "text",
+      "searchIndexed": false,
+      "caseIds": [
+        "FRS-047",
+        "FRS-048"
+      ]
+    },
+    {
+      "field": "assetMetadata.usageRightsStatus",
+      "label": "Usage Rights Status",
+      "type": "select",
+      "searchIndexed": true,
+      "suggestedValues": [
+        "approved",
+        "restricted",
+        "expired",
+        "unknown"
+      ],
+      "caseIds": [
+        "FRS-075"
+      ]
+    },
+    {
+      "field": "assetMetadata.visualConsistencyStatus",
+      "label": "Visual Consistency Status",
+      "type": "select",
+      "searchIndexed": true,
+      "suggestedValues": [
+        "consistent",
+        "discrepancy",
+        "needs-review"
+      ],
+      "caseIds": [
+        "FRS-216"
+      ]
+    }
+  ],
+  "standardFieldsUsed": [
+    {
+      "field": "assetMetadata.cq:tags",
+      "usage": "Standard AEM tags field. The tags below should exist in AEM.",
+      "caseIds": [
+        "FRS-062",
+        "FRS-150",
+        "FRS-229",
+        "FRS-230"
+      ]
+    },
+    {
+      "field": "assetMetadata.dc:assetViews",
+      "usage": "Analytics field from assets.md for usage/popularity sorting and display.",
+      "caseIds": [
+        "FRS-017",
+        "FRS-053",
+        "FRS-055",
+        "FRS-056",
+        "FRS-129",
+        "FRS-139",
+        "FRS-143",
+        "FRS-189"
+      ]
+    }
+  ],
+  "tags": [
+    {
+      "id": "frescopa:governance/compliance",
+      "title": "Compliance",
+      "caseIds": [
+        "FRS-062",
+        "FRS-150"
+      ]
+    },
+    {
+      "id": "frescopa:reports/abac-policy-enforcement",
+      "title": "ABAC Policy Enforcement",
+      "caseIds": [
+        "FRS-229",
+        "FRS-230"
+      ]
+    }
+  ]
+}
