@@ -1,10 +1,12 @@
 ---
 name: discovery
 description: >
-  Search and discover AEM assets and content fragments. Use this skill when the
-  user wants to find, search, browse, list, or retrieve assets, files, folders,
-  PDFs, documents, images, videos, audio, or content fragments in Adobe
-  Experience Manager (AEM), especially when the prompt includes an AEM author URL.
+  Use when the user asks to search or retrieve items inside Adobe Experience
+  Manager (AEM) author, especially DAM assets under /content/dam, asset
+  metadata, folders, tags, files, images, videos, audio, PDFs, documents,
+  Content Fragments, or Content Fragment Models. Trigger on AEM author URLs,
+  DAM, assets, or content fragments; not for local repo search, web research,
+  or generic non-AEM OpenAPI work.
 apis:
   - aem
 metadata:
