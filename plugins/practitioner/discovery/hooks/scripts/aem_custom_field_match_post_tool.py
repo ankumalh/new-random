@@ -7,6 +7,7 @@ import sys
 from typing import Any
 from urllib.parse import parse_qs, unquote, urlparse
 
+from aem_default_schema_properties import DEFAULT_SCHEMA_PROPERTY_FIELDS
 from rapidfuzz.distance import Levenshtein
 
 
@@ -16,8 +17,6 @@ LABEL_WEIGHT = 1.0
 DESCRIPTION_WEIGHT = 0.8
 NAME_WEIGHT = 0.8
 
-METADATA_APP_REL = "http://ns.adobe.com/adobecloud/rel/metadata/application"
-DROP_PREFIXES = frozenset({"dam", "dc", "tiff", "exif", "pur", "repo", "workfront"})
 OUTPUT_EXCLUDE = frozenset({"name", "source"})
 
 STOP_WORDS = frozenset(
@@ -194,46 +193,69 @@ def field_from_parts(
     return field
 
 
-def parse_recommended_properties(data: dict[str, Any]) -> list[dict[str, Any]]:
+def parse_custom_schema(data: dict[str, Any]) -> list[dict[str, Any]]:
     if not data or not isinstance(data, dict):
         return []
 
-    children = data.get("children", [])
-    if not children or not isinstance(children, list):
+    properties = data.get("properties", {})
+    if not properties or not isinstance(properties, dict):
         return []
 
     fields: list[dict[str, Any]] = []
-    for child in children:
-        if not isinstance(child, dict):
+    for prop_name, prop_def in properties.items():
+        if not isinstance(prop_def, dict):
             continue
 
-        name = str(child.get("repo:name") or "").strip()
-        if not name:
+        title = str(prop_def.get("title", ""))
+        if not title:
             continue
 
-        prefix = name.split(":", 1)[0] if ":" in name else ""
-        if prefix in DROP_PREFIXES:
-            continue
-
-        embedded = child.get("_embedded") or {}
-        if not isinstance(embedded, dict):
-            embedded = {}
-        app = embedded.get(METADATA_APP_REL) or {}
-        if not isinstance(app, dict):
-            app = {}
-
-        title = str(app.get("aem:schemaPropertyTitle") or humanize_property_name(name))
-        description = str(app.get("aem:schemaPropertyDescription") or "")
+        description = str(prop_def.get("description", ""))
         fields.append(
             field_from_parts(
-                name,
+                str(prop_name).lstrip("@"),
                 title,
                 description,
-                source="recommended_properties",
+                source="custom_schema",
             )
         )
 
     return fields
+
+
+def parse_default_schema_properties() -> list[dict[str, Any]]:
+    fields: list[dict[str, Any]] = []
+    for prop_def in DEFAULT_SCHEMA_PROPERTY_FIELDS:
+        if not isinstance(prop_def, dict):
+            continue
+
+        name = str(prop_def.get("name") or "").strip()
+        title = str(prop_def.get("title") or "")
+        if not name or not title:
+            continue
+
+        fields.append(
+            field_from_parts(
+                name,
+                title,
+                str(prop_def.get("description") or ""),
+                source="default_schema_properties",
+            )
+        )
+
+    return fields
+
+
+def dedupe_fields(fields: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    deduped: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for field in fields:
+        key = str(field.get("name", "")).lower()
+        if not key or key in seen:
+            continue
+        seen.add(key)
+        deduped.append(field)
+    return deduped
 
 
 def parse_searchable_properties(data: dict[str, Any]) -> list[dict[str, Any]]:
@@ -437,7 +459,7 @@ def transform(event: dict[str, Any]) -> dict[str, str] | None:
         return {"updated_tool_output": "[]"}
 
     if resource == "metadataschemas":
-        fields = parse_recommended_properties(body)
+        fields = dedupe_fields(parse_custom_schema(body) + parse_default_schema_properties())
     else:
         fields = parse_searchable_properties(body)
 

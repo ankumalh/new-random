@@ -15,6 +15,16 @@ python plugins/practitioner/discovery/skills/evals/eval_openapi_queries.py \
   --failed-output plugins/practitioner/discovery/skills/evals/failed_tests.json
 ```
 
+## AO Startup Command
+
+Start AO for autoresearch sessions with:
+
+```sh
+AGENT_TOKEN_VALIDATION_ENABLED=false AGENT_MANIFEST=aem-aia AGENT_MAX_TOOL_CALLS=20 make server
+```
+
+`AGENT_MAX_TOOL_CALLS=20` is part of the loop design. Most eval cases should complete within this budget, and the cap prevents runaway sessions by forcing bounded iterations.
+
 ## Scope
 
 - Asset search only.
@@ -39,6 +49,14 @@ You may create new asset reference Markdown files only when all of these are tru
 - The file does not live under `references/api_specs/`.
 - The guidance is generic and not derived from a single benchmark case.
 - The new file is linked from `SKILL.md`, `assets.md`, or another already-read asset reference so the runtime has a clear path to use it.
+
+You may also split an existing asset reference Markdown file into multiple topic-specific asset reference Markdown files when all of these are true:
+
+- The split files remain under `plugins/practitioner/discovery/skills/discovery/references/`.
+- The split files do not live under `references/api_specs/`.
+- The split improves reuse, readability, or selective loading for generic asset-search guidance.
+- The original file or another already-read asset reference links to the split files so the runtime has a clear path to use them.
+- The split does not remove required guidance from the path the skill already reads before asset searches.
 
 ## Forbidden Edits
 
@@ -75,6 +93,19 @@ Use `plugins/practitioner/discovery/skills/evals/autoresearch/run_history.md` as
 
 This file is ignored by git. Use it to find the best prior score across previous autoresearch sessions, but never stage or commit it.
 
+## Docker Sandbox Cleanup
+
+After every benchmark command invocation, even if the run fails or is interrupted, stop and remove containers created from the `aep-api-sandbox:local` image before continuing:
+
+```sh
+containers="$(docker ps -aq --filter "ancestor=aep-api-sandbox:local")"
+if [ -n "$containers" ]; then
+  docker rm -f $containers
+fi
+```
+
+If Docker is unavailable or cleanup fails, record that as an `environment_issue` in `run_history.md` and continue only when the remaining containers cannot affect the next run. Do not remove the `aep-api-sandbox:local` image unless the user explicitly asks for image deletion.
+
 ## IMS Token Expiry
 
 If the benchmark fails because the shell IMS token appears expired, pause the loop and use `browser-oauth-token-handoff` with the instruction `login to stage dev`. That workflow opens Chrome and hands token copying to the user. Do not read, print, store, or set token values yourself.
@@ -86,33 +117,35 @@ After the browser handoff is ready, notify the user in Codex to update the curre
 1. Check git status and record current dirty state. Never revert user changes or unrelated pre-existing changes.
 2. Read or initialize `run_history.md` and identify the best prior score recorded across all runs.
 3. Run the benchmark command.
-4. If the run fails due to an expired IMS token, follow the IMS Token Expiry section before retrying the benchmark.
-5. Read `eval_results.json` and `failed_tests.json`.
-6. Compute the current score and compare it to the best prior score from `run_history.md`.
-7. Append a `run_history.md` entry for this benchmark run.
-8. Classify each failure:
+4. Perform the Docker Sandbox Cleanup.
+5. If the run fails due to an expired IMS token, follow the IMS Token Expiry section before retrying the benchmark.
+6. Read `eval_results.json` and `failed_tests.json`.
+7. Compute the current score and compare it to the best prior score from `run_history.md`.
+8. Append a `run_history.md` entry for this benchmark run.
+9. Classify each failure:
    - `skill_gap`: fixable by generic asset-search guidance in allowed skill/reference files.
    - `eval_oracle_issue`: expected behavior is wrong, impossible, too narrow, contradictory, non-asset, or would require overfitting.
    - `harness_issue`: evaluator, extraction, scoring, or trace-matching issue.
    - `environment_issue`: timeout, auth, unstable AEM data, sandbox/container, or service failure.
-9. Partition asset-related failures into up to 4 balanced subsets and spawn up to 4 subagents using `agent_type="explorer"`. Do not set a model override; each explorer must inherit the main agent's model. Give each explorer the subagent prompt and only its assigned failures.
-10. Consolidate subagent recommendations.
-11. Apply only generic skill/reference changes that improve asset-search behavior.
-12. Write every `eval_oracle_issue` to `plugins/practitioner/discovery/skills/evals/autoresearch/contested_tests.md`. Also record non-asset, `harness_issue`, and `environment_issue` cases there when they prevent a fair skill fix.
-13. Run a hardcoding and genericity audit before rerunning eval.
-14. Rerun the benchmark command.
-15. If the rerun fails due to an expired IMS token, follow the IMS Token Expiry section before retrying the benchmark.
-16. Append a second `run_history.md` entry for the rerun, including changed files considered for commit.
-17. If score improved beyond the best prior score:
+10. Partition asset-related failures into up to 4 balanced subsets and spawn up to 4 subagents using `agent_type="explorer"`. Do not set a model override; each explorer must inherit the main agent's model. Give each explorer the subagent prompt and only its assigned failures.
+11. Consolidate subagent recommendations.
+12. Apply only generic skill/reference changes that improve asset-search behavior.
+13. Write every `eval_oracle_issue` to `plugins/practitioner/discovery/skills/evals/autoresearch/contested_tests.md`. Also record non-asset, `harness_issue`, and `environment_issue` cases there when they prevent a fair skill fix.
+14. Run a hardcoding and genericity audit before rerunning eval.
+15. Rerun the benchmark command.
+16. Perform the Docker Sandbox Cleanup.
+17. If the rerun fails due to an expired IMS token, follow the IMS Token Expiry section before retrying the benchmark.
+18. Append a second `run_history.md` entry for the rerun, including changed files considered for commit.
+19. If score improved beyond the best prior score:
     - audit changed files again
     - commit locally only allowed score-improving changes
     - include the score in the commit message
     - append the local commit SHA and message to the rerun entry in `run_history.md`
-18. If score did not improve:
+20. If score did not improve:
     - revert only this iteration's own allowed-file edits
     - preserve `contested_tests.md` entries only when they are valid issue documentation
     - append reverted-change notes to `run_history.md`
-19. Continue until the loop budget ends or no generic improvement path remains.
+21. Continue until the loop budget ends or no generic improvement path remains.
 
 ## Hard Anti-Overfit Rules
 
@@ -132,6 +165,7 @@ After the browser handoff is ready, notify the user in Codex to update the curre
 - No benchmark/corpus/test/harness files changed.
 - No hardcoded test IDs, prompts, URLs, folders, tenant names, brands, or expected JSON were added to skill/reference files.
 - Any new asset reference file is Markdown, generic, under `references/`, outside `api_specs/`, and linked from existing asset guidance.
+- Any split asset reference files are Markdown, generic, under `references/`, outside `api_specs/`, linked from existing asset guidance, and do not strand required guidance away from the runtime read path.
 - The diff improves reusable asset-search behavior.
 - `contested_tests.md` clearly explains any `eval_oracle_issue`, `harness_issue`, `environment_issue`, or out-of-scope non-asset case.
 

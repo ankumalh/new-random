@@ -85,7 +85,7 @@ For assets only, also call both custom-field metadata APIs in the same parallel 
 ```text
 api_request(
     service="aem",
-    path="<AEM author URL>/adobe/repository;resource=metadataschemas?doc=recommended-properties&match_query=<url-encoded plain query string>",
+    path="<AEM author URL>/adobe/repository;resource=metadataschemas?doc=custom-schema&match_query=<url-encoded plain query string>",
     method="GET",
 )
 

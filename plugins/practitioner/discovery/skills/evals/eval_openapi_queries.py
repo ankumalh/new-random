@@ -1082,16 +1082,6 @@ def print_case_started(index: int, total: int, case: dict[str, Any]) -> None:
 def print_case_finished(index: int, total: int, result: dict[str, Any]) -> None:
     mark = "PASS" if result.get("passed") else "FAIL"
     print(f"[{index}/{total}] {result['id']} finished: {mark}", flush=True)
-    diagnostic: dict[str, Any] = {
-        "id": result["id"],
-        "user_prompt": result.get("user_prompt"),
-    }
-    tool_call_match = result.get("tool_call_match")
-    if tool_call_match is not None:
-        diagnostic["tool_call_match"] = summarize_tool_call_match(tool_call_match)
-    else:
-        diagnostic["comparison"] = result.get("comparison") or {}
-    print(json.dumps(diagnostic, indent=2, ensure_ascii=True), flush=True)
 
 
 def format_match_score(value: Any) -> str:
@@ -1223,11 +1213,15 @@ def format_failed_test_entry(result: dict[str, Any]) -> dict[str, Any]:
         "id": result["id"],
         "user_prompt": result.get("user_prompt"),
         "description": result.get("description"),
+        "duration_s": result.get("duration_s"),
+        "task_state": result.get("task_state"),
         "error": result.get("error"),
         "stream_timeout": result.get("stream_timeout", False),
-        "expected_tool_calls": result.get("expected_query"),
         "tool_calls": result.get("tool_calls") or [],
         "comparison": result.get("comparison") or {},
+        "expected_tool_calls": result.get("expected_query"),
+        "actual_query": result.get("actual_query"),
+        "reference_check": result.get("reference_check") or {},
     }
     if result.get("tool_call_match") is not None:
         entry["tool_call_match"] = result["tool_call_match"]
@@ -1409,7 +1403,8 @@ def main(argv: list[str] | None = None) -> int:
     print(f"Failed: {summary['failed']}/{summary['total']}", flush=True)
     failure_rate = summary["failed"] / summary["total"] if summary["total"] else 0.0
     print(f"Failure ratio: {summary['failed']}/{summary['total']} ({failure_rate * 100:.1f}%)", flush=True)
-    print(f"Wrote {len(failed_report['failed_tests'])} failed test(s) to {args.failed_output}", flush=True)
+    print(f"Wrote full report to {args.output.resolve()}", flush=True)
+    print(f"Wrote {len(failed_report['failed_tests'])} failed test(s) to {args.failed_output.resolve()}", flush=True)
     return 0 if summary["failed"] == 0 else 1
 
 

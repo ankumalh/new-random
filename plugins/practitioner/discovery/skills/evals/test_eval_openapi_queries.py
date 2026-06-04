@@ -524,7 +524,7 @@ class EvalOpenApiQueriesTests(unittest.TestCase):
         self.assertNotIn("tool_calls", record)
         self.assertNotIn("trace_events", record)
 
-    def test_print_case_finished_prints_status_plus_id_user_prompt_and_comparison(self):
+    def test_print_case_finished_prints_status_only(self):
         result = {
             "id": "COFFEE-EVAL-001",
             "description": "Find coffee assets",
@@ -549,12 +549,12 @@ class EvalOpenApiQueriesTests(unittest.TestCase):
             self.eval_module.print_case_finished(1, 2, result)
 
         text = output.getvalue()
-        self.assertIn("[1/2] COFFEE-EVAL-001 finished: PASS", text)
-        self.assertIn('"id": "COFFEE-EVAL-001"', text)
-        self.assertIn('"user_prompt": "get me coffee assets"', text)
-        self.assertIn('"comparison"', text)
+        self.assertEqual(text, "[1/2] COFFEE-EVAL-001 finished: PASS\n")
         self.assertNotIn("Tool calls:", text)
         self.assertNotIn("Stream events:", text)
+        self.assertNotIn('"id": "COFFEE-EVAL-001"', text)
+        self.assertNotIn('"user_prompt": "get me coffee assets"', text)
+        self.assertNotIn('"comparison"', text)
         self.assertNotIn("duration_s", text)
         self.assertNotIn("task_state", text)
         self.assertNotIn("reference_check", text)
@@ -565,6 +565,7 @@ class EvalOpenApiQueriesTests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as tmpdir:
             output_path = Path(tmpdir) / "output.json"
+            failed_output_path = Path(tmpdir) / "failed_tests.json"
             benchmark_path = Path(tmpdir) / "benchmark.json"
             benchmark_path.write_text(
                 json.dumps(
@@ -577,6 +578,17 @@ class EvalOpenApiQueriesTests(unittest.TestCase):
             )
 
             def fake_run_case(case, base_url, headers, timeout_s=300):
+                tool_calls = [
+                    {
+                        "tool": "api_request",
+                        "method": "POST",
+                        "path": "/adobe/assets/search",
+                        "status": "failed" if case["id"] == "CASE-2" else "passed",
+                        "duration_s": 0.25,
+                        "input": {"method": "POST", "body": {"query": [], "limit": 1}},
+                        "result": {"status": 200 if case["id"] == "CASE-1" else 400},
+                    }
+                ]
                 return {
                     "id": case["id"],
                     "description": case["description"],
@@ -584,6 +596,7 @@ class EvalOpenApiQueriesTests(unittest.TestCase):
                     "duration_s": 0.5,
                     "task_state": "completed",
                     "error": None if case["id"] == "CASE-1" else "query mismatch",
+                    "expected_query": case["expected"],
                     "comparison": {
                         "query_match": 1.0 if case["id"] == "CASE-1" else 0.0,
                         "limit_match": case["id"] == "CASE-1",
@@ -596,7 +609,7 @@ class EvalOpenApiQueriesTests(unittest.TestCase):
                         "passed": case["id"] == "CASE-1",
                         "missing": [] if case["id"] == "CASE-1" else ["references/api_specs/assets_search.yaml"],
                     },
-                    "tool_calls": [{"tool": "api_request"}],
+                    "tool_calls": tool_calls,
                     "trace_events": [{"kind": "status-update"}],
                 }
 
@@ -611,18 +624,17 @@ class EvalOpenApiQueriesTests(unittest.TestCase):
                         str(benchmark_path),
                         "--output",
                         str(output_path),
+                        "--failed-output",
+                        str(failed_output_path),
                     ]
                 )
 
             stdout = output.getvalue()
             report_text = output_path.read_text(encoding="utf-8")
             report = json.loads(report_text)
+            failed_report = json.loads(failed_output_path.read_text(encoding="utf-8"))
 
         self.assertEqual(exit_code, 1)
-        self.assertIn('"id": "CASE-1"', stdout)
-        self.assertIn('"id": "CASE-2"', stdout)
-        self.assertIn('"user_prompt": null', stdout)
-        self.assertIn('"comparison"', stdout)
         self.assertIn("[1/2] CASE-1 running: First case", stdout)
         self.assertIn("[1/2] CASE-1 finished: PASS", stdout)
         self.assertIn("[2/2] CASE-2 running: Second case", stdout)
@@ -631,6 +643,12 @@ class EvalOpenApiQueriesTests(unittest.TestCase):
         self.assertIn("Passed: 1/2 (50.0%)", stdout)
         self.assertIn("Failed: 1/2", stdout)
         self.assertIn("Failure ratio: 1/2 (50.0%)", stdout)
+        self.assertIn(f"Wrote full report to {output_path.resolve()}", stdout)
+        self.assertIn(f"Wrote 1 failed test(s) to {failed_output_path.resolve()}", stdout)
+        self.assertNotIn('"id": "CASE-1"', stdout)
+        self.assertNotIn('"id": "CASE-2"', stdout)
+        self.assertNotIn('"user_prompt": null', stdout)
+        self.assertNotIn('"comparison"', stdout)
         self.assertNotIn("query mismatch", stdout)
         self.assertNotIn("Missing reference read", stdout)
         self.assertNotIn('"tool": "api_request"', stdout)
@@ -640,7 +658,16 @@ class EvalOpenApiQueriesTests(unittest.TestCase):
         self.assertNotIn("results", report)
         self.assertEqual(report["tests"][0]["status"], "passed")
         self.assertEqual(report["tests"][1]["status"], "failed")
-        self.assertEqual(report["tests"][0]["tool_calls"], [{"tool": "api_request"}])
+        expected_tool_call = {
+            "tool": "api_request",
+            "method": "POST",
+            "path": "/adobe/assets/search",
+            "status": "passed",
+            "duration_s": 0.25,
+            "input": {"method": "POST", "body": {"query": [], "limit": 1}},
+            "result": {"status": 200},
+        }
+        self.assertEqual(report["tests"][0]["tool_calls"], [expected_tool_call])
         self.assertNotIn("trace_events", report["tests"][0])
         self.assertNotIn("reference_check", report["tests"][0])
         tests_start = report_text.index('"tests"')
@@ -649,6 +676,20 @@ class EvalOpenApiQueriesTests(unittest.TestCase):
         self.assertLess(first_test_text.index('"id": "CASE-1"'), first_test_text.index('"user_prompt"'))
         self.assertLess(first_test_text.index('"user_prompt"'), first_test_text.index('"comparison"'))
         self.assertLess(first_test_text.index('"comparison"'), first_test_text.index('"tool_calls"'))
+        self.assertEqual(failed_report["summary"], {"total": 2, "failed": 1})
+        failed_entry = failed_report["failed_tests"][0]
+        self.assertEqual(failed_entry["id"], "CASE-2")
+        expected_failed_tool_call = {
+            **expected_tool_call,
+            "status": "failed",
+            "result": {"status": 400},
+        }
+        self.assertEqual(failed_entry["tool_calls"], [expected_failed_tool_call])
+        self.assertEqual(
+            failed_entry["comparison"]["missing_clauses"],
+            ['term(repositoryMetadata.dc:format=["image/png"])'],
+        )
+        self.assertEqual(failed_entry["expected_tool_calls"], {"query": [], "limit": 1})
 
     def test_main_runs_cases_with_bounded_parallelism_and_live_progress(self):
         output = io.StringIO()
@@ -694,6 +735,7 @@ class EvalOpenApiQueriesTests(unittest.TestCase):
             self.eval_module.validate_credentials = lambda: {"Authorization": "Bearer token"}
             self.eval_module.check_health = lambda base_url: None
             self.eval_module.run_case = fake_run_case
+            self.eval_module.reap_stale_sandboxes = lambda stale_sandbox_age_s: None
 
             with redirect_stdout(output):
                 exit_code = self.eval_module.main(
@@ -716,8 +758,8 @@ class EvalOpenApiQueriesTests(unittest.TestCase):
         self.assertIn("[1/10] CASE-1 running: Case 1", stdout)
         self.assertIn("[5/10] CASE-5 running: Case 5", stdout)
         self.assertIn("[10/10] CASE-10 finished: PASS", stdout)
-        self.assertIn('"id": "CASE-1"', stdout)
-        self.assertIn('"id": "CASE-10"', stdout)
+        self.assertNotIn('"id": "CASE-1"', stdout)
+        self.assertNotIn('"id": "CASE-10"', stdout)
         self.assertIn("=== Summary ===", stdout)
         self.assertIn("Passed: 10/10 (100.0%)", stdout)
         self.assertIn("Failed: 0/10", stdout)

@@ -1,15 +1,24 @@
 import json
+import os
 import subprocess
 import sys
 import unittest
+import urllib.request
+import importlib.util
 from pathlib import Path
 from urllib.parse import quote
 
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
+SCRIPTS_DIR = REPO_ROOT / "plugins/practitioner/discovery/hooks/scripts"
 SCRIPT = (
-    REPO_ROOT
-    / "plugins/practitioner/discovery/hooks/scripts/aem_custom_field_match_post_tool.py"
+    SCRIPTS_DIR / "aem_custom_field_match_post_tool.py"
+)
+UPDATE_SCRIPT = (
+    SCRIPTS_DIR / "update_default_schema_properties.py"
+)
+CONSTANTS_SCRIPT = (
+    SCRIPTS_DIR / "aem_default_schema_properties.py"
 )
 METADATA_APP_REL = "http://ns.adobe.com/adobecloud/rel/metadata/application"
 
@@ -52,37 +61,51 @@ def recommended_field(name, title=None, description=None):
     return field
 
 
+def custom_property(title, description="", type_="string"):
+    prop = {
+        "title": title,
+        "type": type_,
+    }
+    if description:
+        prop["description"] = description
+    return prop
+
+
+def load_module(path, name):
+    spec = importlib.util.spec_from_file_location(name, path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
 class AemCustomFieldMatchPostToolTests(unittest.TestCase):
     def test_transforms_metadata_schema_response_into_top_fuzzy_matches(self):
         query = quote("usage rights product color expiration")
         payload = event_for(
             "/adobe/repository;resource=metadataschemas"
-            "?doc=recommended-properties"
+            "?doc=custom-schema"
             f"&match_query={query}",
             {
                 "status_code": 200,
                 "error": None,
                 "body": {
-                    "children": [
-                        recommended_field(
-                            "pfe:usage-right-types",
+                    "properties": {
+                        "@pfe:usage-right-types": custom_property(
                             "Usage Right Types",
                             "Licensed usage category",
                         ),
-                        recommended_field(
-                            "pfe:primary-color",
+                        "pfe:primary-color": custom_property(
                             "Primary Color",
                             "Main product color",
                         ),
-                        recommended_field(
-                            "pfe:expiration-date",
+                        "pfe:expiration-date": custom_property(
                             "Expiration Date",
                             "Asset expiry",
                         ),
-                        recommended_field("pfe:campaign", "Campaign", "Campaign name"),
-                        recommended_field("pfe:audience", "Audience", "Target audience"),
-                        recommended_field("pfe:region", "Region", "Region"),
-                    ]
+                        "pfe:campaign": custom_property("Campaign", "Campaign name"),
+                        "pfe:audience": custom_property("Audience", "Target audience"),
+                        "pfe:region": custom_property("Region", "Region"),
+                    }
                 },
             },
         )
@@ -92,14 +115,17 @@ class AemCustomFieldMatchPostToolTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         outer = json.loads(result.stdout)
         fields = json.loads(outer["updated_tool_output"])
-        self.assertLessEqual(len(fields), 5)
+        self.assertLessEqual(len(fields), 6)
         self.assertEqual(fields[0]["jcr_path"], "jcr:content/metadata/pfe:usage-right-types")
         self.assertEqual(fields[0]["fieldLabel"], "Usage Right Types")
         self.assertEqual(fields[0]["metaType"], "text")
         self.assertNotIn("name", fields[0])
         self.assertNotIn("source", fields[0])
         self.assertTrue(
-            any(field["jcr_path"] == "jcr:content/metadata/pfe:primary-color" for field in fields)
+            any(
+                field["jcr_path"] == "jcr:content/metadata/pfe:expiration-date"
+                for field in fields
+            )
         )
         self.assertTrue(
             any(field["metaType"] == "date" for field in fields),
@@ -154,15 +180,15 @@ class AemCustomFieldMatchPostToolTests(unittest.TestCase):
     def test_match_query_is_required_for_matching(self):
         payload = event_for(
             "/adobe/repository;resource=metadataschemas"
-            "?doc=recommended-properties"
+            "?doc=custom-schema"
             f"&match_query={quote('campaign')}",
             {
                 "status_code": 200,
                 "error": None,
                 "body": {
-                    "children": [
-                        recommended_field("pfe:campaign", "Campaign", "Campaign name")
-                    ]
+                    "properties": {
+                        "pfe:campaign": custom_property("Campaign", "Campaign name")
+                    }
                 },
             },
         )
@@ -171,30 +197,30 @@ class AemCustomFieldMatchPostToolTests(unittest.TestCase):
 
         self.assertEqual(result.returncode, 0, result.stderr)
         outer = json.loads(result.stdout)
+        fields = json.loads(outer["updated_tool_output"])
         self.assertEqual(
-            json.loads(outer["updated_tool_output"]),
-            [
-                {
-                    "jcr_path": "jcr:content/metadata/pfe:campaign",
-                    "fieldLabel": "Campaign",
-                    "metaType": "text",
-                    "fieldDescription": "Campaign name",
-                }
-            ],
+            fields[0],
+            {
+                "jcr_path": "jcr:content/metadata/pfe:campaign",
+                "fieldLabel": "Campaign",
+                "metaType": "text",
+                "fieldDescription": "Campaign name",
+            },
         )
+        self.assertLessEqual(len(fields), 6)
 
     def test_field_match_query_still_works_during_migration(self):
         payload = event_for(
             "/adobe/repository;resource=metadataschemas"
-            "?doc=recommended-properties"
+            "?doc=custom-schema"
             f"&field_match_query={quote('campaign')}",
             {
                 "status_code": 200,
                 "error": None,
                 "body": {
-                    "children": [
-                        recommended_field("pfe:campaign", "Campaign", "Campaign name")
-                    ]
+                    "properties": {
+                        "pfe:campaign": custom_property("Campaign", "Campaign name")
+                    }
                 },
             },
         )
@@ -205,22 +231,14 @@ class AemCustomFieldMatchPostToolTests(unittest.TestCase):
         outer = json.loads(result.stdout)
         self.assertEqual(json.loads(outer["updated_tool_output"])[0]["fieldLabel"], "Campaign")
 
-    def test_drops_wellknown_namespace_prefixes(self):
+    def test_embedded_default_properties_are_used_with_custom_schema(self):
         payload = event_for(
             "/adobe/repository;resource=metadataschemas"
-            f"?doc=recommended-properties&match_query={quote('field')}",
+            f"?doc=custom-schema&match_query={quote('campaign name')}",
             {
                 "status_code": 200,
                 "error": None,
-                "body": {
-                    "children": [
-                        recommended_field("dc:title", "Title", "Standard title"),
-                        recommended_field("exif:Model", "Camera Model", "Camera model"),
-                        recommended_field("repo:name", "Repository Name", "Repository name"),
-                        recommended_field("workfront:status", "Status", "Workfront status"),
-                        recommended_field("downloadCount", "Download Count", "Usage field"),
-                    ]
-                },
+                "body": {"properties": {}},
             },
         )
 
@@ -228,34 +246,30 @@ class AemCustomFieldMatchPostToolTests(unittest.TestCase):
 
         self.assertEqual(result.returncode, 0, result.stderr)
         outer = json.loads(result.stdout)
-        self.assertEqual(
-            json.loads(outer["updated_tool_output"]),
-            [
-                {
-                    "jcr_path": "jcr:content/metadata/downloadCount",
-                    "fieldLabel": "Download Count",
-                    "metaType": "text",
-                    "fieldDescription": "Usage field",
-                }
-            ],
+        fields = json.loads(outer["updated_tool_output"])
+        self.assertTrue(
+            any(
+                field["jcr_path"] == "jcr:content/metadata/dsp:campaignName"
+                and field["fieldLabel"] == "Campaign Name"
+                for field in fields
+            ),
+            fields,
         )
 
-    def test_optional_embedded_fields_do_not_error(self):
+    def test_custom_schema_wins_when_default_property_name_overlaps(self):
         payload = event_for(
             "/adobe/repository;resource=metadataschemas"
-            f"?doc=recommended-properties&match_query={quote('field')}",
+            f"?doc=custom-schema&match_query={quote('campaign name')}",
             {
                 "status_code": 200,
                 "error": None,
                 "body": {
-                    "children": [
-                        {"repo:name": "downloadCount", "repo:assetClass": "file"},
-                        recommended_field(
-                            "searchads:createDate",
-                            description="Date imported from Search Ads",
-                        ),
-                        recommended_field("commerce:skus", "Commerce SKUs"),
-                    ]
+                    "properties": {
+                        "dsp:campaignName": custom_property(
+                            "Custom Campaign Name",
+                            "Customer-specific campaign field",
+                        )
+                    }
                 },
             },
         )
@@ -265,12 +279,28 @@ class AemCustomFieldMatchPostToolTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         outer = json.loads(result.stdout)
         fields = json.loads(outer["updated_tool_output"])
-        self.assertEqual(fields[0]["fieldLabel"], "Downloadcount")
-        self.assertNotIn("fieldDescription", fields[0])
-        self.assertEqual(fields[1]["fieldLabel"], "Createdate")
-        self.assertEqual(fields[1]["fieldDescription"], "Date imported from Search Ads")
-        self.assertEqual(fields[2]["fieldLabel"], "Commerce SKUs")
-        self.assertNotIn("fieldDescription", fields[2])
+        matching = [
+            field
+            for field in fields
+            if field["jcr_path"] == "jcr:content/metadata/dsp:campaignName"
+        ]
+        self.assertEqual(len(matching), 1, fields)
+        self.assertEqual(matching[0]["fieldLabel"], "Custom Campaign Name")
+        self.assertEqual(matching[0]["fieldDescription"], "Customer-specific campaign field")
+
+    def test_default_snapshot_excludes_standard_prefixes(self):
+        constants = load_module(CONSTANTS_SCRIPT, "aem_default_schema_properties_test")
+        dropped = {"dam", "dc", "tiff", "exif", "pur", "repo", "workfront", "wf"}
+
+        names = [field["name"] for field in constants.DEFAULT_SCHEMA_PROPERTY_FIELDS]
+
+        self.assertIn("dsp:campaignName", names)
+        self.assertNotIn("wf:channel", names)
+        self.assertTrue(names)
+        self.assertFalse(
+            any(name.split(":", 1)[0] in dropped for name in names if ":" in name),
+            names,
+        )
 
     def test_no_output_when_request_is_not_custom_field_resolution(self):
         payload = event_for(
@@ -333,6 +363,72 @@ class AemCustomFieldMatchPostToolTests(unittest.TestCase):
                 "body": None,
             },
         )
+
+
+class UpdateDefaultSchemaPropertiesTests(unittest.TestCase):
+    def test_build_snapshot_module_filters_and_serializes_compact_fields(self):
+        updater = load_module(UPDATE_SCRIPT, "update_default_schema_properties_test")
+        source = updater.build_snapshot_module(
+            {
+                "children": [
+                    recommended_field("wf:channel", "Channel Name", "Workfront channel"),
+                    recommended_field(
+                        "searchads:createDate",
+                        "Create Date",
+                        "Date imported from Search Ads",
+                    ),
+                    {"repo:name": "downloadCount", "repo:assetClass": "file"},
+                ]
+            },
+            {
+                "etag": '"abc123"',
+                "last-modified": "Mon, 01 Jun 2026 08:05:14 GMT",
+            },
+            generated_at="2026-06-04T00:00:00Z",
+        )
+
+        namespace = {}
+        exec(compile(source, str(CONSTANTS_SCRIPT), "exec"), namespace)
+
+        self.assertEqual(namespace["DEFAULT_SCHEMA_PROPERTIES_ETAG"], '"abc123"')
+        self.assertEqual(
+            namespace["DEFAULT_SCHEMA_PROPERTIES_LAST_MODIFIED"],
+            "Mon, 01 Jun 2026 08:05:14 GMT",
+        )
+        self.assertEqual(
+            namespace["DEFAULT_SCHEMA_PROPERTY_FIELDS"],
+            (
+                {
+                    "name": "searchads:createDate",
+                    "title": "Create Date",
+                    "description": "Date imported from Search Ads",
+                },
+                {
+                    "name": "downloadCount",
+                    "title": "Downloadcount",
+                },
+            ),
+        )
+
+
+class DefaultSchemaFreshnessTests(unittest.TestCase):
+    @unittest.skipUnless(
+        os.environ.get("AEM_CHECK_DEFAULT_SCHEMA_FRESHNESS") == "1",
+        "set AEM_CHECK_DEFAULT_SCHEMA_FRESHNESS=1 to check Adobe default schema freshness",
+    )
+    def test_embedded_default_schema_snapshot_matches_adobe_headers(self):
+        constants = load_module(CONSTANTS_SCRIPT, "aem_default_schema_properties_freshness")
+        request = urllib.request.Request(
+            constants.DEFAULT_SCHEMA_PROPERTIES_SOURCE_URL,
+            method="HEAD",
+        )
+
+        with urllib.request.urlopen(request, timeout=15) as response:
+            etag = response.headers.get("ETag")
+            last_modified = response.headers.get("Last-Modified")
+
+        self.assertEqual(etag, constants.DEFAULT_SCHEMA_PROPERTIES_ETAG)
+        self.assertEqual(last_modified, constants.DEFAULT_SCHEMA_PROPERTIES_LAST_MODIFIED)
 
 
 if __name__ == "__main__":
