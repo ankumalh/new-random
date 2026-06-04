@@ -23,6 +23,77 @@ class EvalOpenApiQueriesTests(unittest.TestCase):
     def setUp(self):
         self.eval_module = load_eval_module()
 
+    def test_remove_sandbox_container_removes_stopped_episode_containers(self):
+        calls = []
+
+        class Result:
+            def __init__(self, stdout="", stderr="", returncode=0):
+                self.stdout = stdout
+                self.stderr = stderr
+                self.returncode = returncode
+
+        def fake_run(cmd, capture_output=False, text=False, timeout=None):
+            calls.append(cmd)
+            if cmd[:3] == ["docker", "ps", "-aq"]:
+                self.assertIn("label=agent-platform.episode-id=episode-1", cmd)
+                self.assertIn(f"label={self.eval_module.SANDBOX_LABEL}", cmd)
+                return Result(stdout="container-1\n")
+            if cmd[:3] == ["docker", "inspect", "--format"]:
+                return Result(stdout="/sandbox-name\n")
+            if cmd[:3] == ["docker", "rm", "-f"]:
+                self.assertEqual(cmd[3:], ["container-1"])
+                return Result()
+            self.fail(f"unexpected command: {cmd}")
+
+        original_run = self.eval_module.subprocess.run
+        self.eval_module.subprocess.run = fake_run
+        try:
+            self.assertTrue(self.eval_module.remove_sandbox_container("episode-1"))
+        finally:
+            self.eval_module.subprocess.run = original_run
+
+        self.assertEqual(calls[0][:3], ["docker", "ps", "-aq"])
+
+    def test_reap_stale_sandboxes_removes_old_running_and_non_running_containers(self):
+        removed = []
+
+        class Result:
+            def __init__(self, stdout="", stderr="", returncode=0):
+                self.stdout = stdout
+                self.stderr = stderr
+                self.returncode = returncode
+
+        def fake_run(cmd, capture_output=False, text=False, timeout=None):
+            if cmd[:2] == ["docker", "ps"] and "--format" in cmd:
+                self.assertNotIn("-q", cmd)
+                self.assertIn(f"label={self.eval_module.SANDBOX_LABEL}", cmd)
+                return Result(stdout="old-running\t6 minutes\nfresh-running\t30 seconds\n")
+            if cmd[:3] == ["docker", "ps", "-aq"]:
+                status_filter = next(part for part in cmd if part.startswith("status="))
+                stdout_by_status = {
+                    "status=created": "created-container\n",
+                    "status=exited": "exited-container\n",
+                    "status=dead": "",
+                }
+                return Result(stdout=stdout_by_status[status_filter])
+            if cmd[:3] == ["docker", "rm", "-f"]:
+                removed.extend(cmd[3:])
+                return Result()
+            self.fail(f"unexpected command: {cmd}")
+
+        original_run = self.eval_module.subprocess.run
+        self.eval_module.subprocess.run = fake_run
+        try:
+            count = self.eval_module.reap_stale_sandboxes(max_age_s=300)
+        finally:
+            self.eval_module.subprocess.run = original_run
+
+        self.assertEqual(count, 3)
+        self.assertEqual(
+            removed,
+            ["old-running", "created-container", "exited-container"],
+        )
+
     def test_extracts_last_successful_search_post_from_nested_tool_calls(self):
         frames = [
             {

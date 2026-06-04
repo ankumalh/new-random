@@ -856,7 +856,11 @@ def remove_sandbox_container(episode_id: str, case_id: str = "") -> bool:
     label = f"{case_id} " if case_id else ""
     try:
         find_result = subprocess.run(
-            ["docker", "ps", "-q", "--filter", f"label=agent-platform.episode-id={episode_id}"],
+            [
+                "docker", "ps", "-aq",
+                "--filter", f"label=agent-platform.episode-id={episode_id}",
+                "--filter", f"label={SANDBOX_LABEL}",
+            ],
             capture_output=True, text=True, timeout=10,
         )
         container_ids = find_result.stdout.strip().splitlines()
@@ -889,9 +893,9 @@ def remove_sandbox_container(episode_id: str, case_id: str = "") -> bool:
 
 def reap_stale_sandboxes(max_age_s: float = DEFAULT_STALE_SANDBOX_AGE_S) -> int:
     try:
-        result = subprocess.run(
+        running_result = subprocess.run(
             [
-                "docker", "ps", "-q",
+                "docker", "ps",
                 "--filter", f"label={SANDBOX_LABEL}",
                 "--format", "{{.ID}}\t{{.RunningFor}}",
             ],
@@ -900,17 +904,32 @@ def reap_stale_sandboxes(max_age_s: float = DEFAULT_STALE_SANDBOX_AGE_S) -> int:
     except (FileNotFoundError, subprocess.TimeoutExpired):
         return 0
 
-    if result.returncode != 0 or not result.stdout.strip():
-        return 0
-
     stale_ids: list[str] = []
-    for line in result.stdout.strip().splitlines():
-        parts = line.split("\t", 1)
-        if len(parts) != 2:
+    if running_result.returncode == 0 and running_result.stdout.strip():
+        for line in running_result.stdout.strip().splitlines():
+            parts = line.split("\t", 1)
+            if len(parts) != 2:
+                continue
+            container_id, running_for = parts
+            if _running_for_exceeds(running_for, max_age_s):
+                stale_ids.append(container_id)
+
+    for status in ("created", "exited", "dead"):
+        try:
+            result = subprocess.run(
+                [
+                    "docker", "ps", "-aq",
+                    "--filter", f"label={SANDBOX_LABEL}",
+                    "--filter", f"status={status}",
+                ],
+                capture_output=True, text=True, timeout=10,
+            )
+        except (FileNotFoundError, subprocess.TimeoutExpired):
             continue
-        container_id, running_for = parts
-        if _running_for_exceeds(running_for, max_age_s):
-            stale_ids.append(container_id)
+        if result.returncode == 0 and result.stdout.strip():
+            stale_ids.extend(result.stdout.strip().splitlines())
+
+    stale_ids = list(dict.fromkeys(stale_ids))
 
     if not stale_ids:
         return 0
