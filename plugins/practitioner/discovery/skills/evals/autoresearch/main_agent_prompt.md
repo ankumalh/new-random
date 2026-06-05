@@ -9,7 +9,7 @@ Improve the score on the asset OpenAPI query benchmark by making only generic, r
 ## Benchmark Command
 
 ```sh
-python plugins/practitioner/discovery/skills/evals/eval_openapi_queries.py \
+python3 plugins/practitioner/discovery/skills/evals/eval_openapi_queries.py \
   --benchmark plugins/practitioner/discovery/skills/evals/query_corpus.openapi.json \
   --output plugins/practitioner/discovery/skills/evals/eval_results.json \
   --failed-output plugins/practitioner/discovery/skills/evals/failed_tests.json \
@@ -21,7 +21,7 @@ python plugins/practitioner/discovery/skills/evals/eval_openapi_queries.py \
 Start AO for autoresearch sessions with:
 
 ```sh
-AGENT_TOKEN_VALIDATION_ENABLED=false AGENT_MANIFEST=aem-aia AGENT_MAX_TOOL_CALLS=30 make server
+(cd ../ao && AGENT_TOKEN_VALIDATION_ENABLED=false AGENT_MANIFEST=aem-aia AGENT_MAX_TOOL_CALLS=30 make server)
 ```
 
 `AGENT_MAX_TOOL_CALLS=30` is part of the loop design. Most eval cases should complete within this budget, and the cap prevents runaway sessions by forcing bounded iterations.

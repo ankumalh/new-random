@@ -5,7 +5,7 @@ This folder contains prompts and operating notes for the asset-only autoresearch
 ## Benchmark Command
 
 ```sh
-python plugins/practitioner/discovery/skills/evals/eval_openapi_queries.py \
+python3 plugins/practitioner/discovery/skills/evals/eval_openapi_queries.py \
   --benchmark plugins/practitioner/discovery/skills/evals/query_corpus.openapi.json \
   --output plugins/practitioner/discovery/skills/evals/eval_results.json \
   --failed-output plugins/practitioner/discovery/skills/evals/failed_tests.json
@@ -16,10 +16,10 @@ python plugins/practitioner/discovery/skills/evals/eval_openapi_queries.py \
 Start AO for autoresearch sessions with a bounded tool-call budget:
 
 ```sh
-AGENT_TOKEN_VALIDATION_ENABLED=false AGENT_MANIFEST=aem-aia AGENT_MAX_TOOL_CALLS=20 make server
+(cd ../ao && AGENT_TOKEN_VALIDATION_ENABLED=false AGENT_MANIFEST=aem-aia AGENT_MAX_TOOL_CALLS=30 make server)
 ```
 
-`AGENT_MAX_TOOL_CALLS=20` is intentional. It keeps sessions within 20 tool calls, which should cover the expected tool-call budget for most eval cases while forcing bounded loop iterations.
+`AGENT_MAX_TOOL_CALLS=30` is intentional. It keeps sessions within 30 tool calls, which should cover the expected tool-call budget for most eval cases while forcing bounded loop iterations.
 
 ## Files
 
