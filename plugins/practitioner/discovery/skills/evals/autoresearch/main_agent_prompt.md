@@ -21,10 +21,11 @@ python3 plugins/practitioner/discovery/skills/evals/eval_openapi_queries.py \
 Start AO for autoresearch sessions with:
 
 ```sh
-(cd ../ao && AGENT_TOKEN_VALIDATION_ENABLED=false AGENT_MANIFEST=aem-aia AGENT_MAX_TOOL_CALLS=30 make server)
+(cd ../ao && AGENT_TOKEN_VALIDATION_ENABLED=false AGENT_MANIFEST=aem-aia AGENT_MAX_TOOL_CALLS=30 AGENT_SANDBOX_MAX_CONCURRENT=500 make server)
 ```
 
 `AGENT_MAX_TOOL_CALLS=30` is part of the loop design. Most eval cases should complete within this budget, and the cap prevents runaway sessions by forcing bounded iterations.
+`AGENT_SANDBOX_MAX_CONCURRENT=500` is required for autoresearch sessions so AO can support highly parallel sandbox-backed eval runs.
 
 ## AO Output Boundary
 

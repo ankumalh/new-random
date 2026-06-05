@@ -839,8 +839,7 @@ class EvalOpenApiQueriesTests(unittest.TestCase):
         self.assertEqual([case["id"] for case in report["tests"]], [case["id"] for case in benchmark_cases])
         self.assertEqual(len(report["events"]), 20)
 
-    def test_run_cases_reaps_sandboxes_once_before_parallel_submission(self):
-        reaped_ages = []
+    def test_run_cases_does_not_reap_sandboxes_before_parallel_submission(self):
         cases = [
             {"id": f"CASE-{index}", "description": f"Case {index}", "expected": {"query": [], "limit": 1}}
             for index in range(1, 6)
@@ -860,7 +859,11 @@ class EvalOpenApiQueriesTests(unittest.TestCase):
             }
 
         self.eval_module.run_case = fake_run_case
-        self.eval_module.reap_stale_sandboxes = lambda max_age_s: reaped_ages.append(max_age_s)
+
+        def fail_if_reaped(max_age_s):
+            self.fail(f"run_cases should not reap stale sandboxes before submission: {max_age_s}")
+
+        self.eval_module.reap_stale_sandboxes = fail_if_reaped
 
         results, _, _ = self.eval_module.run_cases(
             cases,
@@ -872,7 +875,6 @@ class EvalOpenApiQueriesTests(unittest.TestCase):
         )
 
         self.assertEqual(len(results), 5)
-        self.assertEqual(reaped_ages, [900])
 
     def test_extracts_final_task_state_from_last_task_payload(self):
         frames = [
@@ -1045,13 +1047,15 @@ class EvalOpenApiQueriesTests(unittest.TestCase):
         self.assertTrue(check["passed"])
         self.assertEqual(check["missing"], [])
 
-    def test_sse_parser_stops_after_terminal_task_event(self):
+    def test_sse_parser_consumes_stream_to_eof_after_terminal_task_event(self):
         class FakeResponse:
             def __init__(self, lines):
                 self.lines = list(lines)
+                self.eof_read = False
 
             def readline(self):
                 if not self.lines:
+                    self.eof_read = True
                     return b""
                 return self.lines.pop(0)
 
@@ -1066,9 +1070,68 @@ class EvalOpenApiQueriesTests(unittest.TestCase):
 
         frames = list(self.eval_module.parse_sse_stream(response))
 
-        self.assertEqual(len(frames), 1)
+        self.assertTrue(response.eof_read)
+        self.assertEqual(len(frames), 2)
         self.assertEqual(frames[0]["result"]["status"]["state"], "completed")
+        self.assertEqual(frames[1]["result"]["late"], True)
 
+    def test_run_case_removes_sandbox_only_after_stream_eof(self):
+        events = []
+
+        class FakeResponse:
+            def __init__(self):
+                self.lines = [
+                    b'data: {"result":{"kind":"task","metadata":{"episode_id":"episode-1"},"status":{"state":"completed"}}}\n',
+                    b"\n",
+                    b'data: {"result":{"late":true}}\n',
+                    b"\n",
+                ]
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, exc_type, exc, traceback):
+                return False
+
+            def readline(self):
+                if not self.lines:
+                    events.append("eof")
+                    return b""
+                line = self.lines.pop(0)
+                if b'"late":true' in line:
+                    events.append("late-frame-read")
+                return line
+
+        def fake_urlopen(request, timeout=None):
+            return FakeResponse()
+
+        def fake_remove_sandbox_container(episode_id, case_id=""):
+            events.append("cleanup")
+            self.assertEqual(episode_id, "episode-1")
+            self.assertEqual(case_id, "CASE-1")
+            return True
+
+        original_urlopen = self.eval_module.urllib.request.urlopen
+        original_remove_sandbox_container = self.eval_module.remove_sandbox_container
+        self.eval_module.urllib.request.urlopen = fake_urlopen
+        self.eval_module.remove_sandbox_container = fake_remove_sandbox_container
+        try:
+            self.eval_module.run_case(
+                {
+                    "id": "CASE-1",
+                    "description": "Case 1",
+                    "user_prompt": "find assets",
+                    "expected": {"query": [], "limit": 1},
+                },
+                base_url="http://localhost:8080",
+                headers={"Authorization": "Bearer token"},
+                timeout_s=300,
+            )
+        finally:
+            self.eval_module.urllib.request.urlopen = original_urlopen
+            self.eval_module.remove_sandbox_container = original_remove_sandbox_container
+
+        self.assertEqual(events, ["late-frame-read", "eof", "cleanup"])
 
     def test_search_body_from_call_parses_stringified_body(self):
         call = {

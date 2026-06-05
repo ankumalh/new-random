@@ -154,8 +154,6 @@ def parse_sse_stream(response: Any, deadline: float | None = None):
             event = flush_event()
             if event is not None:
                 yield event
-                if is_terminal_task_event(event):
-                    return
             continue
         if line.startswith(":"):
             continue
@@ -1334,7 +1332,9 @@ def run_cases(
         future = executor.submit(run_case, case, base_url, headers, timeout_s=timeout_s)
         running[future] = (index, case, time.time())
 
-    reap_stale_sandboxes(stale_sandbox_age_s)
+    # Periodic stale-sandbox cleanup is disabled for autoresearch runs.
+    # Keep per-case cleanup in run_case after AO returns output with an episode_id.
+    # reap_stale_sandboxes(stale_sandbox_age_s)
 
     with ThreadPoolExecutor(max_workers=max_workers) as executor:
         for _ in range(max_workers):
