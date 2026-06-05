@@ -7,15 +7,17 @@ Use this guide only after the request is classified as DAM asset search.
 ## Runtime Flow
 
 1. Require an AEM author URL before any AEM API call.
-2. Run Phase 2 tag resolution and, for assets only, custom-field resolution from `SKILL.md`.
+2. Run Phase 2 tag/custom-field resolution from `SKILL.md` only when the request has an unresolved semantic theme, tag phrase, or custom-field label/value. For structural-only asset reports and audits, skip resolver calls.
 3. Read this file, then read `/.ao/skills/discovery/references/api_specs/assets_search.yaml`.
-4. Build the final request as `POST <author-url>/adobe/assets/search?allowUnsafeSearch=true` with a JSON body that follows the current OpenAPI schema. Always include `?allowUnsafeSearch=true` as a query parameter.
+4. Build and execute the final request as `POST <author-url>/adobe/assets/search?allowUnsafeSearch=true` with a JSON body that follows the current OpenAPI schema. Always include `?allowUnsafeSearch=true` as a query parameter. Do not detour into repo exploration or other skills after asset classification.
 5. Apply post-processing for capabilities that are not native OpenAPI query clauses.
-6. If the final asset search returns 0 results, read `/.ao/skills/discovery/references/retry_strategies.md` and follow its cascade exactly.
+6. If the final asset search returns 0 results, read `/.ao/skills/discovery/references/retry_strategies.md` and follow its cascade exactly, capped at four total retry requests.
 
 ## Asset Intent
 
 Use asset search for DAM assets, images, photos, videos, audio, PDFs, documents, files, folders under `/content/dam`, asset formats, asset metadata, asset status, asset analytics, asset URLs, or similar-asset requests.
+
+Asset search also covers asset reports and operational questions: counts, inventories, audits, exports, summaries, dashboards, recommendations, shortlists, comparisons, compliance checks, readiness checks, taxonomy or naming hygiene, lifecycle/provenance reviews, Dynamic Media delivery checks, usage/performance reports, and metadata completeness checks. Treat these as requests to build a focused OpenAPI asset search body, not as requests for a different skill.
 
 Default search scope is `/content/dam` when the user does not provide a narrower path.
 
@@ -35,6 +37,15 @@ Keep multi-word phrases intact. Treat independent concepts as AND. Treat explici
 
 Partition each term into exactly one main bucket: tag, custom-field identifier, custom-field value, structured filter, or text search. The default text search mode is `HYBRID` (see search modes below). The only intentional duplication is non-indexed custom-field values, which must also be copied into the text search clause.
 
+Do not create a `match` clause when the remaining text is empty after routing paths, status words, MIME/media words, date/size/dimension constraints, and generic reporting words. Structural-only requests should have only structured clauses such as `term`, `range`, `exists`, `not`, `or`, `sort`, `facets`, and projection.
+
+Structural-only examples include:
+
+- "count assets in this folder" -> ancestor `term`, no text `match`.
+- "approved assets" -> `assetMetadata.dam:status=approved`, no text `match`.
+- "recent uploads" or "latest assets" -> created-date sort, no text `match` unless another real theme remains.
+- "metadata completeness report" -> known metadata `exists` or `not` clauses plus projection, no text `match`.
+
 ## Tags And Custom Fields
 
 - Use tag candidates only when the tag title fully covers the user phrase. Reject partial-cover or unsafe tag paths.
@@ -44,6 +55,7 @@ Partition each term into exactly one main bucket: tag, custom-field identifier, 
 - Do not create a metadata filter when the field or value is ambiguous.
 - Do not reuse the same value term across multiple custom fields.
 - Remove tag phrases and custom field-identifying words from general fulltext.
+- Do not turn DAM folder/path segments into tags, custom-field values, or semantic text. Once a word or phrase is consumed by an ancestor/path constraint, do not also use it as a tag, metadata value, or unfielded match unless the user separately asks for that tag or text.
 - Indexed custom fields (`searchIndexed: true`) route their value to an exact OpenAPI `term` filter only. Do not also copy the value into unfielded `FULLTEXT`.
 - Non-indexed custom fields (`searchIndexed: false`) route their value to both an exact OpenAPI `term` filter and a `FULLTEXT` companion match. Keep the `term` filter as a required structured constraint; the `FULLTEXT` copy is an index workaround, not a replacement or optional OR leg.
 - Do not copy tag IDs into fulltext.
@@ -62,13 +74,26 @@ Use `assets_search.yaml` for the current schema. Common request fields are:
 - `facets`: category counts when requested.
 - `projectedFields.includes`: always start with the mandatory 9-field default set (see below), then append any additional fields needed for filters, non-empty checks, metadata discovery, or presentation.
 
+Use `limit: 20` by default for all asset searches, including count, report, inventory, audit, dashboard, export, and summary requests. Do not reduce the limit to 1 for "how many" or "count" requests; the API response metadata can provide totals while the result page remains useful. Do not increase the limit to 50 or more unless the user explicitly asks for that many results.
+
+Final body preflight checklist:
+
+- Endpoint is `POST /adobe/assets/search?allowUnsafeSearch=true`.
+- `query` is a non-empty list. Accumulate all requested structural filters; do not let a path/folder clause replace status, MIME, date, metadata, or display intent.
+- Use no unfielded `match` unless non-empty semantic/theme text remains after routing structural terms.
+- `limit` is `20` by default for count/report/audit/list requests.
+- `projectedFields.includes` starts with the full mandatory default set below.
+- `sort` appears only for explicit ordering intent; `facets` appears only for requested breakdowns.
+- Status or approval overview/breakdown/report requests should add a category facet on `assetMetadata.dam:status`; ordinary count requests do not need facets.
+
 Default result projection for asset search:
 
 - `assetId` must be available in results. The current spec always returns it; include it explicitly only if the spec allows top-level projected fields.
 - Include name, path, title, format, created date, created by, modified date, modified by, and file size by default.
 - In projectedFields.includes, field paths must start with `repositoryMetadata.` or `assetMetadata.` directly — never prefix with `metadata.`. The default set is mandatory and must appear in every asset search request's `projectedFields.includes`, regardless of query type, filter operators (`term`, `exists`, `range`, etc.), or how many domain-specific fields are also needed. Never drop default fields to "make room" for other fields. The mandatory default set is: `repositoryMetadata.repo:name`, `repositoryMetadata.repo:path`, `assetMetadata.dc:title`, `repositoryMetadata.dc:format`, `repositoryMetadata.repo:createDate`, `repositoryMetadata.repo:createdBy`, `repositoryMetadata.repo:modifyDate`, `repositoryMetadata.repo:modifiedBy`, and `repositoryMetadata.repo:size`. Always start from this full set and append additional fields on top.
-- Include every field used by a search filter in `projectedFields.includes` whenever the spec allows it, so the response can show the actual matched values. These are appended to the mandatory default set above — they do not replace any part of it. Exception: do not add `assetMetadata.cq:tags` to projectedFields unless the user explicitly asks to see or display tags in the results. Tags are resolved internally during Phase 2 and their raw IDs are not useful in result output.
-- Add fields required by filters or presentation, such as format, size, dimensions, status, page count, analytics, or requested display fields. These are also appended to the mandatory default set.
+- Append fields needed for visible result explanation, reports, requested display columns, sort fields not already defaulted, and non-structural filter values that should be shown to the user. These are appended to the mandatory default set above and do not replace any part of it. Approval/status filters and status reports should append `assetMetadata.dam:status` so the response can show why each asset matched.
+- Do not append projection fields solely because they were used for structural routing or internal matching. Do not project ancestor/path-scope fields. Do not project raw tag IDs (`assetMetadata.cq:tags`) unless the user explicitly asks to show tags. Do not project fields used only inside missing/empty checks unless the field is separately requested for display.
+- When the user asks to show, include, report, audit, summarize, or compare a property or metric without giving a threshold/value condition, add the mapped field to `projectedFields.includes` and do not add a query clause for that field. This applies to analytics metrics, usage/reuse/download metrics, publish timestamps, lifecycle/compliance/status fields, comments, and tag display.
 - If the user explicitly asks to return only/just specific fields, honor that restriction while preserving any fields required to explain matches correctly.
 
 Clause limits from the current spec:
@@ -85,7 +110,9 @@ Search and filter modes:
 - **Default for asset text search → `HYBRID`**. `HYBRID` performs keyword-based search AND incorporates semantic matching, combining both search types (lexical and semantic) so the platform can surface assets by conceptual similarity (e.g., "emerald color purse" matching green purses) as well as keyword match.
 - Identifier-heavy queries: use `match` with `mode: FULLTEXT` instead of `HYBRID`. This applies to SKUs, product codes, IDs, and number-heavy strings with `-`, `_`, or `:` delimiters because semantic search tokenizes poorly for these lookups.
 - **Index-workaround values only (no unresolved user terms) → `FULLTEXT`**. If Phase 2 consumed ALL user terms into tags and custom fields and the text match contains only routed field values for the index workaround, use `FULLTEXT` — semantic matching on bare field values adds noise.
+- Empty text is not a search mode. If no unresolved text remains, omit `match` completely instead of sending `{"match": {"text": ""}}`.
 - Similarity phrase: `match` with `mode: HYBRID`.
+- Broad media categories: use fielded `match` with `startsWith` on `repositoryMetadata.dc:format` (for example image, video, audio, or PDF families). If the media word is part of a meaningful creative phrase such as a shot type, asset type phrase, or campaign theme, keep that phrase in the unfielded semantic text as well; do not over-shorten the user's theme.
 - Exact metadata values: `term`.
 - Indexed custom metadata values: `term` only.
 - Non-indexed custom metadata values: `term` plus a `FULLTEXT` companion match for the same user value.
@@ -133,6 +160,22 @@ Metadata intent mapping:
 | approval status on delivery        | `assetMetadata.dam:assetStatus`                             |
 | PDF pages                          | `assetMetadata.dam:numPages`                                |
 | Word pages                         | `assetMetadata.dam:pages`                                   |
+| alt text                           | `assetMetadata.altText`                                     |
+| thumbnail URL                      | `assetMetadata.thumbnailUrl`                                |
+| preview URL                        | `assetMetadata.previewUrl`                                  |
+| download count                     | `assetMetadata.downloadCount`                               |
+| reference count / reuse count      | `assetMetadata.referenceCount`                              |
+| referenced asset marker            | `assetMetadata.referencedAsset`                             |
+| lifecycle / retired status         | `assetMetadata.lifecycleStatus`                             |
+| brand compliance status            | `assetMetadata.brandComplianceStatus`                       |
+| brand color status                 | `assetMetadata.brandColorStatus`                            |
+| usage rights status                | `assetMetadata.usageRightsStatus`                           |
+| visual consistency status          | `assetMetadata.visualConsistencyStatus`                     |
+| filename compliance status         | `assetMetadata.filenameComplianceStatus`                    |
+| integrity / corruption status      | `assetMetadata.integrityStatus`                             |
+| Dynamic Media URL status           | `assetMetadata.dynamicMediaUrlStatus`                       |
+| reviewer comments                  | `assetMetadata.reviewerComments`                            |
+| campaign marker                    | `assetMetadata.campaignTag`                                 |
 | property exists / is non-empty     | `{"exists": {"field": "assetMetadata.<field>"}}`            |
 | property is empty / does not exist | `{"not": [{"exists": {"field": "assetMetadata.<field>"}}]}` |
 
@@ -210,6 +253,8 @@ If the user says only "published", ask whether they mean AEM publish/replication
 
 For approval wording, use `assetMetadata.dam:status` by default, including phrases such as "approved for delivery", unless the user explicitly asks for delivery-tier asset status.
 
+For "published assets" where the user clearly means AEM publish/replication, use `exists` on `repositoryMetadata.aem:published`; for published-date requests use a `range` on `repositoryMetadata.aem:published`, include that field in projection, and sort on it only when the user asks for newest/latest/oldest published assets.
+
 Keep publish mappings grouped. Scene7/Dynamic Media Classic published is one `and` group containing both `assetMetadata.dam:scene7FileStatus=PublishComplete` and any `assetMetadata.dam:scene7PublishTimeStamp` date range. Dynamic Media published, unspecified type, is an `or` of the Scene7 group and the Dynamic Media with OpenAPI approved group; do not add `exists(scene7PublishTimeStamp)` unless the user asks for timestamp presence.
 
 For Dynamic Media sync status or delivery readiness checks, gate results with `assetMetadata.dam:scene7FileStatus=PublishComplete`. Do not use Dynamic Media with OpenAPI approval as the sync/readiness signal, and do not invent custom sync-status metadata.
@@ -230,6 +275,8 @@ Analytics requires the runtime's analytics gate. If unavailable, say analytics f
 
 `min_*` maps to `gte`; `max_*` maps to `lte`. Analytics sorting supports `assetViews`, `pageViews`, `assetClicks`, and `assetClickThroughRate`. Regular sort takes precedence over analytics sort. Positive analytics filters infer descending sort when no sort is provided; negative filters infer ascending sort.
 
+When the user asks to see usage, popularity, performance, view count, reuse, downloads, or frequency without a numeric threshold, treat that as a display/reporting field request rather than an unavailable analytics filter. Add the closest known field such as `assetMetadata.dc:assetViews`, `assetMetadata.downloadCount`, or `assetMetadata.referenceCount` to `projectedFields.includes`; only add `range` clauses for explicit numeric conditions.
+
 ### Sort Fields
 
 
@@ -244,9 +291,9 @@ Analytics requires the runtime's analytics gate. If unavailable, say analytics f
 | height    | `assetMetadata.tiff:ImageLength`     |
 
 
-Normalize order to `ASC` or `DESC`. Default to `DESC` for latest, newest, largest, popular, or analytics popularity.
+Normalize order to `ASC` or `DESC`. Default to `DESC` for latest, newest, recent, recently uploaded, recently modified, largest, popular, or analytics popularity.
 
-Only add a sort clause when the user explicitly requests ordering. Do not infer sort from filter types. Comparison filters such as "larger than", "smaller than", "fewer than", "before", or "after" create `range` clauses only, not `sort`.
+Only add a sort clause when the user requests ordering or recency-based result presentation, such as latest, newest, recent, recently uploaded, recently modified, or handoff/review lists ordered by freshness. Do not infer sort from filter types alone. Comparison filters such as "larger than", "smaller than", "fewer than", "before", or "after" create `range` clauses only, not `sort`.
 
 ## Special Handling
 
@@ -341,7 +388,7 @@ When the final OpenAPI asset search returns 0 results:
 3. Follow the retry levels in order.
 4. Announce each retry using that file's templates.
 5. Stop as soon as a retry returns results.
-6. Do not exceed seven total retries.
+6. Do not exceed four total retry requests. Count each changed `POST /adobe/assets/search?allowUnsafeSearch=true` retry body as one retry, across all retry levels.
 
 Ask for clarification instead of guessing when the AEM author URL is missing, "published" is ambiguous, the requested DAM path is invalid, a custom-field value is unclear, or analytics availability is unknown.
 

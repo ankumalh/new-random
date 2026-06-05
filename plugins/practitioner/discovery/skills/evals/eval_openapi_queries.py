@@ -1326,7 +1326,6 @@ def run_cases(
         if next_case_index >= total:
             return
 
-        reap_stale_sandboxes(stale_sandbox_age_s)
         index, case = indexed_cases[next_case_index]
         next_case_index += 1
         started = format_case_run_started(index, total, case)
@@ -1334,6 +1333,8 @@ def run_cases(
         print_case_started(index, total, case)
         future = executor.submit(run_case, case, base_url, headers, timeout_s=timeout_s)
         running[future] = (index, case, time.time())
+
+    reap_stale_sandboxes(stale_sandbox_age_s)
 
     with ThreadPoolExecutor(max_workers=max_workers) as executor:
         for _ in range(max_workers):

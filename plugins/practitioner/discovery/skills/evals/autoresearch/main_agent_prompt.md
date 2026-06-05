@@ -12,7 +12,8 @@ Improve the score on the asset OpenAPI query benchmark by making only generic, r
 python plugins/practitioner/discovery/skills/evals/eval_openapi_queries.py \
   --benchmark plugins/practitioner/discovery/skills/evals/query_corpus.openapi.json \
   --output plugins/practitioner/discovery/skills/evals/eval_results.json \
-  --failed-output plugins/practitioner/discovery/skills/evals/failed_tests.json
+  --failed-output plugins/practitioner/discovery/skills/evals/failed_tests.json \
+  --max-parallel 5
 ```
 
 ## AO Startup Command
@@ -20,10 +21,25 @@ python plugins/practitioner/discovery/skills/evals/eval_openapi_queries.py \
 Start AO for autoresearch sessions with:
 
 ```sh
-AGENT_TOKEN_VALIDATION_ENABLED=false AGENT_MANIFEST=aem-aia AGENT_MAX_TOOL_CALLS=20 make server
+AGENT_TOKEN_VALIDATION_ENABLED=false AGENT_MANIFEST=aem-aia AGENT_MAX_TOOL_CALLS=30 make server
 ```
 
-`AGENT_MAX_TOOL_CALLS=20` is part of the loop design. Most eval cases should complete within this budget, and the cap prevents runaway sessions by forcing bounded iterations.
+`AGENT_MAX_TOOL_CALLS=30` is part of the loop design. Most eval cases should complete within this budget, and the cap prevents runaway sessions by forcing bounded iterations.
+
+## AO Output Boundary
+
+- Use AO output only to confirm server start/stop or startup failure.
+- Use only eval script stdout and generated eval result JSON for case analysis.
+
+## Mandatory Failure-Analysis Subagents
+
+- Do not perform detailed failure analysis in the main agent before deploying subagents.
+- After reading `failed_tests.json`, immediately partition the failures into up to 5 balanced subsets and spawn failure-analysis subagents using `agent_type="explorer"`.
+- Use at most 5 concurrent explorer subagents for failure analysis. If the subagent dispatch tool supports `max_parallel`, set `max_parallel=5`.
+- Do not set a model override; each explorer must inherit the main agent's model.
+- Give each explorer the subagent prompt and only its assigned failures.
+- If there is exactly one failure, still spawn one explorer. Skip subagents only when `failed_tests.json` has no failures.
+- The main agent's analysis must consolidate and validate subagent recommendations; it must not replace the subagent analysis step.
 
 ## Scope
 
@@ -122,13 +138,13 @@ After the browser handoff is ready, notify the user in Codex to update the curre
 6. Read `eval_results.json` and `failed_tests.json`.
 7. Compute the current score and compare it to the best prior score from `run_history.md`.
 8. Append a `run_history.md` entry for this benchmark run.
-9. Classify each failure:
+9. Before detailed failure analysis, partition all failures from `failed_tests.json` into up to 5 balanced subsets and spawn up to 5 explorer subagents as described in Mandatory Failure-Analysis Subagents.
+10. Consolidate subagent recommendations.
+11. Classify each failure using the subagent findings plus direct validation:
    - `skill_gap`: fixable by generic asset-search guidance in allowed skill/reference files.
    - `eval_oracle_issue`: expected behavior is wrong, impossible, too narrow, contradictory, non-asset, or would require overfitting.
    - `harness_issue`: evaluator, extraction, scoring, or trace-matching issue.
    - `environment_issue`: timeout, auth, unstable AEM data, sandbox/container, or service failure.
-10. Partition asset-related failures into up to 4 balanced subsets and spawn up to 4 subagents using `agent_type="explorer"`. Do not set a model override; each explorer must inherit the main agent's model. Give each explorer the subagent prompt and only its assigned failures.
-11. Consolidate subagent recommendations.
 12. Apply only generic skill/reference changes that improve asset-search behavior.
 13. Write every `eval_oracle_issue` to `plugins/practitioner/discovery/skills/evals/autoresearch/contested_tests.md`. Also record non-asset, `harness_issue`, and `environment_issue` cases there when they prevent a fair skill fix.
 14. Run a hardcoding and genericity audit before rerunning eval.

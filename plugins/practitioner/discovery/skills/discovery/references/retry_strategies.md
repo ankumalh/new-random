@@ -3,6 +3,7 @@
 When an OpenAPI asset search returns 0 results, work through the levels below **in order**. Each level has a gate; skip it if the gate is false. Stop as soon as a level returns results > 0.
 
 **Golden rules:**
+- Temporary latency cap: make at most four total retry requests across all levels. Count each changed `POST /adobe/assets/search?allowUnsafeSearch=true` retry body as one retry. If the fourth retry still returns 0 results, stop and report no matching assets instead of trying more variants.
 - Final asset retries use `POST /adobe/assets/search` with a JSON body.
 - NEVER add filters that were not in the original query.
 - The only structured filters that may be replaced by a `HYBRID` fallback are inferred tag filters and inferred custom-property filters that came from Phase 2 API discovery. When replacing them, use the original user theme phrase that caused those filters to be inferred, not the tag ID, metadata field name, folder name, path, or raw custom value by itself. Use `HYBRID` (lexical + semantic), not `FULLTEXT`, because the replacement carries the user's semantic theme phrase.
@@ -216,4 +217,4 @@ Do NOT skip ahead. Each level may unlock the next.
 | Add new filters not from original query | Changes user intent | Only remove, relax, or remap existing intent |
 | Drop every constraint and search everything | Too broad and low quality | Keep useful text plus all explicit structural filters such as path/ancestor, date, MIME, size, page-count, dimensions, status, and exact metadata constraints |
 | Retry the same body hoping for different results | Deterministic system | Change at least one clause per retry |
-| Chain more than 7 retries total | Diminishing returns, wasted tokens | Stop after Level 4 and report to the user |
+| Chain more than 4 retries total | Diminishing returns, wasted tokens | Stop after the fourth retry and report to the user |

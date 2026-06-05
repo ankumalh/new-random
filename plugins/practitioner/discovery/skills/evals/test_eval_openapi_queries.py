@@ -839,6 +839,41 @@ class EvalOpenApiQueriesTests(unittest.TestCase):
         self.assertEqual([case["id"] for case in report["tests"]], [case["id"] for case in benchmark_cases])
         self.assertEqual(len(report["events"]), 20)
 
+    def test_run_cases_reaps_sandboxes_once_before_parallel_submission(self):
+        reaped_ages = []
+        cases = [
+            {"id": f"CASE-{index}", "description": f"Case {index}", "expected": {"query": [], "limit": 1}}
+            for index in range(1, 6)
+        ]
+
+        def fake_run_case(case, base_url, headers, timeout_s=300):
+            time.sleep(0.01)
+            return {
+                "id": case["id"],
+                "description": case["description"],
+                "passed": True,
+                "duration_s": 0.01,
+                "task_state": "completed",
+                "error": None,
+                "comparison": None,
+                "reference_check": {"passed": True, "missing": []},
+            }
+
+        self.eval_module.run_case = fake_run_case
+        self.eval_module.reap_stale_sandboxes = lambda max_age_s: reaped_ages.append(max_age_s)
+
+        results, _, _ = self.eval_module.run_cases(
+            cases,
+            base_url="http://localhost:8080",
+            headers={"Authorization": "Bearer token"},
+            timeout_s=300,
+            max_parallel=3,
+            stale_sandbox_age_s=900,
+        )
+
+        self.assertEqual(len(results), 5)
+        self.assertEqual(reaped_ages, [900])
+
     def test_extracts_final_task_state_from_last_task_payload(self):
         frames = [
             {"result": {"kind": "task", "status": {"state": "working"}}},
