@@ -65,11 +65,13 @@ Classify the user's request before making AEM calls:
 
 If an AEM author URL is missing, ask for it before any AEM API call. Do not guess or use a default host.
 
+Do not ask for clarification merely because the user's wording sounds like a conversational follow-up ("yes", "yeah", "let's go with", "that one") when the turn itself includes an AEM author URL and enough asset-search terms to build a query. Treat the explicit terms in the current turn as the search request and proceed.
+
 Also classify the query's **nature**: does it contain identifiers, SKUs, product codes, or number-heavy strings with `-`, `_`, `:` delimiters (e.g., "asset ABC-12345", "SKU 789-XYZ")? If yes, flag the query as **identifier-heavy** — Phase 4 will use `FULLTEXT` mode instead of `HYBRID`, because semantic search tokenizes at those delimiters and produces poor results for ID/number lookups.
 
 ### Phase 2: Resolve Tags And Custom Fields
 
-Build a plain query string from the user's request by extracting key themes, filters, categories, and descriptors. Drop generic verbs such as find, show, get, and list. Also drop pure reporting words such as count, report, audit, summary, dashboard, inventory, review, readiness, compliance, export, and monitor unless they are part of a real asset theme. Do not include explicit repository scope terms in `match_query`: `/content/dam/...` paths and folder names from phrases such as "in folder X", "inside X", "under X", or "from X folder" are path constraints, not tag/custom-field discovery terms. URL-encode only this plain text value when using it as `match_query`.
+Build a plain query string from the user's request by extracting key themes, filters, categories, and descriptors. Drop generic verbs such as find, show, get, and list. Also drop pure reporting words such as count, report, audit, summary, dashboard, inventory, review, readiness, compliance, export, and monitor unless they are part of a real asset theme or a named governance, policy, report, campaign, product, or creative title. Do not include explicit repository scope terms in `match_query`: `/content/dam/...` paths and folder names from phrases such as "in folder X", "inside X", "under X", or "from X folder" are path constraints, not tag/custom-field discovery terms. URL-encode only this plain text value when using it as `match_query`.
 
 Examples:
 
@@ -82,6 +84,8 @@ Examples:
 For asset requests that are **structural-only**, skip Phase 2 resolver calls and go directly to Phase 3, then Phase 4. A structural-only asset request contains only explicit filters or display/reporting needs that map directly to known OpenAPI fields: DAM path/folder, approval/status, publish state/date, Dynamic Media readiness, MIME/media type, created/modified/expiration dates, size, dimensions, page count, owner/user, filename/name, metadata exists/missing, analytics fields, facets, sorting, limits, or display fields. It has no unresolved semantic theme, tag phrase, or custom-field label/value that needs discovery. Skipping resolver calls for structural-only requests is preferred because tag/custom-field discovery adds latency and cannot improve a query made only from known structured fields.
 
 If the remaining plain query string is empty after removing routed filters and generic reporting words, do not call tag search or custom-field metadata APIs, and never create an empty `match` clause later. Use only the structured clauses.
+
+Resolver calls are setup only. If a final asset search can be built from known structured fields, resolver failures, empty resolver results, or missing tag/custom-field candidates must not prevent the final `POST /adobe/assets/search?allowUnsafeSearch=true` call. Continue with the structured final body instead of ending on resolver output.
 
 For non-structural search flows across supported AEM content types, call tag search. Run it in parallel with any other Phase 2 resolution calls:
 
@@ -120,6 +124,8 @@ The custom-field PostToolUse hook returns matched fields with `jcr_path`, `field
 ### Path And Folder Constraints
 
 For asset searches, route every explicit DAM path or folder scope to `repositoryMetadata.repo:ancestors` in the final OpenAPI request. Never put a requested folder/path into an unfielded `match`, and never use a folder name as a substitute for the ancestor term.
+
+Explicit absolute DAM paths are authoritative. The exact user-provided `/content/dam/...` path must appear byte-for-byte as a `repositoryMetadata.repo:ancestors` value in the final body and in every retry. Do not rewrite it to localized child folders, inferred subfolders, parent folders plus `repo:path` fulltext, alternate folders, or broad semantic matches. If an explicit path is invalid or returns no results and similar folders are discoverable, ask for clarification; otherwise report no matches under that path.
 
 Resolve folder phrases as follows:
 
@@ -161,6 +167,8 @@ Before making the final asset call, check the body:
 - `projectedFields.includes` starts with the mandatory default asset fields from `assets.md`.
 - Unfielded `match` appears only when non-empty semantic/theme text remains.
 - `sort` and `facets`, when needed, are top-level request fields, not query clauses.
+- Resolver/discovery/sample request bodies are not final search bodies. Before the final asset call and before every retry, rebuild from the user's constraints, keep the default projection and limit rules from `assets.md`, and preserve every explicit structural constraint unless `retry_strategies.md` explicitly permits relaxing an inferred tag or custom-field filter.
+- If a final asset search returns 401 or 403, report the permission or token-scope problem and stop. Do not retry by dropping fields, changing projections, broadening paths, or relaxing user constraints.
 
 ```text
 api_request(
@@ -205,7 +213,7 @@ For non-asset requests, use only the selected API spec and the resolved tag data
 
 **STRICT RULE — No downstream skill invocation:** After presenting results, do NOT invoke, load, or trigger any other skill (e.g., visualization, visual artifacts, rendering, charting, or any non-discovery skill). The discovery skill is terminal — once results are presented, the task is complete. Do not interpret the results as input for another skill. Do not offer to visualize, render, chart, or graphically display the results unless the user explicitly asks for it in a separate request.
 
-**STRICT RULE — Terminal response after final search:** Once the final selected search request returns results, present a concise answer and stop. Do not continue browsing files, loading other skills, fetching unrelated APIs, or chasing more pages unless the user explicitly asks for more.
+**STRICT RULE — Terminal response after final search:** Once the final selected search request returns results, present a concise answer and stop. Do not continue browsing files, loading other skills, fetching unrelated APIs, executing code, invoking visual artifacts, retrying with alternate bodies, or chasing more pages unless the user explicitly asks for more.
 
 Before showing results, briefly summarize what ran:
 
@@ -216,7 +224,7 @@ Present results as plain markdown. If the response includes a cursor or paginati
 
 ### Phase 6: Retry
 
-For asset searches with 0 final results, stop and read `/.ao/skills/discovery/references/retry_strategies.md`. Follow the retry cascade exactly as written, in order, with a temporary maximum of four total retry requests.
+For asset searches with 0 final results, first check whether the final body was structural-only: only explicit path/folder, status, media/MIME, date, size, dimensions, filename, missing/exists, lifecycle, usage-rights, referenced-asset, Dynamic Media, analytics, projection, sort, or facet constraints. If it was structural-only, do not retry or broaden; report that no matching assets were found under the explicit constraints. Otherwise read `/.ao/skills/discovery/references/retry_strategies.md` and follow the retry cascade exactly as written, in order, with a temporary maximum of four total retry requests.
 
 For other content types, use the selected API spec and ask a clarification question when filters are ambiguous or no useful retry is defined.
 

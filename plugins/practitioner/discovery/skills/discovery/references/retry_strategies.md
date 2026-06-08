@@ -8,7 +8,14 @@ When an OpenAPI asset search returns 0 results, work through the levels below **
 - NEVER add filters that were not in the original query.
 - The only structured filters that may be replaced by a `HYBRID` fallback are inferred tag filters and inferred custom-property filters that came from Phase 2 API discovery. When replacing them, use the original user theme phrase that caused those filters to be inferred, not the tag ID, metadata field name, folder name, path, or raw custom value by itself. Use `HYBRID` (lexical + semantic), not `FULLTEXT`, because the replacement carries the user's semantic theme phrase.
 - Non-indexed custom-field values may already have a `FULLTEXT` companion from the initial query. That companion does not relax the matching requirement: keep the exact custom-field `term` until a retry level explicitly removes, corrects, or replaces it.
-- Never remove or relax explicit structural filters from the user's request, including path/ancestor, MIME or broad media type, date, size, page-count, dimensions, status, user, and exact metadata filters. If a query with only structural filters returns 0 results, report that no matching assets were found instead of broadening the search.
+- Never remove, rewrite, relax, or replace explicit structural filters from the user's request, including path/ancestor, MIME or broad media type, date, size, page-count, dimensions, status, user, missing/exists checks, lifecycle, usage-rights, referenced-asset, Dynamic Media, filename, and exact metadata filters. If a query with only structural filters returns 0 results, report that no matching assets were found instead of broadening the search.
+- Explicit DAM paths are immutable during retries. Do not replace them with inferred localized folders, alternate folders, parent folders plus path fulltext, or semantic text.
+- Explicit semantic `HYBRID` themes and explicit media filters are constraints, not inferred tag/custom-field filters. Preserve them during retries; do not switch `HYBRID` to `FULLTEXT` unless the request is identifier-heavy.
+- Retry/sample request projections and limits are temporary. A successful final result query must be rebuilt with the normal default projection and limit rules unless the user requested a different limit or fields.
+- If the original final search was structural-only, do not retry or broaden it. This includes explicit path plus status, MIME/media, date, missing/exists, untagged, unreferenced/reference count, integrity, lifecycle, usage-rights, filename, exact metadata, sort, projection, or facet constraints.
+- If a final search returns results, stop and present them. Do not keep retrying to find a more oracle-like body.
+- If a final search returns 401 or 403, report the permission or token-scope issue and stop. Do not retry by dropping fields, changing limits, broadening paths, or relaxing constraints.
+- Do not auto-page with cursors during retry or final presentation unless the user explicitly asks for more results.
 - Keep every top-level `query`, `and`, and `or` array at 5 items or fewer. Recursively nest/chunk when needed.
 - Keep each `term` clause to one field and at most 20 values.
 - Avoid unconstrained match-all searches. Keep structural constraints from the original intent in their structured clauses.
@@ -55,7 +62,7 @@ api_request(
 
 2. Read the actual values from the returned field in `assetMetadata` or `repositoryMetadata`. Look for the closest match to the user's intent, such as "German" for "german" or "de-DE" for "German language".
 
-3. If no hits return because other filters are too narrow, remove only the least essential tag or metadata filter and retry the same discovery pattern. Keep at least one useful text, date, path/ancestor, MIME, or tag constraint.
+3. If no hits return because other filters are too narrow, remove only the least essential inferred tag or inferred metadata filter and retry the same discovery pattern. Keep every explicit structural filter from the original request, including path/ancestor, MIME, date, status, missing/exists, and exact metadata constraints.
 
 4. Rewrite the original OpenAPI query with the corrected exact `term` value and re-execute. If the original field was non-indexed and had a `FULLTEXT` companion, update that companion to the corrected value too. This is the final result query for this level.
 
@@ -74,13 +81,13 @@ api_request(
 
 **Action:**
 
-1. Review every structured clause in the failed query. For each, consider:
+1. Review every inferred tag/custom-field clause in the failed query. Preserve explicit structural clauses. For each inferred clause, consider:
    - Tag `term` on `assetMetadata.cq:tags` → could the same tag ID be the value of a tag-type custom metadata field?
    - Metadata `term` → could the value be a resolved AEM tag instead?
    - Text term → could it be a known exact filter such as `assetMetadata.dam:status`, `assetMetadata.dam:assetStatus`, `repositoryMetadata.dc:format`, or a date range?
    - Custom metadata `term` → could a different custom field from Phase 2 be the right target?
 
-2. Rebuild the OpenAPI body with ONE alternative mapping at a time. Do not change multiple things in the same retry.
+2. Rebuild the OpenAPI body with ONE alternative mapping at a time. Do not change multiple things in the same retry, and do not change explicit path, status, MIME, date, missing/exists, or exact metadata filters.
 
 3. If the swap returns results, use it. If not, try the next candidate swap.
 
