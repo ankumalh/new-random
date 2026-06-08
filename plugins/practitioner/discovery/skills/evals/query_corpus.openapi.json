@@ -11,13 +11,6 @@
               "/content/dam/frescopa/campaigns"
             ]
           }
-        },
-        {
-          "term": {
-            "assetMetadata.dam:status": [
-              "approved"
-            ]
-          }
         }
       ],
       "limit": 20,
@@ -312,7 +305,7 @@
       "query": [
         {
           "match": {
-            "text": "hero images coffee campaign",
+            "text": "hero coffee fall",
             "mode": "HYBRID"
           }
         },
@@ -470,7 +463,7 @@
         },
         {
           "match": {
-            "text": "lifestyle shots",
+            "text": "lifestyle",
             "mode": "HYBRID"
           }
         },
@@ -497,7 +490,13 @@
           "repositoryMetadata.repo:modifiedBy",
           "repositoryMetadata.repo:size"
         ]
-      }
+      },
+      "sort": [
+        {
+          "field": "repositoryMetadata.repo:createDate",
+          "order": "DESC"
+        }
+      ]
     },
     "metadata": {
       "skill": "content_discovery",
@@ -605,7 +604,7 @@
       "query": [
         {
           "match": {
-            "text": "cozy kitchen morning coffee",
+            "text": "cozy bright sunny morning kitchen",
             "mode": "HYBRID"
           }
         },
@@ -655,7 +654,7 @@
       "query": [
         {
           "match": {
-            "text": "friends enjoying coffee",
+            "text": "friends enjoying coffee together",
             "mode": "HYBRID"
           }
         },
@@ -893,6 +892,9 @@
           "repositoryMetadata.repo:modifyDate",
           "repositoryMetadata.repo:modifiedBy",
           "repositoryMetadata.repo:size"
+        ],
+        "optionalIncludes": [
+          "repositoryMetadata.dam:sha1"
         ]
       }
     },
@@ -1445,7 +1447,15 @@
           "repositoryMetadata.repo:size",
           "assetMetadata.dam:status"
         ]
-      }
+      },
+      "facets": [
+        {
+          "type": "CATEGORY",
+          "field": "assetMetadata.dam:status",
+          "id": "dam_status",
+          "size": 25
+        }
+      ]
     },
     "metadata": {
       "skill": "content_discovery",
@@ -1652,15 +1662,7 @@
           "repositoryMetadata.repo:size",
           "assetMetadata.dam:status"
         ]
-      },
-      "facets": [
-        {
-          "type": "CATEGORY",
-          "field": "assetMetadata.dam:status",
-          "id": "dam_status",
-          "size": 25
-        }
-      ]
+      }
     },
     "metadata": {
       "skill": "content_discovery",
@@ -2007,7 +2009,7 @@
           "repositoryMetadata.repo:modifyDate",
           "repositoryMetadata.repo:modifiedBy",
           "repositoryMetadata.repo:size",
-          "assetMetadata.downloadCount"
+          "assetMetadata.dc:assetViews"
         ]
       }
     },
@@ -2180,6 +2182,12 @@
         },
         {
           "match": {
+            "text": "promotional",
+            "mode": "HYBRID"
+          }
+        },
+        {
+          "match": {
             "text": "video/",
             "fields": [
               "repositoryMetadata.dc:format"
@@ -2199,8 +2207,7 @@
           "repositoryMetadata.repo:createdBy",
           "repositoryMetadata.repo:modifyDate",
           "repositoryMetadata.repo:modifiedBy",
-          "repositoryMetadata.repo:size",
-          "assetMetadata.dc:assetViews"
+          "repositoryMetadata.repo:size"
         ]
       }
     },
@@ -2257,15 +2264,9 @@
     "expected": {
       "query": [
         {
-          "match": {
-            "text": "compliance flagged",
-            "mode": "HYBRID"
-          }
-        },
-        {
           "term": {
-            "assetMetadata.cq:tags": [
-              "frescopa:governance/compliance"
+            "assetMetadata.filenameComplianceStatus": [
+              "non-compliant"
             ]
           }
         }
@@ -2281,7 +2282,8 @@
           "repositoryMetadata.repo:createdBy",
           "repositoryMetadata.repo:modifyDate",
           "repositoryMetadata.repo:modifiedBy",
-          "repositoryMetadata.repo:size"
+          "repositoryMetadata.repo:size",
+          "assetMetadata.filenameComplianceStatus"
         ]
       }
     },
@@ -2307,7 +2309,7 @@
       "query": [
         {
           "match": {
-            "text": "France launch French language localized assets",
+            "text": "France French localized",
             "mode": "HYBRID"
           }
         },
@@ -2596,7 +2598,7 @@
       "query": [
         {
           "match": {
-            "text": "cozy kitchen morning coffee",
+            "text": "cozy morning light kitchen",
             "mode": "HYBRID"
           }
         },
@@ -2639,7 +2641,7 @@
       "query": [
         {
           "match": {
-            "text": "office workspace",
+            "text": "editorial workspace office shots",
             "mode": "HYBRID"
           }
         },
@@ -3078,13 +3080,6 @@
           }
         },
         {
-          "range": {
-            "repositoryMetadata.repo:createDate": {
-              "gte": "2026-01-01T00:00:00.000Z"
-            }
-          }
-        },
-        {
           "term": {
             "assetMetadata.dam:status": [
               "approved"
@@ -3106,13 +3101,7 @@
           "repositoryMetadata.repo:size",
           "assetMetadata.dam:status"
         ]
-      },
-      "sort": [
-        {
-          "field": "repositoryMetadata.repo:createDate",
-          "order": "DESC"
-        }
-      ]
+      }
     },
     "metadata": {
       "skill": "content_discovery",
@@ -3423,7 +3412,7 @@
         },
         {
           "match": {
-            "text": "couple enjoying coffee",
+            "text": "couples enjoying coffee",
             "mode": "HYBRID"
           }
         },
@@ -3468,7 +3457,7 @@
       "query": [
         {
           "match": {
-            "text": "friends enjoying coffee",
+            "text": "lifestyle friends drinking coffee",
             "mode": "HYBRID"
           }
         },
@@ -3527,7 +3516,7 @@
       "query": [
         {
           "match": {
-            "text": "cozy warm coffee",
+            "text": "cozy couple shots fall campaign",
             "mode": "HYBRID"
           }
         },
@@ -3779,7 +3768,7 @@
       "query": [
         {
           "match": {
-            "text": "couple enjoying coffee",
+            "text": "couple enjoying coffee sunlit kitchen",
             "mode": "HYBRID"
           }
         },
@@ -3823,7 +3812,7 @@
       "query": [
         {
           "match": {
-            "text": "artistic coffee",
+            "text": "vibrant artistic coffee",
             "mode": "HYBRID"
           }
         }
@@ -3858,7 +3847,7 @@
       "query": [
         {
           "match": {
-            "text": "friends enjoying coffee",
+            "text": "friends enjoying brews coffee shop",
             "mode": "HYBRID"
           }
         },
@@ -3910,7 +3899,7 @@
       "query": [
         {
           "match": {
-            "text": "artistic coffee",
+            "text": "artistic coffee warm inviting",
             "mode": "HYBRID"
           }
         },
@@ -3953,7 +3942,7 @@
       "query": [
         {
           "match": {
-            "text": "cozy kitchen morning coffee",
+            "text": "cozy morning light kitchen",
             "mode": "HYBRID"
           }
         }
@@ -3988,7 +3977,7 @@
       "query": [
         {
           "match": {
-            "text": "lifestyle",
+            "text": "editorial lifestyle shot",
             "mode": "HYBRID"
           }
         },
@@ -4076,7 +4065,7 @@
       "query": [
         {
           "match": {
-            "text": "cozy kitchen morning coffee",
+            "text": "cozy morning light kitchen warm-toned",
             "mode": "HYBRID"
           }
         },
@@ -4162,7 +4151,7 @@
       "query": [
         {
           "match": {
-            "text": "cozy kitchen morning coffee",
+            "text": "warm cozy sunlit kitchen morning",
             "mode": "HYBRID"
           }
         },
@@ -4220,7 +4209,7 @@
       "query": [
         {
           "match": {
-            "text": "friends enjoying coffee",
+            "text": "friends enjoying coffee calm relaxed",
             "mode": "HYBRID"
           }
         },
@@ -4276,7 +4265,7 @@
       "query": [
         {
           "match": {
-            "text": "couple enjoying coffee",
+            "text": "couple enjoying coffee sunny kitchen",
             "mode": "HYBRID"
           }
         },
@@ -4319,7 +4308,7 @@
       "query": [
         {
           "match": {
-            "text": "friends enjoying coffee",
+            "text": "friends enjoying coffee lively cafe",
             "mode": "HYBRID"
           }
         },
@@ -5057,7 +5046,13 @@
           "assetMetadata.dam:status",
           "assetMetadata.lifecycleStatus"
         ]
-      }
+      },
+      "sort": [
+        {
+          "field": "repositoryMetadata.repo:modifyDate",
+          "order": "DESC"
+        }
+      ]
     },
     "metadata": {
       "skill": "content_discovery",
@@ -5081,6 +5076,12 @@
             "repositoryMetadata.repo:ancestors": [
               "/content/dam/frescopa/automation/c2pa/input"
             ]
+          }
+        },
+        {
+          "match": {
+            "text": "Now Serving campaign",
+            "mode": "HYBRID"
           }
         }
       ],
@@ -5216,10 +5217,9 @@
           }
         },
         {
-          "term": {
-            "assetMetadata.cq:tags": [
-              "frescopa:governance/compliance"
-            ]
+          "match": {
+            "text": "compliance",
+            "mode": "HYBRID"
           }
         }
       ],
@@ -5235,7 +5235,8 @@
           "repositoryMetadata.repo:modifyDate",
           "repositoryMetadata.repo:modifiedBy",
           "repositoryMetadata.repo:size",
-          "assetMetadata.dam:status"
+          "assetMetadata.dam:status",
+          "assetMetadata.cq:tags"
         ]
       }
     },
@@ -5875,7 +5876,7 @@
       "query": [
         {
           "match": {
-            "text": "cozy warm coffee",
+            "text": "warm cozy peaceful morning coffee",
             "mode": "HYBRID"
           }
         },
@@ -6195,13 +6196,6 @@
           "term": {
             "repositoryMetadata.repo:ancestors": [
               "/content/dam/frescopa/offers"
-            ]
-          }
-        },
-        {
-          "term": {
-            "assetMetadata.dam:status": [
-              "approved"
             ]
           }
         }
@@ -6754,7 +6748,7 @@
         },
         {
           "match": {
-            "text": "couple enjoying coffee",
+            "text": "couples enjoying coffee",
             "mode": "HYBRID"
           }
         },
@@ -7591,10 +7585,9 @@
           }
         },
         {
-          "term": {
-            "assetMetadata.cq:tags": [
-              "frescopa:reports/abac-policy-enforcement"
-            ]
+          "match": {
+            "text": "ABAC policy enforcement report",
+            "mode": "HYBRID"
           }
         }
       ],

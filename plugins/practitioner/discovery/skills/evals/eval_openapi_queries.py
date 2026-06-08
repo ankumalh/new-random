@@ -398,8 +398,9 @@ def extract_search_query(frames: list[dict[str, Any]]) -> dict[str, Any] | None:
     body = matching_bodies[-1]
     return {
         key: body[key]
-        for key in ("query", "limit", "projectedFields", "sort")
+        for key in ("query", "limit", "projectedFields", "sort", "facets")
         if key in body
+        and not (key == "facets" and not body[key])
     }
 
 
@@ -725,7 +726,12 @@ def search_body_from_call(call: dict[str, Any]) -> dict[str, Any] | None:
     body = parse_json_if_string(arguments.get("body"))
     if not isinstance(body, dict):
         return None
-    return {key: body[key] for key in ("query", "limit", "projectedFields", "sort") if key in body}
+    return {
+        key: body[key]
+        for key in ("query", "limit", "projectedFields", "sort", "facets")
+        if key in body
+        and not (key == "facets" and not body[key])
+    }
 
 
 def tool_call_matches_filters(entry: dict[str, Any], call: dict[str, Any]) -> bool:

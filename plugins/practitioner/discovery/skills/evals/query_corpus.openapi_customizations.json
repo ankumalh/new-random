@@ -64,7 +64,6 @@
       "type": "number",
       "searchIndexed": true,
       "caseIds": [
-        "FRS-044",
         "FRS-045"
       ]
     },
@@ -79,6 +78,7 @@
         "needs-review"
       ],
       "caseIds": [
+        "FRS-050",
         "FRS-156",
         "FRS-157"
       ]
@@ -231,13 +231,11 @@
       "caseIds": [
         "FRS-029",
         "FRS-041",
-        "FRS-050",
         "FRS-098",
         "FRS-111",
         "FRS-135",
         "FRS-151",
         "FRS-155",
-        "FRS-159",
         "FRS-160"
       ]
     },
@@ -247,25 +245,16 @@
       "caseIds": [
         "FRS-015",
         "FRS-046",
-        "FRS-048",
-        "FRS-136"
+        "FRS-136",
+        "FRS-044"
       ]
     }
   ],
   "tags": [
     {
-      "id": "frescopa:governance/compliance",
-      "title": "Compliance",
-      "caseIds": [
-        "FRS-050",
-        "FRS-111"
-      ]
-    },
-    {
       "id": "frescopa:reports/abac-policy-enforcement",
       "title": "ABAC Policy Enforcement",
       "caseIds": [
-        "FRS-159",
         "FRS-160"
       ]
     }

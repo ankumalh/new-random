@@ -203,6 +203,68 @@ class EvalOpenApiQueriesTests(unittest.TestCase):
             },
         )
 
+    def test_extracts_facets_from_successful_search_post(self):
+        frames = [
+            {
+                "result": {
+                    "artifact": {
+                        "parts": [
+                            {
+                                "data": {
+                                    "type": "tool-call",
+                                    "toolCallId": "call-1",
+                                    "toolName": "api_request",
+                                    "success": True,
+                                    "arguments": {
+                                        "method": "POST",
+                                        "path": "https://author.example.com/adobe/assets/search?allowUnsafeSearch=true",
+                                        "body": {
+                                            "query": [
+                                                {
+                                                    "term": {
+                                                        "assetMetadata.dam:status": [
+                                                            "approved",
+                                                        ]
+                                                    }
+                                                }
+                                            ],
+                                            "limit": 20,
+                                            "facets": [
+                                                {
+                                                    "type": "CATEGORY",
+                                                    "field": "assetMetadata.dam:status",
+                                                    "id": "dam_status",
+                                                    "size": 25,
+                                                }
+                                            ],
+                                        },
+                                    },
+                                }
+                            }
+                        ]
+                    }
+                }
+            }
+        ]
+
+        actual = self.eval_module.extract_search_query(frames)
+
+        self.assertEqual(
+            actual,
+            {
+                "query": [{"term": {"assetMetadata.dam:status": ["approved"]}}],
+                "limit": 20,
+                "facets": [
+                    {
+                        "type": "CATEGORY",
+                        "field": "assetMetadata.dam:status",
+                        "id": "dam_status",
+                        "size": 25,
+                    }
+                ],
+            },
+        )
+
     def test_extracts_search_post_from_split_tool_call_lifecycle(self):
         frames = [
             {
@@ -1406,6 +1468,45 @@ class EvalOpenApiQueriesTests(unittest.TestCase):
         self.assertEqual(
             body,
             {"query": [{"match": {"text": "coffee", "mode": "HYBRID"}}], "limit": 5},
+        )
+
+    def test_search_body_from_call_preserves_facets(self):
+        call = {
+            "tool": "api_request",
+            "input": {
+                "body": json.dumps(
+                    {
+                        "query": [{"match": {"text": "coffee", "mode": "HYBRID"}}],
+                        "limit": 5,
+                        "facets": [
+                            {
+                                "type": "CATEGORY",
+                                "field": "assetMetadata.dam:status",
+                                "id": "dam_status",
+                                "size": 25,
+                            }
+                        ],
+                    }
+                ),
+            },
+        }
+
+        body = self.eval_module.search_body_from_call(call)
+
+        self.assertEqual(
+            body,
+            {
+                "query": [{"match": {"text": "coffee", "mode": "HYBRID"}}],
+                "limit": 5,
+                "facets": [
+                    {
+                        "type": "CATEGORY",
+                        "field": "assetMetadata.dam:status",
+                        "id": "dam_status",
+                        "size": 25,
+                    }
+                ],
+            },
         )
 
     def _search_call(self, text, *, status="passed", path="https://author.example.com/adobe/assets/search?allowUnsafeSearch=true"):

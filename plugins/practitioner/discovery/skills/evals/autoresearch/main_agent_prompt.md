@@ -33,10 +33,10 @@ Do not use any other AO startup or benchmark command.
 ## Mandatory Failure-Analysis Subagents
 
 - Do not perform detailed failure analysis in the main agent before deploying subagents.
-- After reading `failed_tests.json`, immediately partition the failures into up to 5 balanced subsets and spawn failure-analysis subagents using `agent_type="explorer"`.
-- Use at most 5 concurrent explorer subagents for failure analysis. If the subagent dispatch tool supports `max_parallel`, set `max_parallel=5`.
+- After reading `failed_tests.json`, immediately partition the failures into up to 4 balanced subsets and spawn failure-analysis subagents using `agent_type="explorer"`.
+- Use at most 4 concurrent explorer subagents for failure analysis. If the subagent dispatch tool supports `max_parallel`, set `max_parallel=5`.
 - Do not set a model override; each explorer must inherit the main agent's model.
-- Give each explorer the subagent prompt and only its assigned failures.
+- Give each explorer instruction to read the subagent prompt (plugins/practitioner/discovery/skills/evals/autoresearch/subagent_prompt.md) and only its assigned failures.
 - If there is exactly one failure, still spawn one explorer. Skip subagents only when `failed_tests.json` has no failures.
 - The main agent's analysis must consolidate and validate subagent recommendations; it must not replace the subagent analysis step.
 
