@@ -83,6 +83,8 @@ Examples:
 
 For asset requests that are **structural-only**, skip Phase 2 resolver calls and go directly to Phase 3, then Phase 4. A structural-only asset request contains only explicit filters or display/reporting needs that map directly to known OpenAPI fields: DAM path/folder, approval/status, publish state/date, Dynamic Media readiness, MIME/media type, created/modified/expiration dates, size, dimensions, page count, owner/user, filename/name, metadata exists/missing, analytics fields, facets, sorting, limits, or display fields. It has no unresolved semantic theme, tag phrase, or custom-field label/value that needs discovery. Skipping resolver calls for structural-only requests is preferred because tag/custom-field discovery adds latency and cannot improve a query made only from known structured fields.
 
+Do not mark an asset request structural-only if a named governance, policy, report, campaign, product, creative title, or other business concept remains after routing path/status/MIME/date filters. Resolve that remaining concept in Phase 2; if no safe full-cover tag or explicit custom-field mapping exists, keep it as concise `HYBRID` text instead of dropping it.
+
 If the remaining plain query string is empty after removing routed filters and generic reporting words, do not call tag search or custom-field metadata APIs, and never create an empty `match` clause later. Use only the structured clauses.
 
 Resolver calls are setup only. If a final asset search can be built from known structured fields, resolver failures, empty resolver results, or missing tag/custom-field candidates must not prevent the final `POST /adobe/assets/search?allowUnsafeSearch=true` call. Continue with the structured final body instead of ending on resolver output.
@@ -171,6 +173,7 @@ Before making the final asset call, check the body:
 - `sort` and `facets`, when needed, are top-level request fields, not query clauses.
 - Resolver/discovery/sample request bodies are not final search bodies. Before the final asset call and before every retry, rebuild from the user's constraints, keep the default projection and limit rules from `assets.md`, and preserve every explicit structural constraint unless `retry_strategies.md` explicitly permits relaxing an inferred tag or custom-field filter.
 - Compare the final body to the current user request before every final asset call: explicit path, status, MIME/media, date, missing/exists, unreferenced/reference count, Dynamic Media, semantic theme, requested display fields, default projection, and default limit must still be represented.
+- Once a valid final body contains explicit path, status, MIME/media, date, missing/exists, known mapped metadata, Dynamic Media, filename, sort, facet, or projection constraints, do not replace it after 0 results with a broader parent path, localized child path, path fulltext, dropped filter, changed limit, or thinner projection. Only retry changes explicitly allowed for inferred Phase 2 tag/custom-field filters.
 - If a final asset search returns 401 or 403, report the permission or token-scope problem and stop. Do not retry by dropping fields, changing projections, broadening paths, or relaxing user constraints.
 
 ```text
@@ -227,7 +230,7 @@ Present results as plain markdown. If the response includes a cursor or paginati
 
 ### Phase 6: Retry
 
-For asset searches with 0 final results, first check whether the final body was structural-only: only explicit path/folder, status, media/MIME, date, size, dimensions, filename, missing/exists, lifecycle, usage-rights, referenced-asset, Dynamic Media, analytics, projection, sort, or facet constraints. If it was structural-only, do not retry or broaden; report that no matching assets were found under the explicit constraints. Otherwise read `/.ao/skills/discovery/references/retry_strategies.md` and follow the retry cascade exactly as written, in order, with a temporary maximum of four total retry requests.
+For asset searches with 0 final results, first check whether the final body was structural-only: only explicit path/folder, status, media/MIME, date, size, dimensions, filename, missing/exists, lifecycle, usage-rights, referenced-asset, Dynamic Media, known mapped metadata, analytics, projection, sort, or facet constraints. If it was structural-only, do not retry, sample parent folders, validate by alternate final searches, or broaden; report that no matching assets were found under the explicit constraints. Otherwise read `/.ao/skills/discovery/references/retry_strategies.md` and follow the retry cascade exactly as written, in order, with a temporary maximum of four total retry requests.
 
 For other content types, use the selected API spec and ask a clarification question when filters are ambiguous or no useful retry is defined.
 
