@@ -116,8 +116,6 @@ def send_streaming_request(
             try:
                 for frame in parse_sse_stream(response, deadline=deadline):
                     frames.append(frame)
-                    if is_terminal_task_event(frame):
-                        break
             except (TimeoutError, socket.timeout, OSError) as error:
                 frames.append({"type": "eval-timeout", "error": str(error), "timeout_s": timeout_s})
             return frames

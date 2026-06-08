@@ -11,7 +11,7 @@
       "caseIds": [
         "FRS-020",
         "FRS-028",
-        "FRS-041"
+        "FRS-040"
       ]
     },
     {
@@ -25,7 +25,7 @@
         "needs-review"
       ],
       "caseIds": [
-        "FRS-129"
+        "FRS-120"
       ]
     },
     {
@@ -40,8 +40,8 @@
       ],
       "caseIds": [
         "FRS-006",
-        "FRS-063",
-        "FRS-157"
+        "FRS-060",
+        "FRS-144"
       ]
     },
     {
@@ -51,7 +51,7 @@
       "searchIndexed": true,
       "usage": "Used when the corpus asks whether an asset lacks a campaign tag. Values are selected from Frescopa campaign tags.",
       "caseIds": [
-        "FRS-117"
+        "FRS-109"
       ],
       "tagRootPath": "/content/cq:tags/frescopa/campaigns",
       "suggestedValues": [
@@ -64,24 +64,8 @@
       "type": "number",
       "searchIndexed": true,
       "caseIds": [
-        "FRS-046",
-        "FRS-047"
-      ]
-    },
-    {
-      "field": "assetMetadata.dynamicMediaUrlStatus",
-      "label": "Dynamic Media URL Status",
-      "type": "select",
-      "searchIndexed": true,
-      "suggestedValues": [
-        "ready",
-        "working",
-        "broken",
-        "missing",
-        "unknown"
-      ],
-      "caseIds": [
-        "FRS-082"
+        "FRS-044",
+        "FRS-045"
       ]
     },
     {
@@ -95,8 +79,8 @@
         "needs-review"
       ],
       "caseIds": [
-        "FRS-171",
-        "FRS-172"
+        "FRS-156",
+        "FRS-157"
       ]
     },
     {
@@ -110,7 +94,7 @@
         "needs-review"
       ],
       "caseIds": [
-        "FRS-140"
+        "FRS-128"
       ]
     },
     {
@@ -125,8 +109,10 @@
         "deprecated"
       ],
       "caseIds": [
-        "FRS-113",
-        "FRS-114"
+        "FRS-106",
+        "FRS-107",
+        "FRS-146",
+        "FRS-147"
       ]
     },
     {
@@ -135,8 +121,8 @@
       "type": "text",
       "searchIndexed": false,
       "caseIds": [
-        "FRS-043",
-        "FRS-044"
+        "FRS-042",
+        "FRS-043"
       ]
     },
     {
@@ -145,8 +131,8 @@
       "type": "number",
       "searchIndexed": true,
       "caseIds": [
-        "FRS-147",
-        "FRS-161"
+        "FRS-134",
+        "FRS-148"
       ]
     },
     {
@@ -155,7 +141,7 @@
       "type": "text",
       "searchIndexed": true,
       "caseIds": [
-        "FRS-105"
+        "FRS-099"
       ]
     },
     {
@@ -164,7 +150,7 @@
       "type": "text",
       "searchIndexed": false,
       "caseIds": [
-        "FRS-169"
+        "FRS-154"
       ]
     },
     {
@@ -173,8 +159,8 @@
       "type": "text",
       "searchIndexed": false,
       "caseIds": [
-        "FRS-043",
-        "FRS-044"
+        "FRS-042",
+        "FRS-043"
       ]
     },
     {
@@ -189,7 +175,7 @@
         "unknown"
       ],
       "caseIds": [
-        "FRS-064"
+        "FRS-061"
       ]
     },
     {
@@ -203,19 +189,56 @@
         "needs-review"
       ],
       "caseIds": [
-        "FRS-167"
+        "FRS-152"
       ]
     }
   ],
   "standardFieldsUsed": [
     {
+      "field": "repositoryMetadata.aem:published",
+      "usage": "Standard AEM publish/replication timestamp used for AEM-published filters and publication-status displays.",
+      "caseIds": [
+        "FRS-030",
+        "FRS-031",
+        "FRS-033",
+        "FRS-038",
+        "FRS-039"
+      ]
+    },
+    {
+      "field": "assetMetadata.dam:scene7FileStatus",
+      "usage": "Standard Dynamic Media Classic/Scene7 sync status. PublishComplete gates Scene7 published and Dynamic Media readiness checks.",
+      "caseIds": [
+        "FRS-063",
+        "FRS-077",
+        "FRS-122",
+        "FRS-123",
+        "FRS-162",
+        "FRS-163"
+      ]
+    },
+    {
+      "field": "assetMetadata.dam:scene7PublishTimeStamp",
+      "usage": "Standard Scene7 publish timestamp used for Scene7-published date filters and Dynamic Media published displays.",
+      "caseIds": [
+        "FRS-162",
+        "FRS-163"
+      ]
+    },
+    {
       "field": "assetMetadata.cq:tags",
       "usage": "Standard AEM tags field. The tags below should exist in AEM.",
       "caseIds": [
-        "FRS-053",
-        "FRS-120",
-        "FRS-174",
-        "FRS-175"
+        "FRS-029",
+        "FRS-041",
+        "FRS-050",
+        "FRS-098",
+        "FRS-111",
+        "FRS-135",
+        "FRS-151",
+        "FRS-155",
+        "FRS-159",
+        "FRS-160"
       ]
     },
     {
@@ -223,9 +246,9 @@
       "usage": "Analytics field from assets.md for usage/popularity sorting and display.",
       "caseIds": [
         "FRS-015",
+        "FRS-046",
         "FRS-048",
-        "FRS-050",
-        "FRS-149"
+        "FRS-136"
       ]
     }
   ],
@@ -234,16 +257,16 @@
       "id": "frescopa:governance/compliance",
       "title": "Compliance",
       "caseIds": [
-        "FRS-053",
-        "FRS-120"
+        "FRS-050",
+        "FRS-111"
       ]
     },
     {
       "id": "frescopa:reports/abac-policy-enforcement",
       "title": "ABAC Policy Enforcement",
       "caseIds": [
-        "FRS-174",
-        "FRS-175"
+        "FRS-159",
+        "FRS-160"
       ]
     }
   ]

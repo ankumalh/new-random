@@ -2934,6 +2934,13 @@
             ],
             "operator": "startsWith"
           }
+        },
+        {
+          "term": {
+            "assetMetadata.dam:scene7FileStatus": [
+              "PublishComplete"
+            ]
+          }
         }
       ],
       "limit": 20,
@@ -2948,7 +2955,8 @@
           "repositoryMetadata.repo:modifyDate",
           "repositoryMetadata.repo:modifiedBy",
           "repositoryMetadata.repo:size",
-          "assetMetadata.dam:status"
+          "assetMetadata.dam:status",
+          "assetMetadata.dam:scene7FileStatus"
         ]
       }
     },
@@ -3629,24 +3637,6 @@
           }
         },
         {
-          "or": [
-            {
-              "term": {
-                "assetMetadata.dam:scene7FileStatus": [
-                  "PublishComplete"
-                ]
-              }
-            },
-            {
-              "term": {
-                "assetMetadata.dam:status": [
-                  "approved"
-                ]
-              }
-            }
-          ]
-        },
-        {
           "term": {
             "assetMetadata.dam:status": [
               "approved"
@@ -3666,9 +3656,7 @@
           "repositoryMetadata.repo:modifyDate",
           "repositoryMetadata.repo:modifiedBy",
           "repositoryMetadata.repo:size",
-          "assetMetadata.dam:status",
-          "assetMetadata.dam:scene7FileStatus",
-          "assetMetadata.dam:scene7PublishTimeStamp"
+          "assetMetadata.dam:status"
         ]
       }
     },
@@ -3701,8 +3689,8 @@
         },
         {
           "term": {
-            "assetMetadata.dynamicMediaUrlStatus": [
-              "working"
+            "assetMetadata.dam:scene7FileStatus": [
+              "PublishComplete"
             ]
           }
         }
@@ -3720,7 +3708,7 @@
           "repositoryMetadata.repo:modifiedBy",
           "repositoryMetadata.repo:size",
           "assetMetadata.dam:status",
-          "assetMetadata.dynamicMediaUrlStatus"
+          "assetMetadata.dam:scene7FileStatus"
         ]
       }
     },
@@ -3728,11 +3716,7 @@
       "skill": "content_discovery",
       "content_type": "asset",
       "test_type": "approval_folder_filter",
-      "use_case": "dynamic_media_url_lookup",
-      "requires_customization": true,
-      "required_custom_fields": [
-        "assetMetadata.dynamicMediaUrlStatus"
-      ]
+      "use_case": "dynamic_media_url_lookup"
     }
   },
   {
@@ -5850,6 +5834,13 @@
             ],
             "operator": "startsWith"
           }
+        },
+        {
+          "term": {
+            "assetMetadata.dam:scene7FileStatus": [
+              "PublishComplete"
+            ]
+          }
         }
       ],
       "limit": 20,
@@ -5864,7 +5855,8 @@
           "repositoryMetadata.repo:modifyDate",
           "repositoryMetadata.repo:modifiedBy",
           "repositoryMetadata.repo:size",
-          "assetMetadata.dam:status"
+          "assetMetadata.dam:status",
+          "assetMetadata.dam:scene7FileStatus"
         ]
       }
     },
@@ -7706,6 +7698,172 @@
       "required_tags": [
         "frescopa:reports/abac-policy-enforcement"
       ]
+    }
+  },
+  {
+    "id": "FRS-161",
+    "description": "dynamic media with openapi approved date lookup",
+    "user_prompt": "Find DM with OpenAPI approved assets in the c2pa input folder between October 2, 2023 and October 4, 2023. Only include assets in the /content/dam/frescopa/automation/c2pa/input folder. https://author-p102255-e344380-cmstg.adobeaemcloud.com/",
+    "expected": {
+      "query": [
+        {
+          "term": {
+            "repositoryMetadata.repo:ancestors": [
+              "/content/dam/frescopa/automation/c2pa/input"
+            ]
+          }
+        },
+        {
+          "term": {
+            "assetMetadata.dam:status": [
+              "approved"
+            ]
+          }
+        },
+        {
+          "range": {
+            "repositoryMetadata.repo:modifyDate": {
+              "gte": "2023-10-02T00:00:00.000Z",
+              "lt": "2023-10-05T00:00:00.000Z"
+            }
+          }
+        }
+      ],
+      "limit": 20,
+      "projectedFields": {
+        "includes": [
+          "repositoryMetadata.repo:name",
+          "repositoryMetadata.repo:path",
+          "assetMetadata.dc:title",
+          "repositoryMetadata.dc:format",
+          "repositoryMetadata.repo:createDate",
+          "repositoryMetadata.repo:createdBy",
+          "repositoryMetadata.repo:modifyDate",
+          "repositoryMetadata.repo:modifiedBy",
+          "repositoryMetadata.repo:size",
+          "assetMetadata.dam:status"
+        ]
+      }
+    },
+    "metadata": {
+      "skill": "content_discovery",
+      "content_type": "asset",
+      "test_type": "publish_date_filter_dmwoapi",
+      "use_case": "dynamic_media_with_openapi_approved_date_lookup"
+    }
+  },
+  {
+    "id": "FRS-162",
+    "description": "scene7 published date lookup",
+    "user_prompt": "Find Scene7 published assets in the c2pa input folder between October 2, 2023 and October 4, 2023. Only include assets in the /content/dam/frescopa/automation/c2pa/input folder. https://author-p102255-e344380-cmstg.adobeaemcloud.com/",
+    "expected": {
+      "query": [
+        {
+          "term": {
+            "repositoryMetadata.repo:ancestors": [
+              "/content/dam/frescopa/automation/c2pa/input"
+            ]
+          }
+        },
+        {
+          "and": [
+            {
+              "range": {
+                "assetMetadata.dam:scene7PublishTimeStamp": {
+                  "gte": "2023-10-02T00:00:00.000Z",
+                  "lt": "2023-10-05T00:00:00.000Z"
+                }
+              }
+            },
+            {
+              "term": {
+                "assetMetadata.dam:scene7FileStatus": [
+                  "PublishComplete"
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "limit": 20,
+      "projectedFields": {
+        "includes": [
+          "repositoryMetadata.repo:name",
+          "repositoryMetadata.repo:path",
+          "assetMetadata.dc:title",
+          "repositoryMetadata.dc:format",
+          "repositoryMetadata.repo:createDate",
+          "repositoryMetadata.repo:createdBy",
+          "repositoryMetadata.repo:modifyDate",
+          "repositoryMetadata.repo:modifiedBy",
+          "repositoryMetadata.repo:size",
+          "assetMetadata.dam:scene7PublishTimeStamp",
+          "assetMetadata.dam:scene7FileStatus"
+        ]
+      }
+    },
+    "metadata": {
+      "skill": "content_discovery",
+      "content_type": "asset",
+      "test_type": "publish_date_filter_scene7",
+      "use_case": "scene7_published_date_lookup"
+    }
+  },
+  {
+    "id": "FRS-163",
+    "description": "dynamic media published status lookup",
+    "user_prompt": "Find Dynamic Media published assets in the c2pa input folder. Only include assets in the /content/dam/frescopa/automation/c2pa/input folder. https://author-p102255-e344380-cmstg.adobeaemcloud.com/",
+    "expected": {
+      "query": [
+        {
+          "term": {
+            "repositoryMetadata.repo:ancestors": [
+              "/content/dam/frescopa/automation/c2pa/input"
+            ]
+          }
+        },
+        {
+          "or": [
+            {
+              "term": {
+                "assetMetadata.dam:scene7FileStatus": [
+                  "PublishComplete"
+                ]
+              }
+            },
+            {
+              "term": {
+                "assetMetadata.dam:status": [
+                  "approved"
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "limit": 20,
+      "projectedFields": {
+        "includes": [
+          "repositoryMetadata.repo:name",
+          "repositoryMetadata.repo:path",
+          "assetMetadata.dc:title",
+          "repositoryMetadata.dc:format",
+          "repositoryMetadata.repo:createDate",
+          "repositoryMetadata.repo:createdBy",
+          "repositoryMetadata.repo:modifyDate",
+          "repositoryMetadata.repo:modifiedBy",
+          "repositoryMetadata.repo:size",
+          "assetMetadata.dam:scene7FileStatus",
+          "assetMetadata.dam:status",
+          "assetMetadata.dam:scene7PublishTimeStamp"
+        ]
+      }
+    },
+    "metadata": {
+      "skill": "content_discovery",
+      "content_type": "asset",
+      "test_type": "dm_published_filter",
+      "use_case": "dynamic_media_published_status_lookup"
     }
   }
 ]

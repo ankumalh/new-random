@@ -1284,7 +1284,7 @@ class EvalOpenApiQueriesTests(unittest.TestCase):
         self.assertEqual(frames[0]["result"]["status"]["state"], "completed")
         self.assertEqual(frames[1]["result"]["late"], True)
 
-    def test_send_streaming_request_stops_after_terminal_task_event(self):
+    def test_send_streaming_request_drains_stream_after_terminal_task_event(self):
         reads = []
 
         class FakeResponse:
@@ -1292,9 +1292,10 @@ class EvalOpenApiQueriesTests(unittest.TestCase):
                 self.lines = [
                     b'data: {"result":{"kind":"task","status":{"state":"completed"}}}\n',
                     b"\n",
-                    b'data: {"type":"eval-timeout"}\n',
+                    b'data: {"result":{"kind":"task","status":{"state":"completed"},"metadata":{"episode_id":"episode-1"}}}\n',
                     b"\n",
                 ]
+                self.eof_read = False
 
             def __enter__(self):
                 return self
@@ -1304,15 +1305,17 @@ class EvalOpenApiQueriesTests(unittest.TestCase):
 
             def readline(self):
                 if not self.lines:
-                    reads.append("eof")
+                    self.eof_read = True
                     return b""
                 line = self.lines.pop(0)
-                if b"eval-timeout" in line:
-                    reads.append("late-timeout-read")
+                if b"episode-1" in line:
+                    reads.append("trailing-task-read")
                 return line
 
+        response = FakeResponse()
+
         def fake_urlopen(request, timeout=None):
-            return FakeResponse()
+            return response
 
         original_urlopen = self.eval_module.urllib.request.urlopen
         self.eval_module.urllib.request.urlopen = fake_urlopen
@@ -1326,11 +1329,13 @@ class EvalOpenApiQueriesTests(unittest.TestCase):
         finally:
             self.eval_module.urllib.request.urlopen = original_urlopen
 
-        self.assertEqual(reads, [])
-        self.assertEqual(len(frames), 1)
+        self.assertTrue(response.eof_read)
+        self.assertEqual(reads, ["trailing-task-read"])
+        self.assertEqual(len(frames), 2)
         self.assertEqual(frames[0]["result"]["status"]["state"], "completed")
+        self.assertEqual(frames[1]["result"]["metadata"]["episode_id"], "episode-1")
 
-    def test_run_case_removes_sandbox_after_terminal_task_event(self):
+    def test_run_case_removes_sandbox_only_after_stream_eof(self):
         events = []
 
         class FakeResponse:
@@ -1386,7 +1391,7 @@ class EvalOpenApiQueriesTests(unittest.TestCase):
             self.eval_module.urllib.request.urlopen = original_urlopen
             self.eval_module.remove_sandbox_container = original_remove_sandbox_container
 
-        self.assertEqual(events, ["cleanup"])
+        self.assertEqual(events, ["late-frame-read", "eof", "cleanup"])
 
     def test_search_body_from_call_parses_stringified_body(self):
         call = {
