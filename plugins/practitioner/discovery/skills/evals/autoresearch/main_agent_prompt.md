@@ -6,31 +6,29 @@ You are running an autonomous asset-discovery research loop for the AEM discover
 
 Improve the score on the asset OpenAPI query benchmark by making only generic, reusable improvements to the discovery skill and asset guidance. Do not overfit benchmark failures.
 
-## Benchmark Command
+## Benchmark And AO Startup
 
-```sh
-python3 plugins/practitioner/discovery/skills/evals/eval_openapi_queries.py \
-  --benchmark plugins/practitioner/discovery/skills/evals/query_corpus.openapi.json \
-  --output plugins/practitioner/discovery/skills/evals/eval_results.json \
-  --failed-output plugins/practitioner/discovery/skills/evals/failed_tests.json \
-  --max-parallel 5
-```
+Before starting AO or running the benchmark, read and follow `plugins/practitioner/discovery/skills/evals/autoresearch/multi_port_ao_eval.md`.
 
-## AO Startup Command
+That file is the only source of truth for:
 
-Start AO for autoresearch sessions with:
+- preparing isolated AO homes
+- starting AO on ports `8080` and `8088`
+- running `eval_openapi_queries.py` with `--ports 8080,8088 --max-parallel 10`
 
-```sh
-(cd ../ao && AGENT_TOKEN_VALIDATION_ENABLED=false AGENT_MANIFEST=aem-aia AGENT_MAX_TOOL_CALLS=30 AGENT_SANDBOX_MAX_CONCURRENT=500 make server)
-```
-
-`AGENT_MAX_TOOL_CALLS=30` is part of the loop design. Most eval cases should complete within this budget, and the cap prevents runaway sessions by forcing bounded iterations.
-`AGENT_SANDBOX_MAX_CONCURRENT=500` is required for autoresearch sessions so AO can support highly parallel sandbox-backed eval runs.
+Do not use any other AO startup or benchmark command.
 
 ## AO Output Boundary
 
 - Use AO output only to confirm server start/stop or startup failure.
 - Use only eval script stdout and generated eval result JSON for case analysis.
+
+## Long-Running Eval Waiting
+
+- When an eval command is still running, do not repeatedly read output or poll status.
+- Use the heartbeat tool to create or update one thread heartbeat that wakes every 15 minutes and checks status once.
+- Also use any available process-completion wait/notification so the thread wakes immediately when `eval_openapi_queries.py` exits.
+- After a heartbeat or completion wakeup, inspect only the eval stdout/results needed to continue the loop.
 
 ## Mandatory Failure-Analysis Subagents
 
