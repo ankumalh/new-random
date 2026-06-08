@@ -161,10 +161,10 @@ Suggested corpus/harness action: Accept the half-open current-year date range.
 ## FRS-050
 
 Category: eval_oracle_issue
-Prompt summary: Compliance-related count request that expects a hidden exact tag.
-Issue: The expected tag was not safely exposed by resolver output.
-Why not fixed in skill: Hardcoding hidden tag IDs or tenant namespaces would violate the genericity requirement.
-Suggested corpus/harness action: Ensure the resolver exposes the expected tag, include the exact tag in the prompt, or accept semantic compliance intent.
+Prompt summary: Compliance-related count request without a named compliance dimension.
+Issue: The expected body maps generic "flagged for compliance" to filename compliance, but the prompt does not say filename, naming, special characters, brand, rights, integrity, visual consistency, or another specific compliance dimension.
+Why not fixed in skill: A generic rule that maps all vague compliance wording to filename compliance would mis-handle other compliance checks and audits.
+Suggested corpus/harness action: Add the intended compliance dimension to the prompt or accept safe generic compliance handling.
 
 ## FRS-051
 
@@ -173,6 +173,22 @@ Prompt summary: Localized approved launch asset lookup with equivalent semantic 
 Issue: The mismatch is a harmless generic asset noun in semantic text.
 Why not fixed in skill: Encoding one exact generic-noun choice is not reusable asset-search behavior.
 Suggested corpus/harness action: Normalize generic asset nouns in semantic text comparison.
+
+## FRS-056
+
+Category: eval_oracle_issue
+Prompt summary: Approved vibrant icons for a lively coffee shop atmosphere.
+Issue: The actual semantic text preserves the user's plural asset-form word, while the expected text requires the singular equivalent.
+Why not fixed in skill: Forcing singularization would conflict with prompt-faithful term preservation and can be wrong for asset-type searches.
+Suggested corpus/harness action: Normalize harmless singular/plural variants in semantic text comparison.
+
+## FRS-118
+
+Category: eval_oracle_issue
+Prompt summary: Approved images around cozy couple moments with coffee, sorted by created date.
+Issue: The expected semantic text injects an unstated action verb and removes explicit user-provided context.
+Why not fixed in skill: Adding hidden action words or systematically dropping explicit context would overfit subjective visual prompts.
+Suggested corpus/harness action: Accept equivalent concise visual phrases that preserve the user's concrete subject/object without requiring a specific inferred verb.
 
 ## FRS-063, FRS-064, FRS-076
 
