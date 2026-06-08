@@ -127,6 +127,8 @@ For asset searches, route every explicit DAM path or folder scope to `repository
 
 Explicit absolute DAM paths are authoritative. The exact user-provided `/content/dam/...` path must appear byte-for-byte as a `repositoryMetadata.repo:ancestors` value in the final body and in every retry. Do not rewrite it to localized child folders, inferred subfolders, parent folders plus `repo:path` fulltext, alternate folders, or broad semantic matches. If an explicit path is invalid or returns no results and similar folders are discoverable, ask for clarification; otherwise report no matches under that path.
 
+When the user gives no explicit path, search DAM assets generally without adding a synthetic `/content/dam` ancestor term. Add a `repositoryMetadata.repo:ancestors` clause only for a user-provided path or folder scope.
+
 Resolve folder phrases as follows:
 
 | User says | Asset search clause |
@@ -168,6 +170,7 @@ Before making the final asset call, check the body:
 - Unfielded `match` appears only when non-empty semantic/theme text remains.
 - `sort` and `facets`, when needed, are top-level request fields, not query clauses.
 - Resolver/discovery/sample request bodies are not final search bodies. Before the final asset call and before every retry, rebuild from the user's constraints, keep the default projection and limit rules from `assets.md`, and preserve every explicit structural constraint unless `retry_strategies.md` explicitly permits relaxing an inferred tag or custom-field filter.
+- Compare the final body to the current user request before every final asset call: explicit path, status, MIME/media, date, missing/exists, unreferenced/reference count, Dynamic Media, semantic theme, requested display fields, default projection, and default limit must still be represented.
 - If a final asset search returns 401 or 403, report the permission or token-scope problem and stop. Do not retry by dropping fields, changing projections, broadening paths, or relaxing user constraints.
 
 ```text

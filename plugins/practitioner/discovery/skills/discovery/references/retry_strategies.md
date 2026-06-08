@@ -4,13 +4,13 @@ When an OpenAPI asset search returns 0 results, work through the levels below **
 
 **Golden rules:**
 - Temporary latency cap: make at most four total retry requests across all levels. Count each changed `POST /adobe/assets/search?allowUnsafeSearch=true` retry body as one retry. If the fourth retry still returns 0 results, stop and report no matching assets instead of trying more variants.
-- Final asset retries use `POST /adobe/assets/search` with a JSON body.
+- Final asset retries use `POST /adobe/assets/search?allowUnsafeSearch=true` with a JSON body.
 - NEVER add filters that were not in the original query.
 - The only structured filters that may be replaced by a `HYBRID` fallback are inferred tag filters and inferred custom-property filters that came from Phase 2 API discovery. When replacing them, use the original user theme phrase that caused those filters to be inferred, not the tag ID, metadata field name, folder name, path, or raw custom value by itself. Use `HYBRID` (lexical + semantic), not `FULLTEXT`, because the replacement carries the user's semantic theme phrase.
 - Non-indexed custom-field values may already have a `FULLTEXT` companion from the initial query. That companion does not relax the matching requirement: keep the exact custom-field `term` until a retry level explicitly removes, corrects, or replaces it.
 - Never remove, rewrite, relax, or replace explicit structural filters from the user's request, including path/ancestor, MIME or broad media type, date, size, page-count, dimensions, status, user, missing/exists checks, lifecycle, usage-rights, referenced-asset, Dynamic Media, filename, and exact metadata filters. If a query with only structural filters returns 0 results, report that no matching assets were found instead of broadening the search.
 - Explicit DAM paths are immutable during retries. Do not replace them with inferred localized folders, alternate folders, parent folders plus path fulltext, or semantic text.
-- Explicit semantic `HYBRID` themes and explicit media filters are constraints, not inferred tag/custom-field filters. Preserve them during retries; do not switch `HYBRID` to `FULLTEXT` unless the request is identifier-heavy.
+- Explicit semantic `HYBRID` themes and explicit media filters are constraints, not inferred tag/custom-field filters. Preserve them during retries, including surviving term order and punctuation; do not switch `HYBRID` to `FULLTEXT` unless the request is identifier-heavy.
 - Retry/sample request projections and limits are temporary. A successful final result query must be rebuilt with the normal default projection and limit rules unless the user requested a different limit or fields.
 - If the original final search was structural-only, do not retry or broaden it. This includes explicit path plus status, MIME/media, date, missing/exists, untagged, unreferenced/reference count, integrity, lifecycle, usage-rights, filename, exact metadata, sort, projection, or facet constraints.
 - If a final search returns results, stop and present them. Do not keep retrying to find a more oracle-like body.
