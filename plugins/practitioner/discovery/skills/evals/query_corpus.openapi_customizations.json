@@ -9,10 +9,9 @@
       "searchIndexed": false,
       "usage": "Missing alt-text checks use not/exists against this field.",
       "caseIds": [
-        "FRS-022",
-        "FRS-031",
-        "FRS-045",
-        "FRS-124"
+        "FRS-020",
+        "FRS-028",
+        "FRS-041"
       ]
     },
     {
@@ -26,7 +25,7 @@
         "needs-review"
       ],
       "caseIds": [
-        "FRS-161"
+        "FRS-129"
       ]
     },
     {
@@ -40,9 +39,9 @@
         "needs-review"
       ],
       "caseIds": [
-        "FRS-008",
-        "FRS-074",
-        "FRS-200"
+        "FRS-006",
+        "FRS-063",
+        "FRS-157"
       ]
     },
     {
@@ -52,7 +51,7 @@
       "searchIndexed": true,
       "usage": "Used when the corpus asks whether an asset lacks a campaign tag. Values are selected from Frescopa campaign tags.",
       "caseIds": [
-        "FRS-144"
+        "FRS-117"
       ],
       "tagRootPath": "/content/cq:tags/frescopa/campaigns",
       "suggestedValues": [
@@ -65,8 +64,8 @@
       "type": "number",
       "searchIndexed": true,
       "caseIds": [
-        "FRS-051",
-        "FRS-052"
+        "FRS-046",
+        "FRS-047"
       ]
     },
     {
@@ -82,7 +81,7 @@
         "unknown"
       ],
       "caseIds": [
-        "FRS-096"
+        "FRS-082"
       ]
     },
     {
@@ -96,8 +95,8 @@
         "needs-review"
       ],
       "caseIds": [
-        "FRS-225",
-        "FRS-226"
+        "FRS-171",
+        "FRS-172"
       ]
     },
     {
@@ -111,7 +110,7 @@
         "needs-review"
       ],
       "caseIds": [
-        "FRS-178"
+        "FRS-140"
       ]
     },
     {
@@ -126,8 +125,8 @@
         "deprecated"
       ],
       "caseIds": [
-        "FRS-137",
-        "FRS-138"
+        "FRS-113",
+        "FRS-114"
       ]
     },
     {
@@ -136,8 +135,8 @@
       "type": "text",
       "searchIndexed": false,
       "caseIds": [
-        "FRS-047",
-        "FRS-048"
+        "FRS-043",
+        "FRS-044"
       ]
     },
     {
@@ -146,9 +145,8 @@
       "type": "number",
       "searchIndexed": true,
       "caseIds": [
-        "FRS-187",
-        "FRS-207",
-        "FRS-208"
+        "FRS-147",
+        "FRS-161"
       ]
     },
     {
@@ -157,7 +155,7 @@
       "type": "text",
       "searchIndexed": true,
       "caseIds": [
-        "FRS-125"
+        "FRS-105"
       ]
     },
     {
@@ -166,7 +164,7 @@
       "type": "text",
       "searchIndexed": false,
       "caseIds": [
-        "FRS-219"
+        "FRS-169"
       ]
     },
     {
@@ -175,8 +173,8 @@
       "type": "text",
       "searchIndexed": false,
       "caseIds": [
-        "FRS-047",
-        "FRS-048"
+        "FRS-043",
+        "FRS-044"
       ]
     },
     {
@@ -191,7 +189,7 @@
         "unknown"
       ],
       "caseIds": [
-        "FRS-075"
+        "FRS-064"
       ]
     },
     {
@@ -205,7 +203,7 @@
         "needs-review"
       ],
       "caseIds": [
-        "FRS-216"
+        "FRS-167"
       ]
     }
   ],
@@ -214,24 +212,20 @@
       "field": "assetMetadata.cq:tags",
       "usage": "Standard AEM tags field. The tags below should exist in AEM.",
       "caseIds": [
-        "FRS-062",
-        "FRS-150",
-        "FRS-229",
-        "FRS-230"
+        "FRS-053",
+        "FRS-120",
+        "FRS-174",
+        "FRS-175"
       ]
     },
     {
       "field": "assetMetadata.dc:assetViews",
       "usage": "Analytics field from assets.md for usage/popularity sorting and display.",
       "caseIds": [
-        "FRS-017",
-        "FRS-053",
-        "FRS-055",
-        "FRS-056",
-        "FRS-129",
-        "FRS-139",
-        "FRS-143",
-        "FRS-189"
+        "FRS-015",
+        "FRS-048",
+        "FRS-050",
+        "FRS-149"
       ]
     }
   ],
@@ -240,16 +234,16 @@
       "id": "frescopa:governance/compliance",
       "title": "Compliance",
       "caseIds": [
-        "FRS-062",
-        "FRS-150"
+        "FRS-053",
+        "FRS-120"
       ]
     },
     {
       "id": "frescopa:reports/abac-policy-enforcement",
       "title": "ABAC Policy Enforcement",
       "caseIds": [
-        "FRS-229",
-        "FRS-230"
+        "FRS-174",
+        "FRS-175"
       ]
     }
   ]

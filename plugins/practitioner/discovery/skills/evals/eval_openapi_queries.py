@@ -4,9 +4,12 @@
 from __future__ import annotations
 
 import argparse
+from collections import deque
 from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
+import hashlib
 import json
 import os
+import re
 import socket
 import subprocess
 import sys
@@ -14,8 +17,14 @@ import time
 import urllib.error
 import urllib.request
 import uuid
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
+
+# Make the sibling IMS token-minting module importable whether this file is run as a
+# script or loaded via importlib (the test suite uses spec_from_file_location).
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import refresh_ims_token  # noqa: E402
 
 
 DEFAULT_BENCHMARK = Path(__file__).with_name("benchmark.openapi_queries.v1.json")
@@ -30,15 +39,23 @@ TERMINAL_TASK_STATES = {"completed", "failed", "canceled", "cancelled", "rejecte
 
 
 def validate_credentials() -> dict[str, str]:
-    token = os.environ.get("IMS_TOKEN", "")
     org = os.environ.get("IMS_ORG", "")
     user = os.environ.get("IMS_USER", "")
 
-    missing = [name for name, value in (("IMS_TOKEN", token), ("IMS_ORG", org), ("IMS_USER", user)) if not value]
+    missing = [name for name, value in (("IMS_ORG", org), ("IMS_USER", user)) if not value]
     if missing:
         raise RuntimeError(f"Missing required environment variable(s): {', '.join(missing)}")
-    if len(token) <= 100:
-        raise RuntimeError("IMS_TOKEN must be set to a bearer token longer than 100 characters")
+
+    # Mint a fresh token at startup (raises if IMS_CLIENT_ID/IMS_CLIENT_SECRET are missing).
+    # S2S client_credentials tokens have a ~24h TTL, so a per-run mint covers the whole run.
+    record = refresh_ims_token.mint_token()
+    token = record["access_token"]
+    ttl_hours = record["expires_in"] / 3600 if record["expires_in"] else 0
+    print(
+        f"[ims-token] minted fresh IMS token at {datetime.now(timezone.utc).isoformat()} "
+        f"(expires_in={record['expires_in']}s, ttl≈{ttl_hours:.1f}h)",
+        flush=True,
+    )
 
     return {
         "Authorization": f"Bearer {token}",
@@ -99,6 +116,8 @@ def send_streaming_request(
             try:
                 for frame in parse_sse_stream(response, deadline=deadline):
                     frames.append(frame)
+                    if is_terminal_task_event(frame):
+                        break
             except (TimeoutError, socket.timeout, OSError) as error:
                 frames.append({"type": "eval-timeout", "error": str(error), "timeout_s": timeout_s})
             return frames
@@ -1044,6 +1063,66 @@ def resolve_eval_id(args: argparse.Namespace) -> str | None:
     return flag_eval_id or positional_eval_id
 
 
+def resolve_base_urls(args: argparse.Namespace) -> list[str]:
+    ports = getattr(args, "ports", None)
+    if not ports:
+        return [args.base_url]
+
+    parsed_ports = []
+    seen_ports = set()
+    for raw_port in ports.split(","):
+        port = raw_port.strip()
+        if not port:
+            raise RuntimeError(f"Invalid port in --ports: {ports}")
+        if not port.isdigit():
+            raise RuntimeError(f"Invalid port in --ports: {port}")
+        port_number = int(port)
+        if port_number < 1 or port_number > 65535:
+            raise RuntimeError(f"Invalid port in --ports: {port}")
+        if port_number in seen_ports:
+            raise RuntimeError(f"Duplicate port in --ports: {port}")
+        seen_ports.add(port_number)
+        parsed_ports.append(f"http://localhost:{port_number}")
+
+    if not parsed_ports:
+        raise RuntimeError("--ports must include at least one port")
+    return parsed_ports
+
+
+def normalize_base_urls(base_url: str | list[str]) -> list[str]:
+    if isinstance(base_url, str):
+        return [base_url]
+    base_urls = list(base_url)
+    if not base_urls:
+        raise RuntimeError("At least one AO base URL is required")
+    return base_urls
+
+
+def case_backend_index(case: dict[str, Any], backend_count: int) -> int:
+    if backend_count < 1:
+        raise RuntimeError("At least one AO backend is required")
+
+    case_id = str(case.get("id") or "")
+    match = re.search(r"(\d+)$", case_id)
+    if match:
+        return (int(match.group(1)) - 1) % backend_count
+
+    digest = hashlib.sha256(case_id.encode("utf-8")).digest()
+    return int.from_bytes(digest[:8], "big") % backend_count
+
+
+def per_backend_worker_limits(max_parallel: int, backend_count: int) -> list[int]:
+    if max_parallel < 1:
+        raise RuntimeError("--max-parallel must be at least 1")
+    if backend_count < 1:
+        raise RuntimeError("At least one AO backend is required")
+    if max_parallel < backend_count:
+        raise RuntimeError("--max-parallel must be at least the number of AO backends")
+
+    base_limit, remainder = divmod(max_parallel, backend_count)
+    return [base_limit + (1 if index < remainder else 0) for index in range(backend_count)]
+
+
 def case_label(case: dict[str, Any], max_length: int = 80) -> str:
     label = str(case.get("description") or case.get("user_prompt") or "")
     if len(label) <= max_length:
@@ -1051,14 +1130,17 @@ def case_label(case: dict[str, Any], max_length: int = 80) -> str:
     return f"{label[: max_length - 3]}..."
 
 
-def format_case_run_started(index: int, total: int, case: dict[str, Any]) -> dict[str, Any]:
-    return {
+def format_case_run_started(index: int, total: int, case: dict[str, Any], base_url: str | None = None) -> dict[str, Any]:
+    record = {
         "index": index,
         "total": total,
         "id": case["id"],
         "description": case.get("description"),
         "status": "running",
     }
+    if base_url is not None:
+        record["base_url"] = base_url
+    return record
 
 
 def format_case_run_finished(index: int, total: int, result: dict[str, Any]) -> dict[str, Any]:
@@ -1074,6 +1156,8 @@ def format_case_run_finished(index: int, total: int, result: dict[str, Any]) -> 
         "error": result.get("error"),
         "stream_timeout": result.get("stream_timeout", False),
     }
+    if result.get("base_url") is not None:
+        record["base_url"] = result["base_url"]
     tool_call_match = result.get("tool_call_match")
     if tool_call_match is not None:
         record["tool_call_match"] = summarize_tool_call_match(tool_call_match)
@@ -1209,6 +1293,8 @@ def format_test_report_entry(result: dict[str, Any]) -> dict[str, Any]:
         "actual_query": result.get("actual_query"),
         "tool_calls": result.get("tool_calls") or [],
     }
+    if result.get("base_url") is not None:
+        entry["base_url"] = result["base_url"]
     if result.get("tool_call_match") is not None:
         entry["tool_call_match"] = result["tool_call_match"]
     return entry
@@ -1240,6 +1326,8 @@ def format_failed_test_entry(result: dict[str, Any]) -> dict[str, Any]:
         "actual_query": result.get("actual_query"),
         "reference_check": result.get("reference_check") or {},
     }
+    if result.get("base_url") is not None:
+        entry["base_url"] = result["base_url"]
     if result.get("tool_call_match") is not None:
         entry["tool_call_match"] = result["tool_call_match"]
     return entry
@@ -1299,7 +1387,7 @@ def build_case_error_result(case: dict[str, Any], error: Exception, duration_s: 
 
 def run_cases(
     cases: list[dict[str, Any]],
-    base_url: str,
+    base_url: str | list[str],
     headers: dict[str, str],
     timeout_s: float,
     max_parallel: int = DEFAULT_MAX_PARALLEL,
@@ -1308,53 +1396,71 @@ def run_cases(
     total = len(cases)
     if total == 0:
         return [], [], []
-    if max_parallel < 1:
-        raise RuntimeError("--max-parallel must be at least 1")
 
+    base_urls = normalize_base_urls(base_url)
+    include_base_url = len(base_urls) > 1
+    backend_limits = per_backend_worker_limits(max_parallel, len(base_urls))
     max_workers = min(max_parallel, total)
     indexed_cases = list(enumerate(cases, 1))
+    backend_queues = [deque() for _ in base_urls]
+    for index, case in indexed_cases:
+        backend_queues[case_backend_index(case, len(base_urls))].append((index, case))
+
     results_by_index: list[dict[str, Any] | None] = [None] * total
     case_records_by_index: list[dict[str, Any] | None] = [None] * total
     progress_events: list[dict[str, Any]] = []
-    running: dict[Future[dict[str, Any]], tuple[int, dict[str, Any], float]] = {}
-    next_case_index = 0
+    running: dict[Future[dict[str, Any]], tuple[int, dict[str, Any], float, int, str]] = {}
+    active_by_backend = [0] * len(base_urls)
 
-    def submit_next(executor: ThreadPoolExecutor) -> None:
-        nonlocal next_case_index
-        if next_case_index >= total:
-            return
+    def submit_next_for_backend(executor: ThreadPoolExecutor, backend_index: int) -> bool:
+        if active_by_backend[backend_index] >= backend_limits[backend_index]:
+            return False
+        if not backend_queues[backend_index]:
+            return False
 
-        index, case = indexed_cases[next_case_index]
-        next_case_index += 1
-        started = format_case_run_started(index, total, case)
+        index, case = backend_queues[backend_index].popleft()
+        selected_base_url = base_urls[backend_index]
+        started_base_url = selected_base_url if include_base_url else None
+        started = format_case_run_started(index, total, case, started_base_url)
         progress_events.append(started)
         print_case_started(index, total, case)
-        future = executor.submit(run_case, case, base_url, headers, timeout_s=timeout_s)
-        running[future] = (index, case, time.time())
+        future = executor.submit(run_case, case, selected_base_url, headers, timeout_s=timeout_s)
+        running[future] = (index, case, time.time(), backend_index, selected_base_url)
+        active_by_backend[backend_index] += 1
+        return True
+
+    def fill_backend(executor: ThreadPoolExecutor, backend_index: int) -> None:
+        while submit_next_for_backend(executor, backend_index):
+            pass
 
     # Periodic stale-sandbox cleanup is disabled for autoresearch runs.
     # Keep per-case cleanup in run_case after AO returns output with an episode_id.
     # reap_stale_sandboxes(stale_sandbox_age_s)
 
     with ThreadPoolExecutor(max_workers=max_workers) as executor:
-        for _ in range(max_workers):
-            submit_next(executor)
+        for backend_index in range(len(base_urls)):
+            fill_backend(executor, backend_index)
 
         while running:
             done, _ = wait(running, return_when=FIRST_COMPLETED)
             for future in done:
-                index, case, started_at = running.pop(future)
+                index, case, started_at, backend_index, selected_base_url = running.pop(future)
+                active_by_backend[backend_index] -= 1
                 try:
                     result = future.result()
                 except Exception as exc:  # noqa: BLE001 - preserve per-case failure reports.
                     result = build_case_error_result(case, exc, time.time() - started_at)
+                if include_base_url:
+                    result["base_url"] = selected_base_url
+                else:
+                    result.pop("base_url", None)
 
                 results_by_index[index - 1] = result
                 finished = format_case_run_finished(index, total, result)
                 progress_events.append(finished)
                 case_records_by_index[index - 1] = finished
                 print_case_finished(index, total, result)
-                submit_next(executor)
+                submit_next_for_backend(executor, backend_index)
 
     return (
         [result for result in results_by_index if result is not None],
@@ -1376,6 +1482,7 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("--max-parallel", type=int, default=DEFAULT_MAX_PARALLEL)
     parser.add_argument("--stale-sandbox-age", type=float, default=DEFAULT_STALE_SANDBOX_AGE_S,
                         help="Kill sandbox containers older than this many seconds (default: 300)")
+    parser.add_argument("--ports", help="Comma-separated localhost AO ports, for example: 8080,8088")
     parser.add_argument("--eval-id", dest="eval_id_option", help="Run only the benchmark case with this id")
     return parser.parse_args(argv)
 
@@ -1385,7 +1492,9 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         headers = validate_credentials()
-        check_health(args.base_url)
+        base_urls = resolve_base_urls(args)
+        for base_url in base_urls:
+            check_health(base_url)
         cases = load_benchmark(args.benchmark)
         cases = filter_benchmark_cases(cases, resolve_eval_id(args))
     except Exception as exc:  # noqa: BLE001 - CLI should print clear failures.
@@ -1395,7 +1504,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         results, progress_events, case_records = run_cases(
             cases,
-            args.base_url,
+            base_urls,
             headers,
             timeout_s=args.case_timeout,
             max_parallel=args.max_parallel,

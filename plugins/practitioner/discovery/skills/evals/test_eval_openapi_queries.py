@@ -556,6 +556,26 @@ class EvalOpenApiQueriesTests(unittest.TestCase):
 
         self.assertEqual(args.max_parallel, 10)
 
+    def test_parse_ports_resolves_to_localhost_base_urls(self):
+        args = self.eval_module.parse_args(["--ports", "8080,8088"])
+
+        self.assertEqual(
+            self.eval_module.resolve_base_urls(args),
+            ["http://localhost:8080", "http://localhost:8088"],
+        )
+
+    def test_parse_ports_rejects_invalid_port_values(self):
+        args = self.eval_module.parse_args(["--ports", "8080,not-a-port"])
+
+        with self.assertRaisesRegex(RuntimeError, "Invalid port"):
+            self.eval_module.resolve_base_urls(args)
+
+    def test_case_backend_index_uses_numeric_suffix_modulo(self):
+        self.assertEqual(self.eval_module.case_backend_index({"id": "FRS-001"}, 2), 0)
+        self.assertEqual(self.eval_module.case_backend_index({"id": "FRS-002"}, 2), 1)
+        self.assertEqual(self.eval_module.case_backend_index({"id": "FRS-003"}, 2), 0)
+        self.assertEqual(self.eval_module.case_backend_index({"id": "ADV-J-036"}, 5), 0)
+
     def test_resolve_eval_id_rejects_conflicting_positional_and_flag_values(self):
         args = self.eval_module.parse_args(["ADV-A-001", "--eval-id", "COFFEE-EVAL-001"])
 
@@ -727,6 +747,9 @@ class EvalOpenApiQueriesTests(unittest.TestCase):
         self.assertEqual(report["summary"]["passed"], 1)
         self.assertNotIn("cases", report)
         self.assertNotIn("results", report)
+        self.assertNotIn("base_url", report["tests"][0])
+        self.assertNotIn("base_url", report["tests"][1])
+        self.assertNotIn("base_url", report["events"][0])
         self.assertEqual(report["tests"][0]["status"], "passed")
         self.assertEqual(report["tests"][1]["status"], "failed")
         expected_tool_call = {
@@ -750,6 +773,7 @@ class EvalOpenApiQueriesTests(unittest.TestCase):
         self.assertEqual(failed_report["summary"], {"total": 2, "failed": 1})
         failed_entry = failed_report["failed_tests"][0]
         self.assertEqual(failed_entry["id"], "CASE-2")
+        self.assertNotIn("base_url", failed_entry)
         expected_failed_tool_call = {
             **expected_tool_call,
             "status": "failed",
@@ -761,6 +785,82 @@ class EvalOpenApiQueriesTests(unittest.TestCase):
             ['term(repositoryMetadata.dc:format=["image/png"])'],
         )
         self.assertEqual(failed_entry["expected_tool_calls"], {"query": [], "limit": 1})
+
+    def test_main_health_checks_all_ports_and_reports_assigned_base_url(self):
+        output = io.StringIO()
+        checked_urls = []
+        seen_run_urls = []
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            output_path = Path(tmpdir) / "output.json"
+            failed_output_path = Path(tmpdir) / "failed_tests.json"
+            benchmark_path = Path(tmpdir) / "benchmark.json"
+            benchmark_path.write_text(
+                json.dumps(
+                    [
+                        {"id": "FRS-001", "description": "First case", "expected": {"query": [], "limit": 1}},
+                        {"id": "FRS-002", "description": "Second case", "expected": {"query": [], "limit": 1}},
+                    ]
+                ),
+                encoding="utf-8",
+            )
+
+            def fake_run_case(case, base_url, headers, timeout_s=300):
+                seen_run_urls.append((case["id"], base_url))
+                return {
+                    "id": case["id"],
+                    "description": case["description"],
+                    "passed": True,
+                    "duration_s": 0.01,
+                    "task_state": "completed",
+                    "error": None,
+                    "comparison": {
+                        "query_match": 1.0,
+                        "limit_match": True,
+                        "projected_fields_match": 1.0,
+                        "sort_match": True,
+                        "missing_clauses": [],
+                        "extra_clauses": [],
+                    },
+                    "reference_check": {"passed": True, "missing": []},
+                }
+
+            self.eval_module.validate_credentials = lambda: {"Authorization": "Bearer token"}
+            self.eval_module.check_health = lambda base_url: checked_urls.append(base_url)
+            self.eval_module.run_case = fake_run_case
+
+            with redirect_stdout(output):
+                exit_code = self.eval_module.main(
+                    [
+                        "--benchmark",
+                        str(benchmark_path),
+                        "--output",
+                        str(output_path),
+                        "--failed-output",
+                        str(failed_output_path),
+                        "--ports",
+                        "8080,8088",
+                        "--max-parallel",
+                        "2",
+                    ]
+                )
+
+            report = json.loads(output_path.read_text(encoding="utf-8"))
+
+        self.assertEqual(exit_code, 0)
+        self.assertEqual(checked_urls, ["http://localhost:8080", "http://localhost:8088"])
+        self.assertEqual(
+            sorted(seen_run_urls),
+            [("FRS-001", "http://localhost:8080"), ("FRS-002", "http://localhost:8088")],
+        )
+        self.assertEqual(
+            [test["base_url"] for test in report["tests"]],
+            ["http://localhost:8080", "http://localhost:8088"],
+        )
+        self.assertEqual(
+            [event["base_url"] for event in report["events"] if event["status"] == "running"],
+            ["http://localhost:8080", "http://localhost:8088"],
+        )
 
     def test_main_runs_cases_with_bounded_parallelism_and_live_progress(self):
         output = io.StringIO()
@@ -838,6 +938,115 @@ class EvalOpenApiQueriesTests(unittest.TestCase):
         self.assertEqual(report["summary"]["passed"], 10)
         self.assertEqual([case["id"] for case in report["tests"]], [case["id"] for case in benchmark_cases])
         self.assertEqual(len(report["events"]), 20)
+
+    def test_run_cases_refills_from_same_backend_queue_only(self):
+        start_order = []
+        start_lock = threading.Lock()
+        base_urls = ["http://localhost:8080", "http://localhost:8088"]
+        cases = [
+            {"id": f"FRS-{index:03d}", "description": f"Case {index}", "expected": {"query": [], "limit": 1}}
+            for index in range(1, 7)
+        ]
+
+        def fake_run_case(case, base_url, headers, timeout_s=300):
+            with start_lock:
+                start_order.append((case["id"], base_url))
+            time.sleep(0.08 if case["id"] == "FRS-002" else 0.01)
+            return {
+                "id": case["id"],
+                "description": case["description"],
+                "passed": True,
+                "duration_s": 0.01,
+                "task_state": "completed",
+                "error": None,
+                "comparison": None,
+                "reference_check": {"passed": True, "missing": []},
+            }
+
+        self.eval_module.run_case = fake_run_case
+
+        results, progress_events, _ = self.eval_module.run_cases(
+            cases,
+            base_url=base_urls,
+            headers={"Authorization": "Bearer token"},
+            timeout_s=300,
+            max_parallel=2,
+        )
+
+        started_ids = [case_id for case_id, _ in start_order]
+        self.assertLess(started_ids.index("FRS-003"), started_ids.index("FRS-004"))
+        self.assertEqual(
+            [base_url for case_id, base_url in start_order if int(case_id[-3:]) % 2 == 1],
+            ["http://localhost:8080", "http://localhost:8080", "http://localhost:8080"],
+        )
+        self.assertEqual(
+            [base_url for case_id, base_url in start_order if int(case_id[-3:]) % 2 == 0],
+            ["http://localhost:8088", "http://localhost:8088", "http://localhost:8088"],
+        )
+        self.assertEqual([result["id"] for result in results], [case["id"] for case in cases])
+        self.assertEqual(
+            [event["base_url"] for event in progress_events if event["status"] == "running"],
+            [base_url for _, base_url in start_order],
+        )
+
+    def test_run_cases_caps_parallelism_per_backend(self):
+        active_lock = threading.Lock()
+        active_by_url = {"http://localhost:8080": 0, "http://localhost:8088": 0}
+        max_active_by_url = {"http://localhost:8080": 0, "http://localhost:8088": 0}
+        cases = [
+            {"id": f"FRS-{index:03d}", "description": f"Case {index}", "expected": {"query": [], "limit": 1}}
+            for index in range(1, 21)
+        ]
+
+        def fake_run_case(case, base_url, headers, timeout_s=300):
+            with active_lock:
+                active_by_url[base_url] += 1
+                max_active_by_url[base_url] = max(max_active_by_url[base_url], active_by_url[base_url])
+            time.sleep(0.02)
+            with active_lock:
+                active_by_url[base_url] -= 1
+            return {
+                "id": case["id"],
+                "description": case["description"],
+                "passed": True,
+                "duration_s": 0.02,
+                "task_state": "completed",
+                "error": None,
+                "comparison": None,
+                "reference_check": {"passed": True, "missing": []},
+            }
+
+        self.eval_module.run_case = fake_run_case
+
+        results, _, _ = self.eval_module.run_cases(
+            cases,
+            base_url=["http://localhost:8080", "http://localhost:8088"],
+            headers={"Authorization": "Bearer token"},
+            timeout_s=300,
+            max_parallel=10,
+        )
+
+        self.assertEqual(max_active_by_url, {"http://localhost:8080": 5, "http://localhost:8088": 5})
+        self.assertEqual(
+            [result["base_url"] for result in results].count("http://localhost:8080"),
+            10,
+        )
+        self.assertEqual(
+            [result["base_url"] for result in results].count("http://localhost:8088"),
+            10,
+        )
+
+    def test_run_cases_rejects_max_parallel_below_backend_count(self):
+        cases = [{"id": "FRS-001", "description": "Case 1", "expected": {"query": [], "limit": 1}}]
+
+        with self.assertRaisesRegex(RuntimeError, "--max-parallel must be at least the number of AO backends"):
+            self.eval_module.run_cases(
+                cases,
+                base_url=["http://localhost:8080", "http://localhost:8088"],
+                headers={"Authorization": "Bearer token"},
+                timeout_s=300,
+                max_parallel=1,
+            )
 
     def test_run_cases_does_not_reap_sandboxes_before_parallel_submission(self):
         cases = [
@@ -1075,7 +1284,53 @@ class EvalOpenApiQueriesTests(unittest.TestCase):
         self.assertEqual(frames[0]["result"]["status"]["state"], "completed")
         self.assertEqual(frames[1]["result"]["late"], True)
 
-    def test_run_case_removes_sandbox_only_after_stream_eof(self):
+    def test_send_streaming_request_stops_after_terminal_task_event(self):
+        reads = []
+
+        class FakeResponse:
+            def __init__(self):
+                self.lines = [
+                    b'data: {"result":{"kind":"task","status":{"state":"completed"}}}\n',
+                    b"\n",
+                    b'data: {"type":"eval-timeout"}\n',
+                    b"\n",
+                ]
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, exc_type, exc, traceback):
+                return False
+
+            def readline(self):
+                if not self.lines:
+                    reads.append("eof")
+                    return b""
+                line = self.lines.pop(0)
+                if b"eval-timeout" in line:
+                    reads.append("late-timeout-read")
+                return line
+
+        def fake_urlopen(request, timeout=None):
+            return FakeResponse()
+
+        original_urlopen = self.eval_module.urllib.request.urlopen
+        self.eval_module.urllib.request.urlopen = fake_urlopen
+        try:
+            frames = self.eval_module.send_streaming_request(
+                "http://localhost:8080",
+                {"id": "CASE-1", "user_prompt": "find assets"},
+                headers={"Authorization": "Bearer token"},
+                timeout_s=300,
+            )
+        finally:
+            self.eval_module.urllib.request.urlopen = original_urlopen
+
+        self.assertEqual(reads, [])
+        self.assertEqual(len(frames), 1)
+        self.assertEqual(frames[0]["result"]["status"]["state"], "completed")
+
+    def test_run_case_removes_sandbox_after_terminal_task_event(self):
         events = []
 
         class FakeResponse:
@@ -1131,7 +1386,7 @@ class EvalOpenApiQueriesTests(unittest.TestCase):
             self.eval_module.urllib.request.urlopen = original_urlopen
             self.eval_module.remove_sandbox_container = original_remove_sandbox_container
 
-        self.assertEqual(events, ["late-frame-read", "eof", "cleanup"])
+        self.assertEqual(events, ["cleanup"])
 
     def test_search_body_from_call_parses_stringified_body(self):
         call = {
