@@ -18,25 +18,33 @@ That file is the only source of truth for:
 
 Do not use any other AO startup or benchmark command.
 
-## AO Output Boundary
+## AO Startup And Output Boundary
 
-- Use AO output only to confirm server start/stop or startup failure.
-- Use only eval script stdout and generated eval result JSON for case analysis.
+- After starting AO on ports `8080` and `8088`, verify startup by calling each server's health endpoint:
+  - `http://localhost:8080/health`
+  - `http://localhost:8088/health`
+- A successful HTTP 200 response from both health endpoints is sufficient startup confirmation.
+- Do not tail, poll, or analyze AO server logs after the health endpoints succeed.
+- Inspect AO terminal output only if a health check fails, a server exits before health succeeds, or you need to stop the server cleanly. Use only the minimum output needed to record startup success, startup failure, stop status, or an `environment_issue`.
+- Do not use AO runtime logs for main-agent failure analysis. Log investigation belongs to the explorer subagents.
 
-## Long-Running Eval Waiting
+## Eval Completion Waiting
 
-- When an eval command is still running, do not repeatedly read output or poll status.
-- Use the heartbeat tool to create or update one thread heartbeat that wakes every 15 minutes and checks status once.
-- Also use any available process-completion wait/notification so the thread wakes immediately when `eval_openapi_queries.py` exits.
-- After a heartbeat or completion wakeup, inspect only the eval stdout/results needed to continue the loop.
+- Run `eval_openapi_queries.py` with the benchmark command from `multi_port_ao_eval.md`, then wait for that process to exit.
+- Use any available process-completion wait/notification mechanism so the thread wakes when `eval_openapi_queries.py` completes.
+- If no dedicated completion-notification mechanism is available, keep the eval command attached to the active command/tool session and wait for that command to finish.
+- Do not create or update a heartbeat for eval waiting. Do not use 15-minute wakeups for this loop.
+- While the eval process is still running, do not repeatedly read eval output, poll process status, inspect running eval status, or inspect AO logs.
+- After the eval process exits, inspect only the eval stdout and generated result files needed to continue the loop.
 
 ## Mandatory Failure-Analysis Subagents
 
 - Do not perform detailed failure analysis in the main agent before deploying subagents.
-- After reading `failed_tests.json`, immediately partition the failures into up to 4 balanced subsets and spawn failure-analysis subagents using `agent_type="explorer"`.
-- Use at most 4 concurrent explorer subagents for failure analysis. If the subagent dispatch tool supports `max_parallel`, set `max_parallel=5`.
+- After reading `failed_tests.json`, immediately partition the failures into up to 5 balanced subsets and spawn failure-analysis subagents using `agent_type="explorer"`.
+- Use at most 5 concurrent explorer subagents for failure analysis. If the subagent dispatch tool supports `max_parallel`, set `max_parallel=5`.
 - Do not set a model override; each explorer must inherit the main agent's model.
-- Give each explorer instruction to read the subagent prompt (plugins/practitioner/discovery/skills/evals/autoresearch/subagent_prompt.md) and only its assigned failures.
+- Give each explorer instruction to read the subagent prompt (plugins/practitioner/discovery/skills/evals/autoresearch/subagent_prompt.md), analyze only its assigned failures, and inspect any relevant AO/eval logs or traces needed for those failures.
+- The main agent should read only the explorers' returned summaries, classifications, and recommendations. Do not duplicate their log-heavy investigation in the main thread.
 - If there is exactly one failure, still spawn one explorer. Skip subagents only when `failed_tests.json` has no failures.
 - The main agent's analysis must consolidate and validate subagent recommendations; it must not replace the subagent analysis step.
 
@@ -131,36 +139,37 @@ After the browser handoff is ready, notify the user in Codex to update the curre
 
 1. Check git status and record current dirty state. Never revert user changes or unrelated pre-existing changes.
 2. Read or initialize `run_history.md` and identify the best prior score recorded across all runs.
-3. Run the benchmark command.
-4. Perform the Docker Sandbox Cleanup.
-5. If the run fails due to an expired IMS token, follow the IMS Token Expiry section before retrying the benchmark.
-6. Read `eval_results.json` and `failed_tests.json`.
-7. Compute the current score and compare it to the best prior score from `run_history.md`.
-8. Append a `run_history.md` entry for this benchmark run.
-9. Before detailed failure analysis, partition all failures from `failed_tests.json` into up to 5 balanced subsets and spawn up to 5 explorer subagents as described in Mandatory Failure-Analysis Subagents.
-10. Consolidate subagent recommendations.
-11. Classify each failure using the subagent findings plus direct validation:
+3. Start AO as described in `multi_port_ao_eval.md` and verify both AO servers with the health endpoints above.
+4. Run the benchmark command and wait for `eval_openapi_queries.py` process completion as described in Eval Completion Waiting.
+5. Perform the Docker Sandbox Cleanup.
+6. If the run fails due to an expired IMS token, follow the IMS Token Expiry section before retrying the benchmark.
+7. Read `eval_results.json` and `failed_tests.json`.
+8. Compute the current score and compare it to the best prior score from `run_history.md`.
+9. Append a `run_history.md` entry for this benchmark run.
+10. Before detailed failure analysis, partition all failures from `failed_tests.json` into up to 5 balanced subsets and spawn up to 5 explorer subagents as described in Mandatory Failure-Analysis Subagents.
+11. Consolidate subagent recommendations.
+12. Classify each failure using the subagent findings plus direct validation:
    - `skill_gap`: fixable by generic asset-search guidance in allowed skill/reference files.
    - `eval_oracle_issue`: expected behavior is wrong, impossible, too narrow, contradictory, non-asset, or would require overfitting.
    - `harness_issue`: evaluator, extraction, scoring, or trace-matching issue.
    - `environment_issue`: timeout, auth, unstable AEM data, sandbox/container, or service failure.
-12. Apply only generic skill/reference changes that improve asset-search behavior.
-13. Write every `eval_oracle_issue` to `plugins/practitioner/discovery/skills/evals/autoresearch/contested_tests.md`. Also record non-asset, `harness_issue`, and `environment_issue` cases there when they prevent a fair skill fix.
-14. Run a hardcoding and genericity audit before rerunning eval.
-15. Rerun the benchmark command.
-16. Perform the Docker Sandbox Cleanup.
-17. If the rerun fails due to an expired IMS token, follow the IMS Token Expiry section before retrying the benchmark.
-18. Append a second `run_history.md` entry for the rerun, including changed files considered for commit.
-19. If score improved beyond the best prior score:
+13. Apply only generic skill/reference changes that improve asset-search behavior.
+14. Write every `eval_oracle_issue` to `plugins/practitioner/discovery/skills/evals/autoresearch/contested_tests.md`. Also record non-asset, `harness_issue`, and `environment_issue` cases there when they prevent a fair skill fix.
+15. Run a hardcoding and genericity audit before rerunning eval.
+16. Rerun the benchmark command and wait for `eval_openapi_queries.py` process completion as described in Eval Completion Waiting.
+17. Perform the Docker Sandbox Cleanup.
+18. If the rerun fails due to an expired IMS token, follow the IMS Token Expiry section before retrying the benchmark.
+19. Append a second `run_history.md` entry for the rerun, including changed files considered for commit.
+20. If score improved beyond the best prior score:
     - audit changed files again
     - commit locally only allowed score-improving changes
     - include the score in the commit message
     - append the local commit SHA and message to the rerun entry in `run_history.md`
-20. If score did not improve:
+21. If score did not improve:
     - revert only this iteration's own allowed-file edits
     - preserve `contested_tests.md` entries only when they are valid issue documentation
     - append reverted-change notes to `run_history.md`
-21. Continue until the loop budget ends or no generic improvement path remains.
+22. Continue until the loop budget ends or no generic improvement path remains.
 
 ## Hard Anti-Overfit Rules
 
