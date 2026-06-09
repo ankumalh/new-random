@@ -1,0 +1,8 @@
+{
+  "name": "experience-replication",
+  "description": "Troubleshoot AEM Cloud Service replication and content distribution — failures, queue/agent status, distribution health, and environment access",
+  "version": "0.1.0",
+  "metadata": {
+    "lifecycle": "experimental"
+  }
+}

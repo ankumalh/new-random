@@ -1,0 +1,41 @@
+{
+  "skill_name": "cloud-manager-api",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "How do I list all programs in Cloud Manager?",
+      "expected_output": "The skill reads the service overview, identifies the `getprograms` endpoint, and shows the exact api_request call to make (GET api/programs).",
+      "files": [],
+      "expectations": [
+        "The skill reads references/cm/_service.md or references/cm/getprograms.md to find the endpoint",
+        "The skill identifies GET api/programs as the correct endpoint",
+        "The skill presents an api_request example with service='cm', path='api/programs', method='GET'",
+        "The skill does NOT include the auto-injected headers (Authorization, x-api-key, x-gw-ims-org-id, x-sandbox-name, content-type, accept) in the example"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "I need to get the failed step's logs for an execution. What endpoint do I call?",
+      "expected_output": "The skill reads the relevant endpoint doc, presents the api_request call for getsteplogs, and warns that the endpoint returns a JSON body with a redirect URL pointing to Azure Blob Storage (not the log content directly).",
+      "files": [],
+      "expectations": [
+        "The skill reads references/cm/getsteplogs.md (or grep for getsteplogs across references/cm/)",
+        "The skill presents the full path: api/program/{programId}/pipeline/{pipelineId}/execution/{executionId}/phase/{phaseId}/step/{stepId}/logs",
+        "The skill mentions that the response body contains a `redirect` field with a pre-signed Azure URL — the log content is at that URL, not in the CM response",
+        "The skill does NOT make the api_request itself — only describes how to call it"
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "Where can I find the repository URL for a given repository ID in a program?",
+      "expected_output": "The skill identifies the GET api/program/{programId}/repository/{repositoryId} endpoint and notes that the response includes a repositoryUrl field.",
+      "files": [],
+      "expectations": [
+        "The skill reads references/cm/getrepository.md",
+        "The skill identifies GET api/program/{programId}/repository/{repositoryId} as the endpoint",
+        "The skill notes that the response includes a repositoryUrl field (the actual git URL)",
+        "The skill does NOT suggest listing repositories — direct lookup by ID is the correct pattern"
+      ]
+    }
+  ]
+}
