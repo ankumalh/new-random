@@ -374,34 +374,76 @@ def validate_required_reference_reads(tool_calls: list[dict[str, Any]]) -> dict[
     }
 
 
-def extract_search_query(frames: list[dict[str, Any]]) -> dict[str, Any] | None:
-    matching_bodies: list[dict[str, Any]] = []
+def project_search_body(body: dict[str, Any]) -> dict[str, Any]:
+    return {
+        key: value
+        for key, value in body.items()
+        if not (key == "facets" and not value)
+    }
 
-    for call in collect_tool_call_details(frames):
-        arguments = call.get("arguments") if isinstance(call.get("arguments"), dict) else {}
-        if call.get("tool") != "api_request":
-            continue
-        if str(arguments.get("method", "")).upper() != "POST":
-            continue
-        if SEARCH_PATH not in str(arguments.get("path", "")):
-            continue
-        if call.get("success") is not True:
-            continue
 
-        body = parse_json_if_string(arguments.get("body"))
-        if isinstance(body, dict):
-            matching_bodies.append(body)
-
-    if not matching_bodies:
+def tool_call_http_status(call: dict[str, Any]) -> int | None:
+    result = parse_json_if_string(call.get("result"))
+    if not isinstance(result, dict):
         return None
 
-    body = matching_bodies[-1]
-    return {
-        key: body[key]
-        for key in ("query", "limit", "projectedFields", "sort", "facets")
-        if key in body
-        and not (key == "facets" and not body[key])
-    }
+    status = result.get("status_code")
+    if isinstance(status, int):
+        return status
+    if isinstance(status, str) and status.isdigit():
+        return int(status)
+    return None
+
+
+def tool_call_has_error_result(call: dict[str, Any]) -> bool:
+    result = parse_json_if_string(call.get("result"))
+    return isinstance(result, dict) and result.get("error") not in (None, "")
+
+
+def is_successful_search_call(call: dict[str, Any]) -> bool:
+    if call.get("tool") != "api_request":
+        return False
+    if tool_call_method(call) != "POST":
+        return False
+    if SEARCH_PATH not in tool_call_path(call):
+        return False
+    if not is_passed_tool_call(call):
+        return False
+
+    http_status = tool_call_http_status(call)
+    if http_status is not None:
+        return 200 <= http_status < 300
+    return not tool_call_has_error_result(call)
+
+
+def extract_search_query_candidates(tool_calls: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    candidates: list[dict[str, Any]] = []
+    for index, call in enumerate(tool_calls):
+        if not is_successful_search_call(call):
+            continue
+
+        body = search_body_from_call(call)
+        if body is None:
+            continue
+
+        candidate: dict[str, Any] = {
+            "candidate_index": len(candidates),
+            "tool_call_index": index,
+            "body": body,
+        }
+        http_status = tool_call_http_status(call)
+        if http_status is not None:
+            candidate["http_status"] = http_status
+        candidates.append(candidate)
+
+    return candidates
+
+
+def extract_search_query(frames: list[dict[str, Any]]) -> dict[str, Any] | None:
+    candidates = extract_search_query_candidates(extract_tool_calls(frames))
+    if not candidates:
+        return None
+    return candidates[-1]["body"]
 
 
 def extract_task_state(frames: list[dict[str, Any]]) -> str | None:
@@ -482,12 +524,36 @@ def parse_json_if_string(value: Any) -> Any:
 def normalize_clause(clause: Any) -> Any:
     if isinstance(clause, dict):
         if set(clause) == {"match"} and isinstance(clause["match"], dict):
-            match = {key: value for key, value in clause["match"].items() if not (key == "mode" and value == "FULLTEXT")}
-            return {"match": normalize_clause(match)}
+            return {"match": normalize_match_payload(clause["match"])}
         return {key: normalize_clause(clause[key]) for key in sorted(clause)}
     if isinstance(clause, list):
         return sorted((normalize_clause(item) for item in clause), key=canonical_json)
     return clause
+
+
+def normalize_match_payload(match: dict[str, Any]) -> dict[str, Any]:
+    """Normalize a ``match`` clause payload for equality comparison.
+
+    Field-less full-text matches (no ``fields`` key) are free-text searches over the
+    asset's overall metadata: their ``text`` is compared as a sorted, lowercased token
+    list — order-insensitive and case-insensitive, but count-sensitive (no dedup), so
+    "coffee coffee" differs from "coffee". Field-scoped matches (with ``fields``) stay
+    exact and case-sensitive. For both kinds, ``mode == "FULLTEXT"`` is dropped so it is
+    treated as equivalent to an absent mode (the API default), while other modes (e.g.
+    HYBRID) are compared exactly.
+    """
+
+    is_field_less = "fields" not in match
+    normalized: dict[str, Any] = {}
+    for key in sorted(match):
+        value = match[key]
+        if key == "mode" and value == "FULLTEXT":
+            continue
+        if key == "text" and is_field_less and isinstance(value, str):
+            normalized["text"] = sorted(value.lower().split())
+        else:
+            normalized[key] = normalize_clause(value)
+    return normalized
 
 
 def normalize_ordered(value: Any) -> Any:
@@ -587,14 +653,19 @@ def compare_queries(expected: dict[str, Any], actual: dict[str, Any] | None) -> 
     ]
 
     query_match = 1.0 if not expected_clauses else matched / len(expected_clauses)
+    # Strict equality: the query passes only when expected and actual clause sets are
+    # identical — every expected clause matched and no extra actual clauses. query_match
+    # (the recall ratio) is retained for diagnostics and candidate ranking only.
+    query_exact = not missing and not extra
     fields = compare_fields(expected, actual)
     comparison = {
         "query_match": query_match,
+        "query_exact": query_exact,
         "limit_match": fields["limit_match"],
         "projected_fields_match": fields["projected_fields_match"],
         "sort_match": fields["sort_match"],
         "body_match": fields["body_match"],
-        "overall_pass": query_match == 1.0 and fields["body_match"],
+        "overall_pass": query_exact and fields["body_match"],
         "matched_clauses": matched_clauses,
         "missing_clauses": missing,
         "extra_clauses": extra,
@@ -602,6 +673,55 @@ def compare_queries(expected: dict[str, Any], actual: dict[str, Any] | None) -> 
     if fields["wrong_fields"]:
         comparison["wrong_fields"] = fields["wrong_fields"]
     return comparison
+
+
+def search_query_comparison_score(comparison: dict[str, Any]) -> tuple[int, int, float, float, int, int, int, int]:
+    missing_count = len(comparison.get("missing_clauses") or [])
+    extra_count = len(comparison.get("extra_clauses") or [])
+    return (
+        int(bool(comparison.get("overall_pass"))),
+        int(bool(comparison.get("body_match"))),
+        float(comparison.get("query_match") or 0.0),
+        float(comparison.get("projected_fields_match") or 0.0),
+        -missing_count,
+        -extra_count,
+        int(bool(comparison.get("limit_match"))),
+        int(bool(comparison.get("sort_match"))),
+    )
+
+
+def select_best_search_query(expected: dict[str, Any], tool_calls: list[dict[str, Any]]) -> dict[str, Any]:
+    candidates = extract_search_query_candidates(tool_calls)
+    compared_candidates = []
+
+    for candidate in candidates:
+        comparison = compare_queries(expected, candidate["body"])
+        compared_candidates.append({**candidate, "comparison": comparison})
+
+    if not compared_candidates:
+        return {
+            "actual_query": None,
+            "comparison": compare_queries(expected, None),
+            "search_query_candidates": [],
+            "selected_search_candidate_index": None,
+            "selected_search_call_index": None,
+        }
+
+    selected = max(
+        compared_candidates,
+        key=lambda candidate: (
+            search_query_comparison_score(candidate["comparison"]),
+            candidate["tool_call_index"],
+        ),
+    )
+
+    return {
+        "actual_query": selected["body"],
+        "comparison": selected["comparison"],
+        "search_query_candidates": compared_candidates,
+        "selected_search_candidate_index": selected["candidate_index"],
+        "selected_search_call_index": selected["tool_call_index"],
+    }
 
 
 def compare_fields(expected: dict[str, Any], actual: dict[str, Any]) -> dict[str, Any]:
@@ -726,12 +846,7 @@ def search_body_from_call(call: dict[str, Any]) -> dict[str, Any] | None:
     body = parse_json_if_string(arguments.get("body"))
     if not isinstance(body, dict):
         return None
-    return {
-        key: body[key]
-        for key in ("query", "limit", "projectedFields", "sort", "facets")
-        if key in body
-        and not (key == "facets" and not body[key])
-    }
+    return project_search_body(body)
 
 
 def tool_call_matches_filters(entry: dict[str, Any], call: dict[str, Any]) -> bool:
@@ -1009,17 +1124,25 @@ def run_case(case: dict[str, Any], base_url: str, headers: dict[str, str], timeo
     task_state = extract_task_state(frames) if frames else None
     tool_calls = extract_tool_calls(frames) if frames else []
     trace_events = collect_trace_events(frames) if frames else []
-    actual_query = extract_search_query(frames) if frames else None
     reference_check = validate_required_reference_reads(tool_calls)
 
     expected = case["expected"]
     if isinstance(expected, list):
+        search_query_candidates = extract_search_query_candidates(tool_calls)
+        actual_query = search_query_candidates[-1]["body"] if search_query_candidates else None
+        selected_search_candidate_index = None
+        selected_search_call_index = None
         tool_call_match = match_expected_tool_calls(expected, tool_calls)
         comparison = None
         passed = tool_call_match["passed"] and reference_check["passed"] and error is None
     else:
+        search_selection = select_best_search_query(expected, tool_calls)
+        actual_query = search_selection["actual_query"]
+        comparison = search_selection["comparison"]
+        search_query_candidates = search_selection["search_query_candidates"]
+        selected_search_candidate_index = search_selection["selected_search_candidate_index"]
+        selected_search_call_index = search_selection["selected_search_call_index"]
         tool_call_match = None
-        comparison = compare_queries(expected, actual_query)
         passed = comparison["overall_pass"] and reference_check["passed"] and error is None
 
     return {
@@ -1033,6 +1156,9 @@ def run_case(case: dict[str, Any], base_url: str, headers: dict[str, str], timeo
         "stream_timeout": stream_timeout,
         "expected_query": expected,
         "actual_query": actual_query,
+        "search_query_candidates": search_query_candidates,
+        "selected_search_candidate_index": selected_search_candidate_index,
+        "selected_search_call_index": selected_search_call_index,
         "comparison": comparison,
         "tool_call_match": tool_call_match,
         "reference_check": reference_check,
@@ -1295,6 +1421,9 @@ def format_test_report_entry(result: dict[str, Any]) -> dict[str, Any]:
         "stream_timeout": result.get("stream_timeout", False),
         "expected_query": result.get("expected_query"),
         "actual_query": result.get("actual_query"),
+        "search_query_candidates": result.get("search_query_candidates") or [],
+        "selected_search_candidate_index": result.get("selected_search_candidate_index"),
+        "selected_search_call_index": result.get("selected_search_call_index"),
         "tool_calls": result.get("tool_calls") or [],
     }
     if result.get("base_url") is not None:
@@ -1328,6 +1457,9 @@ def format_failed_test_entry(result: dict[str, Any]) -> dict[str, Any]:
         "comparison": result.get("comparison") or {},
         "expected_tool_calls": result.get("expected_query"),
         "actual_query": result.get("actual_query"),
+        "search_query_candidates": result.get("search_query_candidates") or [],
+        "selected_search_candidate_index": result.get("selected_search_candidate_index"),
+        "selected_search_call_index": result.get("selected_search_call_index"),
         "reference_check": result.get("reference_check") or {},
     }
     if result.get("base_url") is not None:
@@ -1354,6 +1486,7 @@ def build_case_error_result(case: dict[str, Any], error: Exception, duration_s: 
     else:
         comparison = {
             "query_match": 0.0,
+            "query_exact": False,
             "limit_match": False,
             "projected_fields_match": 0.0,
             "sort_match": False,
@@ -1376,6 +1509,9 @@ def build_case_error_result(case: dict[str, Any], error: Exception, duration_s: 
         "stream_timeout": False,
         "expected_query": expected,
         "actual_query": None,
+        "search_query_candidates": [],
+        "selected_search_candidate_index": None,
+        "selected_search_call_index": None,
         "comparison": comparison,
         "tool_call_match": tool_call_match,
         "reference_check": {

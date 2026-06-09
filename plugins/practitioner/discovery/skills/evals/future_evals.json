@@ -1,0 +1,41 @@
+[
+  {
+    "id": "FRS-019",
+    "description": "asset duplicate or similar lookup",
+    "user_prompt": "show me assets in the stock folder and check for duplicates. Only include assets in the /content/dam/frescopa/stock folder. https://author-p102255-e344380-cmstg.adobeaemcloud.com/",
+    "expected": {
+      "query": [
+        {
+          "term": {
+            "repositoryMetadata.repo:ancestors": [
+              "/content/dam/frescopa/stock"
+            ]
+          }
+        }
+      ],
+      "limit": 20,
+      "projectedFields": {
+        "includes": [
+          "repositoryMetadata.repo:name",
+          "repositoryMetadata.repo:path",
+          "assetMetadata.dc:title",
+          "repositoryMetadata.dc:format",
+          "repositoryMetadata.repo:createDate",
+          "repositoryMetadata.repo:createdBy",
+          "repositoryMetadata.repo:modifyDate",
+          "repositoryMetadata.repo:modifiedBy",
+          "repositoryMetadata.repo:size"
+        ],
+        "optionalIncludes": [
+          "repositoryMetadata.dam:sha1"
+        ]
+      }
+    },
+    "metadata": {
+      "skill": "content_discovery",
+      "content_type": "asset",
+      "test_type": "folder_browse",
+      "use_case": "asset duplicate or similar lookup"
+    }
+  }
+]

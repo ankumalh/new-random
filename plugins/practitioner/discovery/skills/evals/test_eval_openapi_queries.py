@@ -94,7 +94,7 @@ class EvalOpenApiQueriesTests(unittest.TestCase):
             ["old-running", "created-container", "exited-container"],
         )
 
-    def test_extracts_last_successful_search_post_from_nested_tool_calls(self):
+    def test_extracts_successful_search_post_candidates_from_nested_tool_calls(self):
         frames = [
             {
                 "result": {
@@ -146,16 +146,23 @@ class EvalOpenApiQueriesTests(unittest.TestCase):
             },
         ]
 
-        actual = self.eval_module.extract_search_query(frames)
         calls = self.eval_module.extract_tool_calls(frames)
+        candidates = self.eval_module.extract_search_query_candidates(calls)
 
         self.assertEqual(
-            actual,
-            {
-                "query": [{"match": {"text": "adventure", "mode": "HYBRID"}}],
-                "limit": 5,
-            },
+            [candidate["body"] for candidate in candidates],
+            [
+                {
+                    "query": [{"term": {"old": ["value"]}}],
+                    "limit": 1,
+                },
+                {
+                    "query": [{"match": {"text": "adventure", "mode": "HYBRID"}}],
+                    "limit": 5,
+                },
+            ],
         )
+        self.assertEqual([candidate["tool_call_index"] for candidate in candidates], [0, 1])
         self.assertEqual(len(calls), 2)
         self.assertEqual(calls[-1]["tool"], "api_request")
         self.assertEqual(calls[-1]["method"], "POST")
@@ -164,6 +171,134 @@ class EvalOpenApiQueriesTests(unittest.TestCase):
         self.assertIsInstance(calls[-1]["input"], dict)
         self.assertEqual(calls[-1]["input"]["method"], "POST")
         self.assertEqual(calls[-1]["input"]["path"], "/adobe/assets/search")
+
+    def test_selects_best_matching_search_post_instead_of_last_retry(self):
+        expected = {
+            "query": [
+                {"term": {"repositoryMetadata.repo:ancestors": ["/content/dam/frescopa/campaigns"]}},
+                {"range": {"repositoryMetadata.repo:createDate": {"gte": "2026-01-01T00:00:00.000Z"}}},
+                {"term": {"assetMetadata.dam:status": ["approved"]}},
+                {"match": {"text": "video/", "fields": ["repositoryMetadata.dc:format"], "operator": "startsWith"}},
+            ],
+            "limit": 20,
+            "projectedFields": {
+                "includes": [
+                    "repositoryMetadata.repo:name",
+                    "repositoryMetadata.repo:path",
+                    "assetMetadata.dc:title",
+                    "repositoryMetadata.dc:format",
+                ]
+            },
+        }
+        calls = [
+            {
+                "tool": "api_request",
+                "method": "POST",
+                "path": "https://author.example.com/adobe/assets/search?allowUnsafeSearch=true",
+                "status": "passed",
+                "input": {
+                    "method": "POST",
+                    "path": "https://author.example.com/adobe/assets/search?allowUnsafeSearch=true",
+                    "body": json.dumps(expected),
+                },
+                "result": json.dumps({"status_code": 200, "body": {"hits": {"results": []}}, "error": None}),
+            },
+            {
+                "tool": "api_request",
+                "method": "POST",
+                "path": "https://author.example.com/adobe/assets/search?allowUnsafeSearch=true",
+                "status": "passed",
+                "input": {
+                    "method": "POST",
+                    "path": "https://author.example.com/adobe/assets/search?allowUnsafeSearch=true",
+                    "body": json.dumps(
+                        {
+                            "query": [
+                                {"term": {"repositoryMetadata.repo:ancestors": ["/content/dam/frescopa/campaigns"]}},
+                                {
+                                    "match": {
+                                        "text": "video/",
+                                        "fields": ["repositoryMetadata.dc:format"],
+                                        "operator": "startsWith",
+                                    }
+                                },
+                                {"term": {"assetMetadata.dam:status": ["approved"]}},
+                            ],
+                            "limit": 20,
+                            "projectedFields": expected["projectedFields"],
+                        }
+                    ),
+                },
+                "result": json.dumps({"status_code": 200, "body": {"hits": {"results": []}}, "error": None}),
+            },
+        ]
+
+        selection = self.eval_module.select_best_search_query(expected, calls)
+
+        self.assertEqual(selection["actual_query"], expected)
+        self.assertEqual(selection["selected_search_call_index"], 0)
+        self.assertEqual(selection["comparison"]["query_match"], 1.0)
+        self.assertEqual(len(selection["search_query_candidates"]), 2)
+
+    def test_search_query_candidates_ignore_http_failed_search_results(self):
+        calls = [
+            {
+                "tool": "api_request",
+                "method": "POST",
+                "path": "https://author.example.com/adobe/assets/search",
+                "status": "passed",
+                "input": {
+                    "method": "POST",
+                    "path": "https://author.example.com/adobe/assets/search",
+                    "body": json.dumps({"query": [{"match": {"text": "dropped"}}], "limit": 20}),
+                },
+                "result": json.dumps({"status_code": 403, "error": "Access denied"}),
+            },
+            {
+                "tool": "api_request",
+                "method": "POST",
+                "path": "https://author.example.com/adobe/assets/search",
+                "status": "passed",
+                "input": {
+                    "method": "POST",
+                    "path": "https://author.example.com/adobe/assets/search",
+                    "body": json.dumps({"query": [{"match": {"text": "kept"}}], "limit": 20}),
+                },
+                "result": json.dumps({"status_code": 200, "error": None}),
+            },
+        ]
+
+        candidates = self.eval_module.extract_search_query_candidates(calls)
+
+        self.assertEqual(len(candidates), 1)
+        self.assertEqual(candidates[0]["body"]["query"], [{"match": {"text": "kept"}}])
+        self.assertEqual(candidates[0]["tool_call_index"], 1)
+
+    def test_search_query_candidates_preserve_future_top_level_body_fields(self):
+        calls = [
+            {
+                "tool": "api_request",
+                "method": "POST",
+                "path": "https://author.example.com/adobe/assets/search",
+                "status": "passed",
+                "input": {
+                    "method": "POST",
+                    "path": "https://author.example.com/adobe/assets/search",
+                    "body": json.dumps(
+                        {
+                            "query": [{"match": {"text": "coffee"}}],
+                            "limit": 20,
+                            "rankingStrategy": "usageFrequency",
+                        }
+                    ),
+                },
+                "result": json.dumps({"status_code": 200, "error": None}),
+            }
+        ]
+
+        candidates = self.eval_module.extract_search_query_candidates(calls)
+
+        self.assertEqual(candidates[0]["body"]["rankingStrategy"], "usageFrequency")
 
     def test_extracts_search_post_when_successful_trace_has_no_completed_status(self):
         frames = [
@@ -386,6 +521,97 @@ class EvalOpenApiQueriesTests(unittest.TestCase):
         self.assertEqual(comparison["query_match"], 1.0)
         self.assertEqual(comparison["missing_clauses"], [])
         self.assertEqual(comparison["extra_clauses"], [])
+
+    def test_extra_actual_clause_fails_strict_query_equality(self):
+        expected = {
+            "query": [
+                {"term": {"repositoryMetadata.repo:ancestors": ["/content/dam/agent-test"]}},
+            ],
+            "limit": 5,
+        }
+        actual = {
+            "query": [
+                {"term": {"repositoryMetadata.repo:ancestors": ["/content/dam/agent-test"]}},
+                {"term": {"assetMetadata.dam:status": ["approved"]}},
+            ],
+            "limit": 5,
+        }
+
+        comparison = self.eval_module.compare_queries(expected, actual)
+
+        self.assertFalse(comparison["overall_pass"])
+        self.assertFalse(comparison["query_exact"])
+        self.assertEqual(comparison["missing_clauses"], [])
+        self.assertEqual(len(comparison["extra_clauses"]), 1)
+
+    def test_exact_query_match_sets_query_exact_true(self):
+        expected = {
+            "query": [
+                {"term": {"repositoryMetadata.repo:ancestors": ["/content/dam/agent-test"]}},
+                {"term": {"assetMetadata.dam:status": ["approved"]}},
+            ],
+            "limit": 5,
+        }
+        actual = {
+            "query": [
+                {"term": {"assetMetadata.dam:status": ["approved"]}},
+                {"term": {"repositoryMetadata.repo:ancestors": ["/content/dam/agent-test"]}},
+            ],
+            "limit": 5,
+        }
+
+        comparison = self.eval_module.compare_queries(expected, actual)
+
+        self.assertTrue(comparison["query_exact"])
+        self.assertTrue(comparison["overall_pass"])
+
+    def test_field_less_text_match_is_token_order_and_case_insensitive(self):
+        expected = {"query": [{"match": {"text": "Hero Coffee Fall", "mode": "HYBRID"}}], "limit": 5}
+        actual = {"query": [{"match": {"text": "fall coffee hero", "mode": "HYBRID"}}], "limit": 5}
+
+        comparison = self.eval_module.compare_queries(expected, actual)
+
+        self.assertTrue(comparison["overall_pass"])
+        self.assertTrue(comparison["query_exact"])
+        self.assertEqual(comparison["extra_clauses"], [])
+
+    def test_field_less_text_match_is_count_sensitive_no_dedup(self):
+        expected = {"query": [{"match": {"text": "coffee coffee", "mode": "HYBRID"}}], "limit": 5}
+        actual = {"query": [{"match": {"text": "coffee", "mode": "HYBRID"}}], "limit": 5}
+
+        comparison = self.eval_module.compare_queries(expected, actual)
+
+        self.assertFalse(comparison["overall_pass"])
+
+    def test_field_less_text_match_mode_must_match_exactly(self):
+        expected = {"query": [{"match": {"text": "lifestyle", "mode": "HYBRID"}}], "limit": 5}
+        actual = {"query": [{"match": {"text": "lifestyle", "mode": "FULLTEXT"}}], "limit": 5}
+
+        comparison = self.eval_module.compare_queries(expected, actual)
+
+        self.assertFalse(comparison["overall_pass"])
+
+    def test_field_scoped_match_text_is_case_sensitive(self):
+        expected = {
+            "query": [{"match": {"text": "Houseblend", "fields": ["repositoryMetadata.repo:name"]}}],
+            "limit": 5,
+        }
+        actual = {
+            "query": [{"match": {"text": "houseblend", "fields": ["repositoryMetadata.repo:name"]}}],
+            "limit": 5,
+        }
+
+        comparison = self.eval_module.compare_queries(expected, actual)
+
+        self.assertFalse(comparison["overall_pass"])
+
+    def test_term_value_is_case_sensitive(self):
+        expected = {"query": [{"term": {"assetMetadata.dam:status": ["Approved"]}}], "limit": 5}
+        actual = {"query": [{"term": {"assetMetadata.dam:status": ["approved"]}}], "limit": 5}
+
+        comparison = self.eval_module.compare_queries(expected, actual)
+
+        self.assertFalse(comparison["overall_pass"])
 
     def test_limit_mismatch_is_informational_and_does_not_gate_pass(self):
         expected = {

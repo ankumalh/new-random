@@ -1,6 +1,7 @@
 import importlib.util
 import io
 import json
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -32,11 +33,30 @@ class FakeResponse:
 class RefreshImsTokenTests(unittest.TestCase):
     def setUp(self):
         self.module = load_module()
+        self.tempdir = tempfile.TemporaryDirectory()
+        temp_path = Path(self.tempdir.name)
         self._env_backup = {
             key: __import__("os").environ.get(key)
-            for key in ("IMS_CLIENT_ID", "IMS_CLIENT_SECRET", "IMS_SCOPES", "IMS_TOKEN_URL")
+            for key in (
+                "IMS_CLIENT_ID",
+                "IMS_CLIENT_SECRET",
+                "IMS_SCOPES",
+                "IMS_TOKEN_URL",
+                "IMS_TOKEN_CACHE",
+                "IMS_CONFIG",
+                "AEM_IMS_CLIENT_ID",
+                "AEM_IMS_CLIENT_SECRET",
+                "AEM_IMS_SCOPES",
+                "AEM_IMS_TOKEN_URL",
+                "AEM_IMS_TOKEN_CACHE",
+                "AEM_IMS_CONFIG",
+            )
         }
         self.os = __import__("os")
+        for key in self._env_backup:
+            self.os.environ.pop(key, None)
+        self.os.environ["IMS_TOKEN_CACHE"] = str(temp_path / "token.json")
+        self.os.environ["IMS_CONFIG"] = str(temp_path / "console.json")
 
     def tearDown(self):
         for key, value in self._env_backup.items():
@@ -44,6 +64,7 @@ class RefreshImsTokenTests(unittest.TestCase):
                 self.os.environ.pop(key, None)
             else:
                 self.os.environ[key] = value
+        self.tempdir.cleanup()
 
     def _set_creds(self):
         self.os.environ["IMS_CLIENT_ID"] = "client-123"
@@ -77,8 +98,7 @@ class RefreshImsTokenTests(unittest.TestCase):
         self.os.environ.pop("IMS_CLIENT_SECRET", None)
         with self.assertRaises(self.module.TokenError) as ctx:
             self.module.mint_token()
-        self.assertIn("IMS_CLIENT_ID", str(ctx.exception))
-        self.assertIn("IMS_CLIENT_SECRET", str(ctx.exception))
+        self.assertIn("Missing config", str(ctx.exception))
 
     def test_mint_token_missing_access_token_raises(self):
         self._set_creds()
@@ -95,11 +115,51 @@ class RefreshImsTokenTests(unittest.TestCase):
             self.module.urllib.request.urlopen = original
 
     def test_resolve_scopes_defaults_and_override(self):
+        self._set_creds()
         self.os.environ.pop("IMS_SCOPES", None)
-        self.assertEqual(self.module.resolve_scopes(), " ".join(self.module.DEFAULT_SCOPES))
+        self.assertEqual(
+            self.module.resolve_scopes(),
+            " ".join(self.module.PREFERRED_SCOPE_ORDER),
+        )
 
         self.os.environ["IMS_SCOPES"] = "openid, AdobeID  aem.folders"
         self.assertEqual(self.module.resolve_scopes(), "openid AdobeID aem.folders")
+
+    def test_load_console_credential_reads_oauth_scopes(self):
+        config_path = Path(self.os.environ["IMS_CONFIG"])
+        config_path.write_text(
+            json.dumps(
+                {
+                    "project": {
+                        "org": {"ims_org_id": "org-123@AdobeOrg"},
+                        "workspace": {
+                            "details": {
+                                "credentials": [
+                                    {
+                                        "oauth_server_to_server": {
+                                            "client_id": "console-client",
+                                            "client_secrets": ["console-secret"],
+                                            "scopes": [
+                                                "asset_compute",
+                                                "read_organizations",
+                                            ],
+                                        }
+                                    }
+                                ]
+                            }
+                        },
+                    }
+                }
+            ),
+            encoding="utf-8",
+        )
+
+        credential = self.module.load_console_credential()
+
+        self.assertEqual(credential["client_id"], "console-client")
+        self.assertEqual(credential["client_secret"], "console-secret")
+        self.assertEqual(credential["ims_org_id"], "org-123@AdobeOrg")
+        self.assertEqual(credential["scopes"], ["asset_compute", "read_organizations"])
 
     def test_main_stdout_token_prints_only_token(self):
         self._set_creds()

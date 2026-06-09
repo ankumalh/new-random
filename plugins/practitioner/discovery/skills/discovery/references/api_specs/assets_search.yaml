@@ -225,7 +225,7 @@ components:
           facets:
             type: array
             maxItems: 2
-            description: Facet requests for dc:format and dam:assetStatus metadata fields
+            description: Facet requests for dc:format and status metadata fields. Use assetMetadata.dam:status for author approval status, and assetMetadata.dam:assetStatus for delivery status.
             example:
             - type: CATEGORY
               field: repositoryMetadata.dc:format
