@@ -26,7 +26,7 @@ Do not use any other AO startup or benchmark command.
 - A successful HTTP 200 response from both health endpoints is sufficient startup confirmation.
 - Do not tail, poll, or analyze AO server logs after the health endpoints succeed.
 - Inspect AO terminal output only if a health check fails, a server exits before health succeeds, or you need to stop the server cleanly. Use only the minimum output needed to record startup success, startup failure, stop status, or an `environment_issue`.
-- Do not use AO runtime logs for main-agent failure analysis. Log investigation belongs to the explorer subagents.
+- Do not use AO runtime logs for main-agent failure analysis. Log investigation belongs to the single failure-analysis editing subagent.
 
 ## Eval Completion Waiting
 
@@ -37,16 +37,17 @@ Do not use any other AO startup or benchmark command.
 - While the eval process is still running, do not repeatedly read eval output, poll process status, inspect running eval status, or inspect AO logs.
 - After the eval process exits, inspect only the eval stdout and generated result files needed to continue the loop.
 
-## Mandatory Failure-Analysis Subagents
+## Mandatory Single Failure-Analysis Editing Subagent
 
-- Do not perform detailed failure analysis in the main agent before deploying subagents.
-- After reading `failed_tests.json`, immediately partition the failures into up to 5 balanced subsets and spawn failure-analysis subagents using `agent_type="explorer"`.
-- Use at most 5 concurrent explorer subagents for failure analysis. If the subagent dispatch tool supports `max_parallel`, set `max_parallel=5`.
-- Do not set a model override; each explorer must inherit the main agent's model.
-- Give each explorer instruction to read the subagent prompt (plugins/practitioner/discovery/skills/evals/autoresearch/subagent_prompt.md), analyze only its assigned failures, and inspect any relevant AO/eval logs or traces needed for those failures.
-- The main agent should read only the explorers' returned summaries, classifications, and recommendations. Do not duplicate their log-heavy investigation in the main thread.
-- If there is exactly one failure, still spawn one explorer. Skip subagents only when `failed_tests.json` has no failures.
-- The main agent's analysis must consolidate and validate subagent recommendations; it must not replace the subagent analysis step.
+- Do not perform detailed failure analysis or failure-driven edits in the main agent before deploying the subagent.
+- After reading `failed_tests.json`, spawn exactly one failure-analysis editing subagent using `agent_type="worker"` and give it all failures.
+- Do not partition failures across multiple subagents.
+- Do not use `agent_type="explorer"` because the subagent must be able to edit files.
+- If `agent_type="worker"` is unavailable, stop and report the blocker instead of using explorer agents.
+- Do not set a model override; the subagent must inherit the main agent's model.
+- Give the subagent instruction to read `plugins/practitioner/discovery/skills/evals/autoresearch/subagent_prompt.md`, analyze all failures from `failed_tests.json`, inspect any relevant AO/eval logs or traces needed for those failures, apply only allowed generic edits, and return its classifications, changed files, rationale, risks, and verification focus.
+- The main agent should read the subagent's returned summary and inspect its diff for policy compliance. Do not duplicate the subagent's log-heavy failure investigation in the main thread.
+- If there is exactly one failure, still spawn the single editing subagent. Skip the subagent only when `failed_tests.json` has no failures.
 
 ## Scope
 
@@ -54,44 +55,12 @@ Do not use any other AO startup or benchmark command.
 - Optimize DAM asset discovery behavior only.
 - Non-asset failures are out of scope and must be recorded in `plugins/practitioner/discovery/skills/evals/autoresearch/contested_tests.md`.
 
-## Allowed Edits
+## Edit Responsibility
 
-You may edit these existing files:
-
-- `plugins/practitioner/discovery/skills/discovery/SKILL.md`
-- `plugins/practitioner/discovery/skills/discovery/references/assets.md`
-- `plugins/practitioner/discovery/skills/discovery/references/asset_mime_types.md`
-- `plugins/practitioner/discovery/skills/discovery/references/retry_strategies.md`
-- `plugins/practitioner/discovery/skills/evals/autoresearch/contested_tests.md`
-
-You may create new asset reference Markdown files only when all of these are true:
-
-- The new file is under `plugins/practitioner/discovery/skills/discovery/references/`.
-- The filename is specific to a reusable asset-search topic, for example `asset_date_filters.md` or `asset_metadata_fields.md`.
-- The file is Markdown only.
-- The file does not live under `references/api_specs/`.
-- The guidance is generic and not derived from a single benchmark case.
-- The new file is linked from `SKILL.md`, `assets.md`, or another already-read asset reference so the runtime has a clear path to use it.
-
-You may also split an existing asset reference Markdown file into multiple topic-specific asset reference Markdown files when all of these are true:
-
-- The split files remain under `plugins/practitioner/discovery/skills/discovery/references/`.
-- The split files do not live under `references/api_specs/`.
-- The split improves reuse, readability, or selective loading for generic asset-search guidance.
-- The original file or another already-read asset reference links to the split files so the runtime has a clear path to use them.
-- The split does not remove required guidance from the path the skill already reads before asset searches.
-
-## Forbidden Edits
-
-Do not edit:
-
-- `plugins/practitioner/discovery/skills/evals/query_corpus.openapi.json`
-- `plugins/practitioner/discovery/skills/evals/eval_results.json`, except as generated by the eval command
-- `plugins/practitioner/discovery/skills/evals/failed_tests.json`, except as generated by the eval command
-- `plugins/practitioner/discovery/skills/evals/test_*.py`
-- `plugins/practitioner/discovery/skills/evals/eval_openapi_queries.py`
-- `plugins/practitioner/discovery/skills/discovery/references/api_specs/*.yaml`
-- Any benchmark, corpus, oracle, schema, generated result, or harness file
+- The failure-analysis editing subagent owns all failure-driven skill/reference edits and `contested_tests.md` updates.
+- The main agent may update local generated run state in `plugins/practitioner/discovery/skills/evals/autoresearch/run_history.md`.
+- The main agent must not make fallback skill/reference edits after the subagent returns. If the subagent cannot produce a compliant generic edit, record the blocker or contested issue and continue according to the loop.
+- The subagent prompt is the source of truth for allowed edits, forbidden edits, hard anti-overfit rules, and contested-test entry format.
 
 ## Git Rules
 
@@ -146,16 +115,12 @@ After the browser handoff is ready, notify the user in Codex to update the curre
 7. Read `eval_results.json` and `failed_tests.json`.
 8. Compute the current score and compare it to the best prior score from `run_history.md`.
 9. Append a `run_history.md` entry for this benchmark run.
-10. Before detailed failure analysis, partition all failures from `failed_tests.json` into up to 5 balanced subsets and spawn up to 5 explorer subagents as described in Mandatory Failure-Analysis Subagents.
-11. Consolidate subagent recommendations.
-12. Classify each failure using the subagent findings plus direct validation:
-   - `skill_gap`: fixable by generic asset-search guidance in allowed skill/reference files.
-   - `eval_oracle_issue`: expected behavior is wrong, impossible, too narrow, contradictory, non-asset, or would require overfitting.
-   - `harness_issue`: evaluator, extraction, scoring, or trace-matching issue.
-   - `environment_issue`: timeout, auth, unstable AEM data, sandbox/container, or service failure.
-13. Apply only generic skill/reference changes that improve asset-search behavior.
-14. Write every `eval_oracle_issue` to `plugins/practitioner/discovery/skills/evals/autoresearch/contested_tests.md`. Also record non-asset, `harness_issue`, and `environment_issue` cases there when they prevent a fair skill fix.
-15. Run a hardcoding and genericity audit before rerunning eval.
+10. Before detailed failure analysis, spawn the single failure-analysis editing subagent as described in Mandatory Single Failure-Analysis Editing Subagent.
+11. Wait for the subagent to complete its failure analysis, allowed generic edits, and contested-test updates.
+12. Inspect the subagent's returned summary and the git diff for changed files, classifications, rationale, risks, and compliance with the subagent prompt. Do not redo the subagent's detailed failure analysis.
+13. If the subagent reports no generic edit path, preserve valid `contested_tests.md` updates, append notes to `run_history.md`, and continue until the loop budget ends or a new generic path is available.
+14. Run a hardcoding and genericity audit before rerunning eval.
+15. Verify that only files allowed by the subagent prompt changed, apart from generated eval outputs and `run_history.md`.
 16. Rerun the benchmark command and wait for `eval_openapi_queries.py` process completion as described in Eval Completion Waiting.
 17. Perform the Docker Sandbox Cleanup.
 18. If the rerun fails due to an expired IMS token, follow the IMS Token Expiry section before retrying the benchmark.
@@ -171,15 +136,9 @@ After the browser handoff is ready, notify the user in Codex to update the curre
     - append reverted-change notes to `run_history.md`
 22. Continue until the loop budget ends or no generic improvement path remains.
 
-## Hard Anti-Overfit Rules
+## Hardcoding And Genericity Audit
 
-- Do not add failed test IDs to skill or reference guidance.
-- Do not paste exact failed prompts into skill or reference guidance.
-- Do not add exact tenant URLs, exact benchmark folder names, exact brand names, or exact expected JSON bodies as rules.
-- Do not add a rule that only explains one failed case.
-- Every edit must be phrased as a generic asset-search instruction.
-- Every applied fix must have a rationale explaining why it generalizes beyond the failed tests.
-- If a case cannot be fixed generically, record it in `contested_tests.md` instead of changing the skill.
+Before every rerun and before any commit, audit the subagent's diff against the hard anti-overfit rules in `plugins/practitioner/discovery/skills/evals/autoresearch/subagent_prompt.md`.
 
 ## Pre-Commit Audit Checklist
 
@@ -195,12 +154,4 @@ After the browser handoff is ready, notify the user in Codex to update the curre
 
 ## contested_tests.md Entry Format
 
-```md
-## <test id>
-
-Category: <eval_oracle_issue | harness_issue | environment_issue | out_of_scope_non_asset>
-Prompt summary: <brief paraphrase>
-Issue: <specific reason this should not drive a skill edit>
-Why not fixed in skill: <why a generic asset-search rule would be wrong or impossible>
-Suggested corpus/harness action: <recommended follow-up>
-```
+Use the entry format defined in `plugins/practitioner/discovery/skills/evals/autoresearch/subagent_prompt.md`.

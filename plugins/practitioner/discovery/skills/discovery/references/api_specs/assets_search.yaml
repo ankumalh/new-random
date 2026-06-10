@@ -475,6 +475,8 @@ components:
             - 8
             - 8
             tiff:Orientation: 1
+            tiff:ImageLength: 780
+            tiff:ImageWidth: 1000
             xmp:CreateDate: '2016-08-09T00:00:00.000Z'
             xmp:CreatorTool: Adobe Photoshop CC 2019 (Macintosh)
             xmp:ModifyDate: '2019-11-21T22:02:22.000Z'
@@ -491,8 +493,6 @@ components:
             repo:path: /content/dam/city.jpeg
             repo:size: 338049
             repo:version: oak:1.0::ci:y7ngaf96th56jt62awk8xkoa37c572fe
-            tiff:imageLength: 780
-            tiff:imageWidth: 1000
             repo:repositoryId: author-p12345-e123456.adobeaemcloud.com
             repo:ancestors:
             - urn:aaid:aem:abcd1234-ab12-ab12-ab12-abcdef123456
@@ -652,14 +652,6 @@ components:
           type: string
           description: A UUID that refers to the current repository version of the asset
           readOnly: true
-        tiff:imageLength:
-          type: integer
-          description: The number of rows of pixels in the image.
-          readOnly: true
-        tiff:imageWidth:
-          type: integer
-          description: The number of columns in the image, i.e., the number of pixels per row.
-          readOnly: true
         repo:repositoryId:
           $ref: '#/components/schemas/RepositoryId'
         repo:ancestors:
@@ -766,8 +758,6 @@ components:
         repo:path: /content/dam/city.jpeg
         repo:size: 338049
         repo:version: oak:1.0::ci:y7ngaf96th56jt62awk8xkoa37c572fe
-        tiff:imageLength: 780
-        tiff:imageWidth: 1000
         repo:repositoryId: author-p12345-e123456.adobeaemcloud.com
         repo:ancestors:
         - urn:aaid:aem:abcd1234-ab12-ab12-ab12-abcdef123456
@@ -856,6 +846,14 @@ components:
         tiff:Orientation:
           type: number
           description: The orientation of the image with respect to the rows and columns.
+        tiff:ImageLength:
+          type: integer
+          description: The number of rows of pixels in the image.
+          readOnly: true
+        tiff:ImageWidth:
+          type: integer
+          description: The number of columns in the image, i.e., the number of pixels per row.
+          readOnly: true
         xmp:CreateDate:
           type: string
           format: date-time
