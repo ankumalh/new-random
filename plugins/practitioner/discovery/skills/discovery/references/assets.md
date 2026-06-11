@@ -7,7 +7,7 @@ Use this guide only after the request is classified as DAM asset search.
 ## Runtime Flow
 
 1. Require an AEM author URL before any AEM API call.
-2. Run the three mandatory Phase 2 setup calls from `SKILL.md` for every asset request: tag search, custom schema metadata, and searchable properties. Even structural-only reports and audits need these calls so tenant-defined metadata dimensions can be resolved before final body construction.
+2. Run the three mandatory Phase 2 setup calls from `SKILL.md` for every asset request: tag search, custom schema metadata, and searchable properties. Even structural-only reports and audits need these calls so tenant-defined metadata labels can be resolved before final body construction.
 3. Read this file, then read `/.ao/skills/discovery/references/api_specs/assets_search.yaml`.
 4. Build and execute the final request as `POST <author-url>/adobe/assets/search?allowUnsafeSearch=true` with a JSON body that follows the current OpenAPI schema. Always include `?allowUnsafeSearch=true` as a query parameter. Do not detour into repo exploration or other skills after asset classification.
 5. Apply post-processing for capabilities that are not native OpenAPI query clauses.
@@ -33,9 +33,27 @@ Extract the request into:
 - `display_fields`: extra metadata to show.
 - `projected_fields`: response restriction only when the user explicitly asks for only/just specific fields.
 
-Build semantic text from the user's surviving content terms after routing paths, status, MIME/media words, dates, sizes, dimensions, and display/reporting words to structured handling. Treat independent concepts as AND and explicit alternatives as OR within the relevant clause. Do not invent synonyms, hidden domain terms, unstated action verbs, or tag/custom-field values. Copy surviving words into the text exactly as the user wrote them — keep their singular/plural form and spelling. Preserve concrete action verbs inside visual phrases. The Phase 2 resolver `match_query` is built per `SKILL.md` from the raw user request (only stop words, request verbs, the URL, and path/folder scope removed), so it is broader than the final `HYBRID` text and still carries business/metadata dimensions and their state words. Do not reuse the resolver `match_query` as the final text; build the final text with the rules in this file. If `SKILL.md` requires a generic setup-only `match_query` because no final semantic text remains, do not reuse that generic probe in the final search body. For filename-like tokens, follow the filename-like asset handling below before assigning them to a structured filename filter.
+Build semantic text from the user's surviving content terms after routing paths, status, MIME/media words, dates, sizes, dimensions, and display/reporting words to structured handling. Treat independent concepts as AND and explicit alternatives as OR within the relevant clause. Do not invent synonyms, hidden domain terms, unstated action verbs, or tag/custom-field values. Copy surviving words into the text exactly as the user wrote them — keep their singular/plural form and spelling. Preserve concrete action verbs inside visual phrases. The Phase 2 resolver `match_query` is built per `SKILL.md` from the raw user request (only stop words, request verbs, the URL, and path/folder scope removed), so it is broader than the final `HYBRID` text and still carries business/metadata labels and their values. Do not reuse the resolver `match_query` as the final text; build the final text with the rules in this file. If `SKILL.md` requires a generic setup-only `match_query` because no final semantic text remains, do not reuse that generic probe in the final search body. For filename-like tokens, follow the filename-like asset handling below before assigning them to a structured filename filter.
 
-For creative or visual discovery, keep `HYBRID` text concise and concrete: subject, action, object/place, named campaign/product/theme, and essential style cues. Drop request filler, broad quality/business-context words, unnamed launch/refresh phrasing, and path-only folder terms unless they are the main distinguishing concept. Keep mood/style adjectives when they are the primary distinguishing style or directly modify the surviving scene; drop secondary atmosphere words when a concrete subject/action/place phrase already carries the intent. After routing a broad media filter, apply two text rules: (1) Specific asset-form words such as logo, icon, banner, packaging, and label are content, not format — always keep them in the text and never map them to a MIME filter. (2) Generic media nouns such as asset, image, photo, picture, shot, video, and document leave the text once the format filter is routed — unless the only remaining word would be a style adjective such as artistic, promotional, or creative; then keep the media noun so the text is not a lone adjective. When a category word such as campaign, report, policy, or brief is attached to a named title, keep the full phrase in the text: "the Spring Fling campaign" stays `Spring Fling campaign`, not just `Spring Fling`. When the user gives numeric width or height values, shape and orientation words such as square, landscape, or portrait are already covered by those numbers: drop the word entirely — no text match, no tag, no extra clause.
+For creative or visual discovery, keep `HYBRID` text concise and concrete.
+
+KEEP in the text:
+
+- subject, action, object/place.
+- named campaign/product/theme. When a category word such as campaign, report, policy, or brief is attached to a named title, keep the full phrase: "the Spring Fling campaign" stays `Spring Fling campaign`, not just `Spring Fling`.
+- style adjectives that describe what the asset looks like, when they are the primary distinguishing style or directly modify the surviving scene.
+- asset-form words such as logo, icon, banner, packaging, and label. These are content, not format — never map them to a MIME filter.
+
+DROP — never into text, never into filters:
+
+- request filler and broad quality/business-context words.
+- secondary atmosphere words when a concrete subject/action/place phrase already carries the intent.
+- quality adjectives that only praise technical quality (print-ready, crisp, pristine). They become a width/height filter only when the user gives a numeric threshold.
+- business event/process words with no proper name attached (rollout, redesign, kickoff). They say when or why the asset is needed, not what it shows. When the event has a name, keep the name and drop the event word: "<Name> rollout" keeps `<Name>`; "last quarter's rollout" keeps only the date filter.
+- shape and orientation words such as square, landscape, or portrait when the user gives numeric width or height values — no text match, no tag, no extra clause.
+- path-only folder terms, unless they are the main distinguishing concept.
+
+MEDIA NOUNS: generic media nouns such as asset, image, photo, picture, shot, video, and document are format intent. Route them to the format filter and remove them from the text. Exception: if removal would leave only a style adjective as the whole text, keep the adjective and the media noun together — the text is never a lone adjective and never emptied while a style adjective remains.
 
 Only route a term to `asset_filters.path` when the user supplies an explicit `/content/dam/...` path or clear folder/location wording such as "in the X folder", "under X", "inside X", or "from X folder". Theme phrases such as "artistic images", "stock photos", or named campaigns/products stay semantic unless the user makes them a folder/location constraint.
 
@@ -54,22 +72,42 @@ Structural-only examples include:
 
 ## Tags And Custom Fields
 
+A **label** is a metadata property the user names: a status, lifecycle stage, rights/compliance flag, quality flag, count, score, or category. A **value** is what the user wants that property to be. A value can be an adjective ("archived"), a noun naming a condition or problem ("conflict", "infringement"), a question ("is this archived?"), or a negation ("not reviewed"). All of these are value conditions, not display requests.
+
 - Use tag candidates only when the tag title fully covers the user phrase. Standard tags map to `assetMetadata.cq:tags`; prefer them over tag-type custom fields.
 - Use a tag filter when Phase 2 returns a safe full-cover tag for the requested concept, including direct "tagged with X" wording. A folder/path ancestor does not substitute for a safe resolved tag when the user's prose names a campaign, product, policy, report, or theme as the object of discovery, selection, recommendation, latest, published, or readiness work. If no safe tag is found, do not substitute generic tag presence; keep X as concise `HYBRID` text, or drop it when X is only folder scope.
 - Project `assetMetadata.cq:tags` only for positive tag display/verification requests. Do not project raw tags for tag counts, broad tagging audits, organization checks, or unresolved "tagged for X" phrasing unless the user asks to show/list/inspect tag values.
 - Keep named governance, policy, report, campaign, product, or creative titles in Phase 2 when unresolved. Never synthesize tenant tag IDs. If no safe full-cover tag is discovered, keep the title as concise `HYBRID` text or use known structural filters.
-- Custom-field resolver output identifies fields, not values. Exact custom-field routing requires explicit field intent, `field=value` wording, or a safely resolved nearby value tied to the field. When the user names a dimension whose words match a resolved field's label and also gives a state or value word for it (for example "any <dimension> failures"), that is explicit field intent: add an exact `term` on the resolved field with the user's state/value word and include the field in projection. Do not turn natural campaign or product titles into exact custom-field filters solely because generic fields such as campaign name or campaign tag were discovered.
+
+### Resolved Custom Fields: Filter Or Project
+
+When Phase 2 resolves a field that matches the user's requested label, pick exactly one row:
+
+| User's wording about that label | Query clause | Project the field? |
+|---|---|---|
+| gives or implies a value | exact `term` with that value | yes |
+| asks whether it is set / populated | `exists` | yes |
+| says it is missing / empty / not set | `not` + `exists` | no |
+| only asks to see / show / include it | none | yes |
+
+- **Hard rule:** if a value is present, the `term` clause is mandatory. Projecting the field without filtering, using `exists` instead of the value, raising `limit`, or adding a sort to inspect values manually are all wrong answers to a value condition.
+- **Check questions:** "is/are X <value>?", "check whether/for <value> Y", and "any <value> items?" are value conditions, not display requests. Answer them by running the search with the value `term`: non-empty results mean yes and list the matches; 0 results mean no. Do not answer a check question by retrieving unfiltered results and reading the field.
+- **One clause per value:** the value becomes exactly one `term` clause on the chosen field. Do not OR it with `exists`/`not exists` branches on the same field and do not add a presence check alongside it unless the user separately asks about unset values.
+- **Value rule:** the user's word itself is the value. Normalize it to a stored-token form: lowercase, base/singular form, hyphens joining a multi-word value. If the label is numeric (a count or score), use a JSON number, and when the value expresses absence or negation the value is `0`. The hook does not return allowed values, so never drop the filter because the user did not quote an exact stored value — pick the closest token; Level 1 retry corrects it on 0 results (see `retry_strategies.md`).
+- **Field choice:** when more than one resolved field could store the value, choose the field whose label or description describes the kind of value the user gave. If no resolved field plausibly stores it, keep the value as concise `HYBRID` text instead of guessing a field.
+
+Guardrails:
+
+- Do not turn natural campaign or product titles into exact custom-field filters solely because generic fields such as campaign name or campaign tag were discovered; named titles follow the tag rules above.
 - Resolver-discovered fields are candidates, not required filters. Do not add `exists(<field>)` from broad labels such as campaign, brand, compliance, governance, or report unless the user asks for that field to be present, populated, or displayed.
-- Do not create a metadata filter when the field or value is ambiguous.
-- Do not reuse the same value term across multiple custom fields.
+- Do not create a metadata filter when the field or value is ambiguous, and do not reuse the same value term across multiple custom fields.
 - Remove routed tag phrases and custom field-identifying words from general fulltext.
 - Do not turn DAM folder/path segments into tags, custom-field values, or semantic text. Once a word or phrase is consumed by an ancestor/path constraint, do not also use it as a tag, metadata value, or unfielded match unless the user separately asks for that tag or text.
 - If tag/custom-field discovery returns no safe candidates or fails but the request has enough known structural filters to build a valid asset search, continue to the final OpenAPI search with those structured filters.
 - Indexed custom fields route values to exact `term` filters only. Non-indexed custom fields route values to both exact `term` and a `FULLTEXT` companion match; the `term` remains required.
 - Do not copy tag IDs into fulltext and do not use fielded `FULLTEXT` on `assetMetadata.cq:tags` as a fallback for unresolved tags.
-- For dropdown/option fields, the exact stored value may differ from the user's phrasing. The custom-field hook does not return allowed values, so pick the closest term and be prepared for Level 1 retry correction if 0 results (see `retry_strategies.md`).
 - Audit, compliance, readiness, governance, usage, campaign, and similar business metadata are tenant-defined unless the OpenAPI spec exposes a standard field. Do not hardcode `assetMetadata.<customField>` names or controlled values for these use cases. Use Phase 2 custom-field resolver output to identify the corresponding field, then apply the generic metadata intent mapping below. If no safe matching field is resolved, keep the phrase as concise `HYBRID` text or ask for the metadata field name when a structured audit/filter is required.
-- Status-like business words are not automatically standard repository status. Preserve user-named business dimensions in the resolver query and map them only through a safe Phase 2 custom-field match or a standard field documented in the OpenAPI spec.
+- Status-like business words are not automatically standard repository status. Preserve user-named business labels in the resolver query and map them only through a safe Phase 2 custom-field match or a standard field documented in the OpenAPI spec.
 
 Use the same primary intent mapping for indexed and non-indexed metadata fields. If the API rejects an unsafe non-indexed query, times out, or returns 0 results, use the normal zero-result retry flow instead of inventing a separate path.
 
@@ -82,9 +120,14 @@ Use `assets_search.yaml` for the current schema. Common request fields are:
 - `cursor`: continuation cursor from the previous OpenAPI response.
 - `sort`: list of `{ "field": "...", "order": "ASC|DESC" }`.
 - `facets`: category counts when requested.
-- `projectedFields.includes`: use the minimal count projection for simple count-only requests; otherwise start with the mandatory 9-field default set (see below), then append any additional fields needed for filters, non-empty checks, metadata discovery, or presentation.
+- `projectedFields.includes`: use the minimal count projection for simple count-only requests; otherwise start with DEFAULT-9 (see Projection Rules below), then append fields per the projection table.
 
-Use `limit: 1` for simple count-only requests such as "how many assets are in this folder?" or "how many approved assets?". For these requests, keep `projectedFields.includes` to `repositoryMetadata.repo:path` and read the total from response `search_metadata.totalCount`. Use `limit: 20` by default for reports, inventories, audits, dashboards, exports, summaries, listings, and breakdowns that need visible result fields. Words such as "all" or "all matching" describe the match intent, not a larger first page; keep `limit: 20` and use cursor pagination unless the user gives a number. Do not increase the limit to 50 or more unless the user explicitly asks for that many results.
+Decide count requests by what the answer looks like, never by matching phrases:
+
+- The answer is one total number → simple count: `limit: 1`, keep `projectedFields.includes` to `repositoryMetadata.repo:path`, and read the total from response `search_metadata.totalCount`.
+- The answer needs one number per value of a label — any wording that asks how a total splits across the values of one field → breakdown report: `limit: 20`, DEFAULT-9 plus that field in projection, and a CATEGORY facet on that field when the current request schema supports it, even when a filter on the same field is also present.
+
+Use `limit: 20` by default for reports, inventories, audits, dashboards, exports, summaries, listings, and breakdowns that need visible result fields. Words such as "all" or "all matching" describe the match intent, not a larger first page; keep `limit: 20` and use cursor pagination unless the user gives a number. Do not increase the limit to 50 or more unless the user explicitly asks for that many results.
 
 Final body preflight checklist:
 
@@ -92,27 +135,37 @@ Final body preflight checklist:
 - `query` is a non-empty list. Accumulate all requested structural filters; do not let a path/folder clause replace status, MIME, date, metadata, or display intent.
 - Use no unfielded `match` unless non-empty semantic/theme text remains after routing structural terms.
 - `limit` is `1` for simple count-only requests and `20` by default for report/audit/list/breakdown requests.
-- `projectedFields.includes` is `["repositoryMetadata.repo:path"]` for simple count-only requests; otherwise it starts with the full mandatory default set below.
+- `projectedFields.includes` is `["repositoryMetadata.repo:path"]` for simple count-only requests; otherwise it starts with DEFAULT-9 (see Projection Rules below).
 - `sort` appears only for explicit ordering intent; `facets` appears for requested breakdowns by a named field/category and for status overview/check/report requests.
-- Status or approval overview/breakdown/report requests, including "check approval status", "status on", "status report", "status breakdown", and "by status", should project the relevant status field. Treat these as status breakdown requests and add a category facet for the requested status field when the current request schema supports it, even when a status filter is also present. For author approval status, use `{"type":"CATEGORY","field":"assetMetadata.dam:status","id":"dam_status","size":25}`. If the user asks only for a count under an explicit status filter, such as "how many approved assets", keep the simple count-only shape and do not project the status field. Do not substitute `assetMetadata.dam:assetStatus` for author approval status unless the user asks for delivery-tier status; if author-status facets are unsupported, project `assetMetadata.dam:status` and explain the facet limitation instead. Ordinary approved-only listings do not need status facets unless the user asks to check, report, summarize, or break down status.
+- Status or approval overview/report/breakdown requests follow the breakdown rule above: any wording that asks to check, report, summarize, or split results across the values of a status label projects that status field and adds a CATEGORY facet on it when the current request schema supports it, even when a status filter is also present. For author approval status, use `{"type":"CATEGORY","field":"assetMetadata.dam:status","id":"dam_status","size":25}`. If the user asks only for a single total under an explicit status filter, keep the simple count-only shape and do not project the status field. Do not substitute `assetMetadata.dam:assetStatus` for author approval status unless the user asks for delivery-tier status; if author-status facets are unsupported, project `assetMetadata.dam:status` and explain the facet limitation instead. Ordinary approved-only listings do not need status facets unless the user asks to check, report, summarize, or break down status.
 - Generic summaries, inventories, readiness reports, compliance reports, and metadata audits do not imply file-format, status, tag, or compliance facets. Add a facet only when the user asks for a breakdown/counts by that category.
 - Before the final body and before each retry, inventory the user's explicit constraints. Path, status, MIME/media, date, size, dimensions, missing/exists, resolved custom metadata, Dynamic Media, filename, analytics, and display requirements must all survive unless the user asked only to display that property or retry policy explicitly permits relaxing an inferred tag/custom-field filter.
 - If the final body is structural-only, do not broaden it on 0 results. Path plus status, path plus missing/exists, path plus MIME/date/sort, resolved custom metadata, Dynamic Media, filename, sort, projection, and exact metadata checks are terminal structural searches.
 - Once the final body is valid, later 0-result or permission responses must not change explicit path, status, MIME/media, date, missing/exists, resolved custom metadata, Dynamic Media, filename, sort, facet, default projection, or limit constraints. Do not replace exact paths with parent folders, localized child folders, or path fulltext, and do not add an ancestor from a probe result when the user did not provide a path/folder constraint.
 - Reject and rebuild any final body that contains an empty `match.text`, rewrites an explicit DAM path, introduces an ancestor from discovery/probe output, drops an explicit media filter, changes a default/report limit without user instruction, or puts a requested known status or resolved custom metadata/missing condition only in projection.
 
-Default result projection for asset search:
+### Projection Rules
 
-- `assetId` must be available in results. The current spec always returns it; include it explicitly only if the spec allows top-level projected fields.
-- Include name, path, title, format, created date, created by, modified date, modified by, and file size by default, except for simple count-only requests.
-- In projectedFields.includes, field paths must start with `repositoryMetadata.` or `assetMetadata.` directly — never prefix with `metadata.`. For simple count-only requests, include only `repositoryMetadata.repo:path`. For all other asset searches, the default set is mandatory and must appear regardless of query type, filter operators (`term`, `exists`, `range`, etc.), or how many domain-specific fields are also needed. Never drop default fields to "make room" for other fields. The mandatory default set is: `repositoryMetadata.repo:name`, `repositoryMetadata.repo:path`, `assetMetadata.dc:title`, `repositoryMetadata.dc:format`, `repositoryMetadata.repo:createDate`, `repositoryMetadata.repo:createdBy`, `repositoryMetadata.repo:modifyDate`, `repositoryMetadata.repo:modifiedBy`, and `repositoryMetadata.repo:size`. Always start from this full set and append additional fields on top.
-- Append a field only when: the user asked to see it, it is a sort field not already in the default set, or it is used in a positive `exists`/value filter and its value explains the match. Approval/status filters and status reports append `assetMetadata.dam:status`.
-- Never project a field just because it appears in a filter. Never project: fields inside a `not`/missing check (their value is empty in every result), ancestor/path-scope fields, raw tags, or resolver-discovered fields the user did not ask to see.
+`assetId` must be available in results. The current spec always returns it; include it explicitly only if the spec allows top-level projected fields. In `projectedFields.includes`, field paths must start with `repositoryMetadata.` or `assetMetadata.` directly — never prefix with `metadata.`.
+
+DEFAULT-9 = `repositoryMetadata.repo:name`, `repositoryMetadata.repo:path`, `assetMetadata.dc:title`, `repositoryMetadata.dc:format`, `repositoryMetadata.repo:createDate`, `repositoryMetadata.repo:createdBy`, `repositoryMetadata.repo:modifyDate`, `repositoryMetadata.repo:modifiedBy`, `repositoryMetadata.repo:size`.
+
+Every search starts from one of the first two rows; the remaining rows say what to append on top. Fields are only ever appended, never removed.
+
+| Case | `projectedFields.includes` |
+|---|---|
+| simple count-only request (the answer is one total number) | `repositoryMetadata.repo:path` only |
+| every other search | DEFAULT-9 |
+| user names a field and asks to see it (show, include, report, compare — no value condition); applies to analytics metrics, publish timestamps, and resolved custom fields | append that field, with no query clause for it |
+| sort field not already in DEFAULT-9 | append the sort field |
+| field filtered with a positive clause (`term` value or `exists`) whose value explains the match | append that field |
+| field appears only inside a `not` / missing check | append nothing — it is empty in every result |
+| missing-checked field is itself one of DEFAULT-9 | keep it — DEFAULT-9 is never trimmed |
+| broad metadata audit / summary with no named fields | DEFAULT-9 exactly, nothing extra |
+
+- Never append ancestor/path-scope fields, raw tags, or resolver-discovered fields the user did not ask to see, even when they appear in filters.
 - Project `assetMetadata.cq:tags` only when the user asks to show/list/include tags, inspect tag values, or verify non-empty tag presence. Broad tagging, taxonomy, organization-check, missing-tag, or count-only wording does not by itself request raw tag IDs.
-- For broad "metadata" audits or summaries without named fields, use exactly the mandatory default set. Do not add extra fields to "show more metadata". Add a field only when the user names it, asks to show it, or it explains a positive `exists`/value filter.
-- Discovery/sample projections from metadata-value correction retries must not become the final result projection. Rebuild the final projection from the mandatory default set plus requested display fields.
-- When the user asks to show, include, report, audit, summarize, or compare a property or metric without giving a threshold/value condition, add the mapped or resolved field to `projectedFields.includes` and do not add a query clause for that field. This applies to analytics metrics, publish timestamps, tag display, and custom metadata fields resolved from user-named properties.
-- A year or date breakdown/report uses the default limit and the date field already present in the default projection unless the user asks for a larger page size, sorting, or a specific additional date field.
+- Discovery/sample projections from metadata-value correction retries must not become the final result projection. Rebuild the final projection from DEFAULT-9 plus appended fields.
 - If the user explicitly asks to return only/just specific fields, honor that restriction while preserving any fields required to explain matches correctly.
 
 Clause limits from the current spec:
@@ -140,11 +193,6 @@ Search and filter modes:
 - Non-empty metadata: `exists`.
 - Empty/missing metadata: `not` around `exists`.
 
-Projection for presence checks, simple rule:
-
-- `exists` (property is set/non-empty): project the field and show its value.
-- `not` + `exists` (property is missing/empty): never project the field. It is empty in every result, so there is nothing to show.
-
 Metadata intent mapping:
 
 
@@ -161,6 +209,8 @@ Metadata intent mapping:
 ## Field Mapping
 
 ### Core Fields
+
+Label-to-field precedence: if the user's label has a row in the Core Fields table below, use that mapping. Phase 2 resolver candidates are only for labels with no Core Fields row — a resolver match never overrides a Core Fields mapping for the same plain meaning, even when the resolved field's label looks like an exact match for the user's word.
 
 
 | Intent                             | OpenAPI field                                               |
@@ -187,13 +237,13 @@ Metadata intent mapping:
 | property is empty / does not exist | `{"not": [{"exists": {"field": "assetMetadata.<field>"}}]}` |
 
 
-For tenant-defined audit/status metadata, use the custom-field resolver instead of hardcoded field names. When a resolver match safely corresponds to the user's requested dimension:
+For tenant-defined audit/status metadata, use the custom-field resolver instead of hardcoded field names. When a resolver match safely corresponds to the user's requested label:
 
 - For value/status filters, use an exact `term` on the resolved OpenAPI field with the user's explicit value or the safest resolved stored value.
 - For non-empty checks, use `exists` on the resolved field and include that field in projection.
 - For missing/empty checks, use `not` around `exists` on the resolved field; do not project the field.
 - For display-only reports, include the resolved field in `projectedFields.includes` without adding a query clause.
-- If the user names a business dimension but no safe field is resolved, do not invent an `assetMetadata.*` path or controlled value. Keep the dimension as concise `HYBRID` text, or ask for the exact metadata field when a structured filter is required.
+- If the user names a business label but no safe field is resolved, do not invent an `assetMetadata.*` path or controlled value. Keep the label as concise `HYBRID` text, or ask for the exact metadata field when a structured filter is required.
 
 ### Metadata Paths
 
@@ -244,7 +294,7 @@ For exact file formats, human-readable format names, aliases, and raw MIME varia
 
 Use exact `term` filters for known concrete MIME values. Do not put file-type words into semantic `match` text after they have been routed to a MIME filter.
 
-Route broad media filters only from explicit media wording such as image, photo, picture, video, audio, PDF, document, shot, or named file formats. Keep this routing in audits and reports when the media word describes the assets being inspected. Do not infer MIME from mood-only phrases, "scene", "representation", "vibe", "visual style", or qualitative words. Treat landscape and portrait as semantic concepts unless the user gives numeric dimensions or asks for orientation metadata. After routing generic media words to the format filter, always drop them from unfielded text and keep the remaining content terms, even when only a single modifier such as "hero" remains as the theme. Standalone media words such as image, images, photo, photos, picture, pictures, shot, shots, video, or videos are routed format intent, not part of a distinguishing phrase: send them to the corresponding `repositoryMetadata.dc:format` `startsWith` filter and remove them from the text. Do not preserve compound phrases like "hero images", "couple shots", "lifestyle shot", or "product shot" in the semantic text; keep only the non-media modifier ("hero", "couple", "lifestyle", "product") plus the format filter. Exception: when the modifier is only a style adjective such as artistic, promotional, or creative, keep the media noun so the text is not a lone adjective. Asset-form words such as logo, icon, banner, packaging, and label are not media words: keep them in the text and do not map them to a MIME filter.
+Route broad media filters only from explicit media wording such as image, photo, picture, video, audio, PDF, document, shot, or named file formats. Keep this routing in audits and reports when the media word describes the assets being inspected. Do not infer MIME from mood-only phrases, "scene", "representation", "vibe", "visual style", or qualitative words. Treat landscape and portrait as semantic concepts unless the user gives numeric dimensions or asks for orientation metadata. After routing generic media words to the format filter, always drop them from unfielded text and keep the remaining content terms, even when only a single modifier such as "hero" remains as the theme. Standalone media words such as image, images, photo, photos, picture, pictures, shot, shots, video, or videos are routed format intent, not part of a distinguishing phrase: send them to the corresponding `repositoryMetadata.dc:format` `startsWith` filter and remove them from the text. Do not preserve compound phrases like "hero images", "couple shots", "lifestyle shot", or "product shot" in the semantic text; keep only the non-media modifier ("hero", "couple", "lifestyle", "product") plus the format filter. Exception: when the modifier is only a style adjective, keep the adjective and the media noun together so the text is not a lone adjective. Asset-form words such as logo, icon, banner, packaging, and label are not media words: keep them in the text and do not map them to a MIME filter.
 
 Exception: do not route extensions inside filename-like tokens to MIME filters. Tokens like `<filename>.pdf`, `<filename>.mp4`, and `<filename>.png` are filename-like search terms unless the user separately asks for PDF, video, image, or another format category.
 
@@ -268,7 +318,7 @@ For page-count filters, apply both `assetMetadata.dam:numPages` and `assetMetada
 
 If the user says only "published", ask whether they mean AEM publish/replication or Dynamic Media publish unless prior context resolves it. If the user says "Dynamic Media published" without specifying Scene7 or Dynamic Media with OpenAPI, use the combined Dynamic Media OR mapping.
 
-For approval wording, use `assetMetadata.dam:status` by default, including phrases such as "approved for delivery", unless the user explicitly asks for delivery-tier asset status. Questions such as "is this approved?", "are these approved?", "approved X?", "approval for X", or requests for only approved assets on the author tier should add `assetMetadata.dam:status=approved`; do not treat explicit approval questions as display-only status requests. If the approval wording is tied to a tenant-specific business dimension, resolve the corresponding custom field before adding a custom metadata filter.
+For approval wording, use `assetMetadata.dam:status` by default, including phrases such as "approved for delivery", unless the user explicitly asks for delivery-tier asset status. Questions such as "is this approved?", "are these approved?", "approved X?", "approval for X", or requests for only approved assets on the author tier should add `assetMetadata.dam:status=approved`; do not treat explicit approval questions as display-only status requests. If the approval wording is tied to a tenant-specific business label, resolve the corresponding custom field before adding a custom metadata filter.
 
 For publication-status displays or published/unpublished breakdowns, query the requested scope and project `repositoryMetadata.aem:published`; do not filter to either side unless the user asks only for published or only unpublished assets. "Published and unpublished" means show both categories, so do not add either an `exists` or `not exists` publication filter. For "published assets" where the user clearly means AEM publish/replication, use `exists` on `repositoryMetadata.aem:published`; for published-date requests use a `range` on `repositoryMetadata.aem:published`, include that field in projection, and sort on it only when the user asks for newest/latest/oldest published assets.
 
@@ -366,7 +416,7 @@ Use strict `gt`/`lt` for natural-language comparisons such as `larger than`, `sm
 
 If a shape or orientation word such as square, landscape, or portrait is already expressed by numeric width/height filters in the same request, drop the word completely: no unfielded match, no tag filter, no extra clause for it.
 
-Qualitative words such as high-resolution, high-quality, crisp, sharp, or print-ready do not create width/height filters or dimension projections by themselves. Ask for a numeric threshold if the dimension cutoff matters, or keep the phrase in semantic text when it is part of the visual concept and not merely a generic quality adjective.
+Qualitative quality adjectives never create width/height filters, dimension projections, or semantic text — drop them entirely (see the DROP rules in Query Interpretation). They become a width/height filter only when the user gives a numeric threshold. Ask for a number only when a dimension cutoff is required to fulfill the request.
 
 ### Page Count
 
@@ -376,13 +426,13 @@ Use both `assetMetadata.dam:numPages` and `assetMetadata.dam:pages` as alternati
 
 Use `exists` for non-empty/populated fields. Use `not` around `exists` for missing/empty fields. "Have tags" maps to non-empty `assetMetadata.cq:tags` and should project tags for verification. "Untagged", "no tags", "without tags", or "anything untagged" maps to `not` around `exists(assetMetadata.cq:tags)` and should not project raw tags unless the user explicitly asks to display the missing field. "Tagged with X" and "tagged for X" map to tag resolution for X, not generic tag presence.
 
-For "missing X or Y", "missing X or missing Y", or "does not have X or Y", use an `or` of `not exists` clauses for the mapped fields. For "missing X and Y", use separate required `not exists` clauses. Keep the default limit and mandatory projection.
+For "missing X or Y", "missing X or missing Y", or "does not have X or Y", use an `or` of `not exists` clauses for the mapped fields. For "missing X and Y", use separate required `not exists` clauses. Keep the default limit and DEFAULT-9 projection.
 
-For non-empty checks, include the checked field in `projectedFields.includes` in addition to the mandatory 9-field default set, and show the actual property value in the response so the user can verify why each asset matched.
+For non-empty checks, include the checked field in `projectedFields.includes` in addition to DEFAULT-9, and show the actual property value in the response so the user can verify why each asset matched.
 
-For empty checks, including audits of named custom metadata fields, do not require the field in `projectedFields.includes` unless the user also asks to display it; absence is the matching condition. The mandatory default set still applies.
+For empty checks, including audits of named custom metadata fields, do not require the field in `projectedFields.includes` unless the user also asks to display it; absence is the matching condition. DEFAULT-9 still applies.
 
-For exact custom metadata value lookups, use the primary resolved field only. For non-empty checks where aliases are discovered, OR all known aliases, append each checked field to the mandatory default set in `projectedFields.includes`, and show whichever value matched.
+For exact custom metadata value lookups, use the primary resolved field only. For non-empty checks where aliases are discovered, OR all known aliases, append each checked field to DEFAULT-9 in `projectedFields.includes`, and show whichever value matched.
 
 ### Duplicate Checks
 

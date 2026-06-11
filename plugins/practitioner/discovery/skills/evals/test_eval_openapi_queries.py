@@ -594,6 +594,51 @@ class EvalOpenApiQueriesTests(unittest.TestCase):
         self.assertTrue(reverse["query_exact"])
         self.assertTrue(reverse["overall_pass"])
 
+    def test_upper_bound_lte_end_of_day_matches_lt_next_day(self):
+        field = "repositoryMetadata.repo:createDate"
+        expected = {
+            "query": [{"range": {field: {"gte": "2023-04-01T00:00:00.000Z", "lt": "2023-07-01T00:00:00.000Z"}}}],
+            "limit": 20,
+        }
+        actual = {
+            "query": [{"range": {field: {"gte": "2023-04-01T00:00:00.000Z", "lte": "2023-06-30T23:59:59.999Z"}}}],
+            "limit": 20,
+        }
+
+        comparison = self.eval_module.compare_queries(expected, actual)
+
+        self.assertTrue(comparison["query_exact"])
+        self.assertTrue(comparison["overall_pass"])
+        self.assertEqual(comparison["missing_clauses"], [])
+        self.assertEqual(comparison["extra_clauses"], [])
+
+    def test_lower_bound_gt_prev_day_matches_gte_start_of_day(self):
+        field = "repositoryMetadata.repo:createDate"
+        expected = {
+            "query": [{"range": {field: {"gte": "2023-04-01T00:00:00.000Z", "lt": "2023-07-01T00:00:00.000Z"}}}],
+            "limit": 20,
+        }
+        actual = {
+            "query": [{"range": {field: {"gt": "2023-03-31T23:59:59.999Z", "lt": "2023-07-01T00:00:00.000Z"}}}],
+            "limit": 20,
+        }
+
+        comparison = self.eval_module.compare_queries(expected, actual)
+
+        self.assertTrue(comparison["query_exact"])
+        self.assertTrue(comparison["overall_pass"])
+
+    def test_numeric_range_bounds_are_not_treated_as_interchangeable(self):
+        # gt/gte equivalence depends on a known granularity (1ms for timestamps).
+        # Numeric bounds have no such guarantee, so they must stay compared exactly.
+        field = "assetMetadata.tiff:imageWidth"
+        expected = {"query": [{"range": {field: {"gte": 100}}}], "limit": 20}
+        actual = {"query": [{"range": {field: {"gt": 99}}}], "limit": 20}
+
+        comparison = self.eval_module.compare_queries(expected, actual)
+
+        self.assertFalse(comparison["overall_pass"])
+
     def test_single_child_boolean_groups_collapse_to_child(self):
         term_clause = {"term": {"assetMetadata.dam:status": ["approved"]}}
         expected = {"query": [term_clause], "limit": 20}

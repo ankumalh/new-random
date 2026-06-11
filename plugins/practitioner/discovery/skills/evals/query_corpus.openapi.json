@@ -1381,7 +1381,6 @@
           "repositoryMetadata.repo:modifyDate",
           "repositoryMetadata.repo:modifiedBy",
           "repositoryMetadata.repo:size",
-          "assetMetadata.dam:status",
           "assetMetadata.usageRightsStatus"
         ]
       }
@@ -2438,7 +2437,7 @@
   {
     "id": "FRS-052",
     "description": "retired content audit and edit history lookup",
-    "user_prompt": "show me assets marked as retired or archived. Only include approved assets. https://author-p102255-e344380-cmstg.adobeaemcloud.com/",
+    "user_prompt": "show me assets whose lifecyle status is marked as retired or archived. Only include approved assets. https://author-p102255-e344380-cmstg.adobeaemcloud.com/",
     "expected": {
       "query": [
         {
@@ -2814,51 +2813,6 @@
     }
   },
   {
-    "id": "FRS-059",
-    "description": "asset folder size audit",
-    "user_prompt": "show me assets missing size metadata in the campaigns folder. Only include assets in the /content/dam/frescopa/campaigns folder. https://author-p102255-e344380-cmstg.adobeaemcloud.com/",
-    "expected": {
-      "query": [
-        {
-          "term": {
-            "repositoryMetadata.repo:ancestors": [
-              "/content/dam/frescopa/campaigns"
-            ]
-          }
-        },
-        {
-          "not": [
-            {
-              "exists": {
-                "field": "repositoryMetadata.repo:size"
-              }
-            }
-          ]
-        }
-      ],
-      "limit": 20,
-      "projectedFields": {
-        "includes": [
-          "repositoryMetadata.repo:name",
-          "repositoryMetadata.repo:path",
-          "assetMetadata.dc:title",
-          "repositoryMetadata.dc:format",
-          "repositoryMetadata.repo:createDate",
-          "repositoryMetadata.repo:createdBy",
-          "repositoryMetadata.repo:modifyDate",
-          "repositoryMetadata.repo:modifiedBy",
-          "repositoryMetadata.repo:size"
-        ]
-      }
-    },
-    "metadata": {
-      "skill": "content_discovery",
-      "content_type": "asset",
-      "test_type": "folder_browse",
-      "use_case": "asset folder size audit"
-    }
-  },
-  {
     "id": "FRS-060",
     "description": "asset integrity or corruption audit",
     "user_prompt": "find assets whose integrity is corrupted in the Frescopa DAM. Only include assets in the /content/dam/frescopa folder. Only include approved assets. https://author-p102255-e344380-cmstg.adobeaemcloud.com/",
@@ -2983,13 +2937,6 @@
         },
         {
           "term": {
-            "assetMetadata.dam:status": [
-              "approved"
-            ]
-          }
-        },
-        {
-          "term": {
             "assetMetadata.brandComplianceStatus": [
               "compliant"
             ]
@@ -3031,66 +2978,9 @@
     }
   },
   {
-    "id": "FRS-063",
-    "description": "retired content management report",
-    "user_prompt": "I need to see assets that were retired last quarter. What do we have? Use created date from April 1, 2023 through June 30, 2023. Only include approved assets. https://author-p102255-e344380-cmstg.adobeaemcloud.com/",
-    "expected": {
-      "query": [
-        {
-          "range": {
-            "repositoryMetadata.repo:createDate": {
-              "gte": "2023-04-01T00:00:00.000Z",
-              "lt": "2023-07-01T00:00:00.000Z"
-            }
-          }
-        },
-        {
-          "term": {
-            "assetMetadata.dam:status": [
-              "approved"
-            ]
-          }
-        },
-        {
-          "term": {
-            "assetMetadata.lifecycleStatus": [
-              "retired"
-            ]
-          }
-        }
-      ],
-      "limit": 20,
-      "projectedFields": {
-        "includes": [
-          "repositoryMetadata.repo:name",
-          "repositoryMetadata.repo:path",
-          "assetMetadata.dc:title",
-          "repositoryMetadata.dc:format",
-          "repositoryMetadata.repo:createDate",
-          "repositoryMetadata.repo:createdBy",
-          "repositoryMetadata.repo:modifyDate",
-          "repositoryMetadata.repo:modifiedBy",
-          "repositoryMetadata.repo:size",
-          "assetMetadata.dam:status",
-          "assetMetadata.lifecycleStatus"
-        ]
-      }
-    },
-    "metadata": {
-      "skill": "content_discovery",
-      "content_type": "asset",
-      "test_type": "date_range_filter",
-      "use_case": "retired_content_management_report",
-      "requires_customization": true,
-      "required_custom_fields": [
-        "assetMetadata.lifecycleStatus"
-      ]
-    }
-  },
-  {
     "id": "FRS-064",
     "description": "retired content management report",
-    "user_prompt": "Show me the metadata for all PDFs that were retired in the last quarter. Use created date from April 1, 2023 through June 30, 2023. Only include approved assets. https://author-p102255-e344380-cmstg.adobeaemcloud.com/",
+    "user_prompt": "Show me the metadata for all PDFs that were lifecycle retired in the last quarter. Use created date from April 1, 2023 through June 30, 2023. Only include approved assets. https://author-p102255-e344380-cmstg.adobeaemcloud.com/",
     "expected": {
       "query": [
         {

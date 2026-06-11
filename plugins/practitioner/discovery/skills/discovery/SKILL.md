@@ -92,6 +92,8 @@ For every asset request, Phase 2 starts with exactly three setup calls: tag sear
 
 The resolver `match_query` must not be empty for asset requests because the hooks require it to return matched tags and fields. If cleanup removes all terms, use the shortest safe setup-only probe from the request's remaining asset/metadata words, such as `assets`, `metadata`, `status`, or the named display field. This fallback is only for the three resolver calls; never turn a generic fallback probe into a final unfielded `HYBRID` or `FULLTEXT` clause.
 
+State-only requests: if the request constrains assets by a state word (a value the user wants some metadata dimension to have) but never names the dimension it belongs to, the resolver cannot match a field label from the value alone. Append the generic dimension nouns `status state lifecycle` to the resolver `match_query`. The appended nouns apply only to the three resolver calls; never copy them into the final search body or final `HYBRID` text.
+
 Do not mark an asset request structural-only if a named governance, policy, report, campaign, product, creative title, tenant business dimension, or other business concept remains after routing path/status/MIME/date filters, even when the same words also appear in the folder path. Resolve that remaining concept in Phase 2; if no safe full-cover tag or explicit custom-field mapping exists, keep it as concise `HYBRID` text instead of dropping it.
 
 If the remaining final semantic text is empty after removing routed filters and generic reporting words, still run the three mandatory asset resolver calls with the setup-only `match_query`, but never create an empty `match` clause later. Use only the structured clauses in the final search body.

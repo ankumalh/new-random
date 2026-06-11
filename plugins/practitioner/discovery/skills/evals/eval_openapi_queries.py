@@ -17,7 +17,7 @@ import time
 import urllib.error
 import urllib.request
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
@@ -548,6 +548,8 @@ def normalize_clause(clause: Any) -> Any:
     if isinstance(clause, dict):
         if set(clause) == {"match"} and isinstance(clause["match"], dict):
             return {"match": normalize_match_payload(clause["match"])}
+        if set(clause) == {"range"} and isinstance(clause["range"], dict):
+            return {"range": normalize_range_payload(clause["range"])}
         if set(clause) in ({"and"}, {"or"}) and isinstance(next(iter(clause.values())), list):
             operator = next(iter(clause))
             children = flatten_same_operator(clause[operator], operator)
@@ -584,6 +586,62 @@ def normalize_match_payload(match: dict[str, Any]) -> dict[str, Any]:
         else:
             normalized[key] = normalize_clause(value)
     return normalized
+
+
+# AEM search timestamps are always UTC ("Z"); other offsets are not expected.
+ISO_DATETIME_RE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?Z$")
+
+
+def parse_iso_datetime(value: Any) -> datetime | None:
+    if not isinstance(value, str) or not ISO_DATETIME_RE.match(value):
+        return None
+    try:
+        return datetime.fromisoformat(value[:-1])
+    except ValueError:
+        return None
+
+
+def format_iso_datetime(value: datetime) -> str:
+    return f"{value.strftime('%Y-%m-%dT%H:%M:%S')}.{value.microsecond // 1000:03d}Z"
+
+
+def normalize_range_payload(range_clause: dict[str, Any]) -> dict[str, Any]:
+    return {field: normalize_range_bounds(range_clause[field]) for field in sorted(range_clause)}
+
+
+def normalize_range_bounds(bounds: Any) -> Any:
+    """Canonicalize a range field's bounds to a half-open ``[gte, lt)`` interval.
+
+    Over millisecond-precision timestamps each edge has two equivalent spellings:
+    an inclusive bound and an exclusive bound one millisecond away. ``lte ==
+    2023-06-30T23:59:59.999Z`` selects the same assets as ``lt ==
+    2023-07-01T00:00:00.000Z``, and ``gt == 2023-03-31T23:59:59.999Z`` the same as
+    ``gte == 2023-04-01T00:00:00.000Z``. Both spellings are folded to the half-open
+    form (lower bound as ``gte``, upper bound as ``lt``) so they compare equal.
+    Non-datetime bounds (e.g. numeric sizes, where gt/gte are not interchangeable
+    without a known granularity) are left as the caller wrote them.
+    """
+
+    if not isinstance(bounds, dict):
+        return normalize_clause(bounds)
+
+    normalized: dict[str, Any] = {}
+    for key in sorted(bounds):
+        canonical_key, canonical_value = canonical_range_bound(key, bounds[key])
+        normalized[canonical_key] = canonical_value
+    return normalized
+
+
+def canonical_range_bound(key: str, value: Any) -> tuple[str, Any]:
+    parsed = parse_iso_datetime(value) if key in {"gte", "gt", "lt", "lte"} else None
+    if parsed is None:
+        return key, normalize_clause(value)
+    if key == "gt":
+        return "gte", format_iso_datetime(parsed + timedelta(milliseconds=1))
+    if key == "lte":
+        return "lt", format_iso_datetime(parsed + timedelta(milliseconds=1))
+    # gte / lt are already the canonical half-open spellings; reformat to UTC.
+    return key, format_iso_datetime(parsed)
 
 
 def normalize_ordered(value: Any) -> Any:
