@@ -565,6 +565,56 @@ class EvalOpenApiQueriesTests(unittest.TestCase):
         self.assertTrue(comparison["query_exact"])
         self.assertTrue(comparison["overall_pass"])
 
+    def test_top_level_and_group_matches_equivalent_top_level_clauses(self):
+        range_clause = {
+            "range": {
+                "assetMetadata.dam:scene7PublishTimeStamp": {
+                    "gte": "2023-10-02T00:00:00.000Z",
+                    "lt": "2023-10-05T00:00:00.000Z",
+                }
+            }
+        }
+        term_clause = {"term": {"assetMetadata.dam:scene7FileStatus": ["PublishComplete"]}}
+        path_clause = {"term": {"repositoryMetadata.repo:ancestors": ["/content/dam/agent-test"]}}
+        expected = {"query": [path_clause, {"and": [range_clause, term_clause]}], "limit": 20}
+        actual = {"query": [path_clause, term_clause, range_clause], "limit": 20}
+
+        comparison = self.eval_module.compare_queries(expected, actual)
+
+        self.assertTrue(comparison["query_exact"])
+        self.assertTrue(comparison["overall_pass"])
+        self.assertEqual(comparison["missing_clauses"], [])
+        self.assertEqual(comparison["extra_clauses"], [])
+
+        # Same equivalence in the other direction: actual nests, expected is flat.
+        reverse = self.eval_module.compare_queries(
+            {"query": [path_clause, range_clause, term_clause], "limit": 20},
+            {"query": [{"and": [path_clause, {"and": [range_clause, term_clause]}]}], "limit": 20},
+        )
+        self.assertTrue(reverse["query_exact"])
+        self.assertTrue(reverse["overall_pass"])
+
+    def test_single_child_boolean_groups_collapse_to_child(self):
+        term_clause = {"term": {"assetMetadata.dam:status": ["approved"]}}
+        expected = {"query": [term_clause], "limit": 20}
+        actual = {"query": [{"or": [term_clause]}], "limit": 20}
+
+        comparison = self.eval_module.compare_queries(expected, actual)
+
+        self.assertTrue(comparison["query_exact"])
+        self.assertTrue(comparison["overall_pass"])
+
+    def test_or_group_is_not_flattened_into_top_level(self):
+        clause_a = {"term": {"assetMetadata.dam:status": ["approved"]}}
+        clause_b = {"term": {"assetMetadata.dam:status": ["rejected"]}}
+        expected = {"query": [{"or": [clause_a, clause_b]}], "limit": 20}
+        actual = {"query": [clause_a, clause_b], "limit": 20}
+
+        comparison = self.eval_module.compare_queries(expected, actual)
+
+        self.assertFalse(comparison["query_exact"])
+        self.assertFalse(comparison["overall_pass"])
+
     def test_field_less_text_match_is_token_order_and_case_insensitive(self):
         expected = {"query": [{"match": {"text": "Hero Coffee Fall", "mode": "HYBRID"}}], "limit": 5}
         actual = {"query": [{"match": {"text": "fall coffee hero", "mode": "HYBRID"}}], "limit": 5}
@@ -1203,6 +1253,8 @@ class EvalOpenApiQueriesTests(unittest.TestCase):
                         str(benchmark_path),
                         "--output",
                         str(output_path),
+                        "--failed-output",
+                        str(Path(tmpdir) / "failed_tests.json"),
                         "--max-parallel",
                         "5",
                     ]
@@ -1681,6 +1733,92 @@ class EvalOpenApiQueriesTests(unittest.TestCase):
 
         self.assertEqual(events, ["late-frame-read", "eof", "cleanup"])
 
+    def test_run_case_passes_matching_query_with_recorded_stream_timeout(self):
+        body = {"query": [{"match": {"text": "coffee", "mode": "HYBRID"}}], "limit": 5}
+        frames = [
+            {
+                "result": {
+                    "artifact": {
+                        "parts": [
+                            {
+                                "data": {
+                                    "type": "tool-call",
+                                    "toolCallId": "read-1",
+                                    "toolName": "read",
+                                    "status": "completed",
+                                    "success": True,
+                                    "arguments": {
+                                        "path": "/.ao/skills/discovery/references/api_specs/assets_search.yaml"
+                                    },
+                                }
+                            }
+                        ]
+                    }
+                }
+            },
+            {
+                "result": {
+                    "artifact": {
+                        "parts": [
+                            {
+                                "data": {
+                                    "type": "tool-call",
+                                    "toolCallId": "search-1",
+                                    "toolName": "api_request",
+                                    "status": "completed",
+                                    "success": True,
+                                    "arguments": {
+                                        "method": "POST",
+                                        "path": "https://author.example.com/adobe/assets/search?allowUnsafeSearch=true",
+                                        "body": body,
+                                    },
+                                }
+                            }
+                        ]
+                    }
+                }
+            },
+            {"type": "eval-timeout"},
+        ]
+
+        self.eval_module.send_streaming_request = lambda base_url, case, headers, timeout_s=300: frames
+
+        output = io.StringIO()
+        with redirect_stdout(output):
+            result = self.eval_module.run_case(
+                {
+                    "id": "CASE-1",
+                    "description": "Case 1",
+                    "user_prompt": "find assets",
+                    "expected": body,
+                },
+                base_url="http://localhost:8080",
+                headers={"Authorization": "Bearer token"},
+                timeout_s=300,
+            )
+
+        self.assertTrue(result["passed"])
+        self.assertTrue(result["stream_timeout"])
+        self.assertEqual(result["error"], "stream timed out after 300.0s")
+        self.assertTrue(result["comparison"]["overall_pass"])
+        self.assertTrue(result["reference_check"]["passed"])
+
+    def test_non_timeout_error_detection_keeps_real_errors_failing(self):
+        self.assertFalse(
+            self.eval_module.has_non_timeout_error(
+                "stream timed out after 300.0s",
+                stream_timeout=True,
+                timeout_s=300,
+            )
+        )
+        self.assertTrue(
+            self.eval_module.has_non_timeout_error(
+                "connection reset",
+                stream_timeout=True,
+                timeout_s=300,
+            )
+        )
+
     def test_search_body_from_call_parses_stringified_body(self):
         call = {
             "tool": "api_request",
@@ -1906,7 +2044,14 @@ class EvalOpenApiQueriesTests(unittest.TestCase):
 
             with redirect_stdout(output):
                 exit_code = self.eval_module.main(
-                    ["--benchmark", str(benchmark_path), "--output", str(output_path)]
+                    [
+                        "--benchmark",
+                        str(benchmark_path),
+                        "--output",
+                        str(output_path),
+                        "--failed-output",
+                        str(Path(tmpdir) / "failed_tests.json"),
+                    ]
                 )
 
             stdout = output.getvalue()

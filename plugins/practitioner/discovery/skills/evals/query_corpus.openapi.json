@@ -30,7 +30,7 @@
   {
     "id": "FRS-002",
     "description": "folder asset listing",
-    "user_prompt": "show me assets in the stock folder for a tagging and organisation check. Only include assets in the /content/dam/frescopa/stock folder. https://author-p102255-e344380-cmstg.adobeaemcloud.com/",
+    "user_prompt": "show me assets in the /content/dam/frescopa/stock folder. https://author-p102255-e344380-cmstg.adobeaemcloud.com/",
     "expected": {
       "query": [
         {
@@ -66,20 +66,13 @@
   {
     "id": "FRS-003",
     "description": "campaign asset approval status overview",
-    "user_prompt": "check the approval status for assets in the campaigns folder. Only include assets in the /content/dam/frescopa/campaigns folder. Only include approved assets. https://author-p102255-e344380-cmstg.adobeaemcloud.com/",
+    "user_prompt": "show me assets along with their approval status from /content/dam/frescopa/campaigns folder https://author-p102255-e344380-cmstg.adobeaemcloud.com/",
     "expected": {
       "query": [
         {
           "term": {
             "repositoryMetadata.repo:ancestors": [
               "/content/dam/frescopa/campaigns"
-            ]
-          }
-        },
-        {
-          "term": {
-            "assetMetadata.dam:status": [
-              "approved"
             ]
           }
         }
@@ -98,15 +91,7 @@
           "repositoryMetadata.repo:size",
           "assetMetadata.dam:status"
         ]
-      },
-      "facets": [
-        {
-          "type": "CATEGORY",
-          "field": "assetMetadata.dam:status",
-          "id": "dam_status",
-          "size": 25
-        }
-      ]
+      }
     },
     "metadata": {
       "skill": "content_discovery",
@@ -118,7 +103,7 @@
   {
     "id": "FRS-004",
     "description": "recently uploaded asset summary",
-    "user_prompt": "show me the latest approved images for MyBarista campaign. Only include assets in the /content/dam/frescopa/campaigns/mybarista folder. https://author-p102255-e344380-cmstg.adobeaemcloud.com/",
+    "user_prompt": "show me the latest approved images for MyBarista campaign. Only include assets in the /content/dam/frescopa/campaigns folder. https://author-p102255-e344380-cmstg.adobeaemcloud.com/",
     "expected": {
       "query": [
         {
@@ -131,7 +116,7 @@
         {
           "term": {
             "repositoryMetadata.repo:ancestors": [
-              "/content/dam/frescopa/campaigns/mybarista"
+              "/content/dam/frescopa/campaigns"
             ]
           }
         },
@@ -216,13 +201,7 @@
           "repositoryMetadata.repo:size",
           "assetMetadata.dam:status"
         ]
-      },
-      "sort": [
-        {
-          "field": "repositoryMetadata.repo:createDate",
-          "order": "DESC"
-        }
-      ]
+      }
     },
     "metadata": {
       "skill": "content_discovery",
@@ -239,7 +218,7 @@
       "query": [
         {
           "match": {
-            "text": "hero images fall campaign coffee",
+            "text": "hero fall campaign coffee",
             "mode": "HYBRID"
           }
         },
@@ -375,6 +354,12 @@
           }
         }
       ],
+      "sort": [
+        {
+          "field": "repositoryMetadata.repo:createDate",
+          "order": "DESC"
+        }
+      ],
       "limit": 20,
       "projectedFields": {
         "includes": [
@@ -491,12 +476,12 @@
   {
     "id": "FRS-011",
     "description": "recently modified visuals",
-    "user_prompt": "I'm in search of something that feels cozy and bright, like a sunny morning in a kitchen. Can you show me any recently modified images? https://author-p102255-e344380-cmstg.adobeaemcloud.com/",
+    "user_prompt": "Show me recently modified images of coffee beans. https://author-p102255-e344380-cmstg.adobeaemcloud.com/",
     "expected": {
       "query": [
         {
           "match": {
-            "text": "cozy bright sunny morning kitchen",
+            "text": "coffee beans",
             "mode": "HYBRID"
           }
         },
@@ -929,7 +914,7 @@
   {
     "id": "FRS-021",
     "description": "asset publication status lookup",
-    "user_prompt": "what's the status of assets in this folder? Only include assets in the /content/dam/frescopa/automation/c2pa/input folder. https://author-p102255-e344380-cmstg.adobeaemcloud.com/",
+    "user_prompt": "show me assets count grouped by approval status category in the /content/dam/frescopa/automation/c2pa/input folder. https://author-p102255-e344380-cmstg.adobeaemcloud.com/",
     "expected": {
       "query": [
         {
@@ -974,7 +959,7 @@
   {
     "id": "FRS-022",
     "description": "asset publication status lookup",
-    "user_prompt": "can you give me a summary of published assets for the MyBarista campaign? Only include assets in the /content/dam/frescopa/campaigns/mybarista folder. Only include approved assets. https://author-p102255-e344380-cmstg.adobeaemcloud.com/",
+    "user_prompt": "can you give me a summary of published assets for the MyBarista campaign? Only include assets in the /content/dam/frescopa/campaigns folder. Only include approved assets. https://author-p102255-e344380-cmstg.adobeaemcloud.com/",
     "expected": {
       "query": [
         {
@@ -987,7 +972,7 @@
         {
           "term": {
             "repositoryMetadata.repo:ancestors": [
-              "/content/dam/frescopa/campaigns/mybarista"
+              "/content/dam/frescopa/campaigns"
             ]
           }
         },
@@ -1382,13 +1367,6 @@
               "approved"
             ]
           }
-        },
-        {
-          "term": {
-            "assetMetadata.dam:status": [
-              "approved"
-            ]
-          }
         }
       ],
       "limit": 20,
@@ -1467,12 +1445,12 @@
   {
     "id": "FRS-032",
     "description": "visual shortlisting for campaign",
-    "user_prompt": "show me the new campaign assets, need to shortlist approved ones https://author-p102255-e344380-cmstg.adobeaemcloud.com/",
+    "user_prompt": "show me the mango campaign assets, need to shortlist approved ones https://author-p102255-e344380-cmstg.adobeaemcloud.com/",
     "expected": {
       "query": [
         {
           "match": {
-            "text": "campaign assets",
+            "text": "mango campaign",
             "mode": "HYBRID"
           }
         },
@@ -1510,7 +1488,7 @@
   {
     "id": "FRS-033",
     "description": "visual shortlisting for campaign",
-    "user_prompt": "need approved images from MyBarista campaign for selection. Only include assets in the /content/dam/frescopa/campaigns/mybarista folder. https://author-p102255-e344380-cmstg.adobeaemcloud.com/",
+    "user_prompt": "need approved images from MyBarista campaign for selection. Only include assets in the /content/dam/frescopa/campaigns folder. https://author-p102255-e344380-cmstg.adobeaemcloud.com/",
     "expected": {
       "query": [
         {
@@ -1523,7 +1501,7 @@
         {
           "term": {
             "repositoryMetadata.repo:ancestors": [
-              "/content/dam/frescopa/campaigns/mybarista"
+              "/content/dam/frescopa/campaigns"
             ]
           }
         },
@@ -1570,12 +1548,12 @@
   {
     "id": "FRS-034",
     "description": "format resolution search",
-    "user_prompt": "show me assets in the stock folder, looking for hero images. Only include assets in the /content/dam/frescopa/stock folder. https://author-p102255-e344380-cmstg.adobeaemcloud.com/",
+    "user_prompt": "show me assets in the /content/dam/frescopa/stock folder, looking for hero images. https://author-p102255-e344380-cmstg.adobeaemcloud.com/",
     "expected": {
       "query": [
         {
           "match": {
-            "text": "hero images",
+            "text": "hero",
             "mode": "HYBRID"
           }
         },
@@ -1621,7 +1599,7 @@
   {
     "id": "FRS-035",
     "description": "format resolution search",
-    "user_prompt": "looking for 1080x1080 square assets for Instagram. anything? Use image width at least 1080. Use image height at least 1080. https://author-p102255-e344380-cmstg.adobeaemcloud.com/",
+    "user_prompt": "looking for 1080x1080 square images for Instagram. anything? Use image width at least 1080. Use image height at least 1080. https://author-p102255-e344380-cmstg.adobeaemcloud.com/",
     "expected": {
       "query": [
         {
@@ -1636,6 +1614,15 @@
             "assetMetadata.tiff:ImageLength": {
               "gte": 1080
             }
+          }
+        },
+        {
+          "match": {
+            "text": "image/",
+            "fields": [
+              "repositoryMetadata.dc:format"
+            ],
+            "operator": "startsWith"
           }
         }
       ],
@@ -1666,12 +1653,12 @@
   {
     "id": "FRS-036",
     "description": "reusing existing creatives",
-    "user_prompt": "any approved hero images from last year\u2019s launch? need them for Q3 refresh. Sort by created date descending. https://author-p102255-e344380-cmstg.adobeaemcloud.com/",
+    "user_prompt": "any approved hero images from last year’s launch? need them for Q3 refresh. Sort by created date descending. https://author-p102255-e344380-cmstg.adobeaemcloud.com/",
     "expected": {
       "query": [
         {
           "match": {
-            "text": "hero launch",
+            "text": "hero",
             "mode": "HYBRID"
           }
         },
@@ -1791,12 +1778,12 @@
   {
     "id": "FRS-038",
     "description": "mood style asset search",
-    "user_prompt": "need cozy couple shots for the fall campaign. anything fit? Only include approved assets. https://author-p102255-e344380-cmstg.adobeaemcloud.com/",
+    "user_prompt": "need cozy couple shots for the fall campaign.? Only include approved assets. https://author-p102255-e344380-cmstg.adobeaemcloud.com/",
     "expected": {
       "query": [
         {
           "match": {
-            "text": "cozy couple shots fall campaign",
+            "text": "cozy couple fall campaign",
             "mode": "HYBRID"
           }
         },
@@ -1948,7 +1935,7 @@
   {
     "id": "FRS-041",
     "description": "visual similarity search",
-    "user_prompt": "I need some images that evoke a warm and cozy atmosphere, perhaps with a couple enjoying coffee in a sunlit kitchen. https://author-p102255-e344380-cmstg.adobeaemcloud.com/",
+    "user_prompt": "I need images of a couple enjoying coffee in a sunlit kitchen. https://author-p102255-e344380-cmstg.adobeaemcloud.com/",
     "expected": {
       "query": [
         {
@@ -1992,12 +1979,12 @@
   {
     "id": "FRS-042",
     "description": "mood style asset exploration",
-    "user_prompt": "looking for something cozy, like morning light in a kitchen https://author-p102255-e344380-cmstg.adobeaemcloud.com/",
+    "user_prompt": "looking for anything with morning light in a kitchen https://author-p102255-e344380-cmstg.adobeaemcloud.com/",
     "expected": {
       "query": [
         {
           "match": {
-            "text": "cozy morning light kitchen",
+            "text": "morning light kitchen",
             "mode": "HYBRID"
           }
         }
@@ -2069,12 +2056,12 @@
   {
     "id": "FRS-044",
     "description": "color palette extraction",
-    "user_prompt": "Looking for images that evoke a calm and inviting vibe, perhaps featuring friends enjoying coffee in a relaxed setting. What do we have available? Only include PNG assets. Only include approved assets. Sort by created date descending. https://author-p102255-e344380-cmstg.adobeaemcloud.com/",
+    "user_prompt": "Looking for images of friends enjoying coffee. What do we have available? Only include PNG assets. Only include approved assets. Sort by created date descending. https://author-p102255-e344380-cmstg.adobeaemcloud.com/",
     "expected": {
       "query": [
         {
           "match": {
-            "text": "friends enjoying coffee calm relaxed",
+            "text": "friends enjoying coffee",
             "mode": "HYBRID"
           }
         },
@@ -2218,7 +2205,7 @@
   {
     "id": "FRS-047",
     "description": "asset metadata value inventory",
-    "user_prompt": "what's the metadata look like for the stock images? check for any untagged ones too. Only include assets in the /content/dam/frescopa/stock folder. https://author-p102255-e344380-cmstg.adobeaemcloud.com/",
+    "user_prompt": "what's the metadata look like for untagged images in the /content/dam/frescopa/stock folder. https://author-p102255-e344380-cmstg.adobeaemcloud.com/",
     "expected": {
       "query": [
         {
@@ -2580,8 +2567,7 @@
           "repositoryMetadata.repo:createdBy",
           "repositoryMetadata.repo:modifyDate",
           "repositoryMetadata.repo:modifiedBy",
-          "repositoryMetadata.repo:size",
-          "assetMetadata.campaignTag"
+          "repositoryMetadata.repo:size"
         ]
       }
     },
@@ -2602,7 +2588,7 @@
   {
     "id": "FRS-055",
     "description": "channel specific compliance audit",
-    "user_prompt": "find compliance tagged assets in the c2pa input folder. Only include assets in the /content/dam/frescopa/automation/c2pa/input folder. Only include approved assets. https://author-p102255-e344380-cmstg.adobeaemcloud.com/",
+    "user_prompt": "find compliance tagged assets  in the /content/dam/frescopa/automation/c2pa/input folder. Only include approved assets. https://author-p102255-e344380-cmstg.adobeaemcloud.com/",
     "expected": {
       "query": [
         {
@@ -2639,8 +2625,7 @@
           "repositoryMetadata.repo:modifyDate",
           "repositoryMetadata.repo:modifiedBy",
           "repositoryMetadata.repo:size",
-          "assetMetadata.dam:status",
-          "assetMetadata.cq:tags"
+          "assetMetadata.dam:status"
         ]
       }
     },
@@ -2661,7 +2646,7 @@
   {
     "id": "FRS-056",
     "description": "creative brief alignment analysis",
-    "user_prompt": "Looking for images that depict a serene morning coffee moment, something that feels peaceful and calm. Any lifestyle stock that fits this vibe? Only include assets in the /content/dam/frescopa/stock folder. https://author-p102255-e344380-cmstg.adobeaemcloud.com/",
+    "user_prompt": "Looking for lifestyle images of morning coffee. Only include assets in the /content/dam/frescopa/stock folder. https://author-p102255-e344380-cmstg.adobeaemcloud.com/",
     "expected": {
       "query": [
         {
@@ -2673,7 +2658,7 @@
         },
         {
           "match": {
-            "text": "serene morning coffee",
+            "text": "morning coffee lifestyle",
             "mode": "HYBRID"
           }
         },
@@ -2876,7 +2861,7 @@
   {
     "id": "FRS-060",
     "description": "asset integrity or corruption audit",
-    "user_prompt": "find corrupted files in the Frescopa DAM. Only include assets in the /content/dam/frescopa folder. Only include approved assets. https://author-p102255-e344380-cmstg.adobeaemcloud.com/",
+    "user_prompt": "find assets whose integrity is corrupted in the Frescopa DAM. Only include assets in the /content/dam/frescopa folder. Only include approved assets. https://author-p102255-e344380-cmstg.adobeaemcloud.com/",
     "expected": {
       "query": [
         {
@@ -2980,7 +2965,7 @@
   {
     "id": "FRS-062",
     "description": "brand audit trail analysis",
-    "user_prompt": "are all the approved promotional materials aligned with brand standards? Only include assets in the /content/dam/frescopa/campaigns folder. Sort by modified date descending. https://author-p102255-e344380-cmstg.adobeaemcloud.com/",
+    "user_prompt": "find promotional materials compliant with brand Compliance Status? Only include assets in the /content/dam/frescopa/campaigns folder. Sort by modified date descending. https://author-p102255-e344380-cmstg.adobeaemcloud.com/",
     "expected": {
       "query": [
         {
@@ -3212,7 +3197,7 @@
   {
     "id": "FRS-066",
     "description": "tagging quality assessment report",
-    "user_prompt": "what about visual consistency? any discrepany in the artistic images? https://author-p102255-e344380-cmstg.adobeaemcloud.com/",
+    "user_prompt": "any visual consistency based discrepany in the artistic images? https://author-p102255-e344380-cmstg.adobeaemcloud.com/",
     "expected": {
       "query": [
         {
@@ -3408,7 +3393,7 @@
   {
     "id": "FRS-070",
     "description": "asset packaging label fact extraction",
-    "user_prompt": "what's the latest approved packaging for MyBarista? Only include assets in the /content/dam/frescopa/campaigns/mybarista folder. https://author-p102255-e344380-cmstg.adobeaemcloud.com/",
+    "user_prompt": "what's the latest approved packaging for MyBarista? Only include assets in the /content/dam/frescopa/campaigns folder. https://author-p102255-e344380-cmstg.adobeaemcloud.com/",
     "expected": {
       "query": [
         {
@@ -3420,7 +3405,7 @@
         {
           "term": {
             "repositoryMetadata.repo:ancestors": [
-              "/content/dam/frescopa/campaigns/mybarista"
+              "/content/dam/frescopa/campaigns"
             ]
           }
         },

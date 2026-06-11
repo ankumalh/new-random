@@ -71,7 +71,14 @@ Also classify the query's **nature**: does it contain identifiers, SKUs, product
 
 ### Phase 2: Resolve Tags And Custom Fields
 
-Build a plain query string from the user's request by extracting key themes, filters, categories, and descriptors. Drop generic verbs such as find, show, get, and list. Also drop pure reporting words such as count, report, audit, summary, dashboard, inventory, review, readiness, compliance, export, and monitor unless they are part of a real asset theme or a named governance, policy, report, campaign, product, or creative title. Do not include explicit repository scope terms in `match_query`: `/content/dam/...` paths and folder names from phrases such as "in folder X", "inside X", "under X", or "from X folder" are path constraints, not tag/custom-field discovery terms. URL-encode only this plain text value when using it as `match_query`.
+Build the resolver `match_query` from the user's request with minimal editing. Keep the user's words in their original order, spelling, hyphenation, punctuation, and singular/plural form; do not rewrite them with synonyms. Drop only:
+
+1. Stop words and conversational filler (a, the, of, for, with, please, can you, anything, got any).
+2. Generic request verbs when they only describe the action: find, show, get, list, search, count, report, audit, summarize, export, monitor. Keep them when they are part of a named title (for example "Q3 Compliance Report").
+3. The AEM author URL.
+4. Explicit path/folder scope: `/content/dam/...` paths and folder names from phrases such as "in folder X", "inside X", "under X", or "from X folder" are path constraints, not discovery terms.
+
+Keep everything else: themes, named campaigns/products/policies, business or metadata dimensions and their state words, media words, status words, and style/mood words. The resolver `match_query` is intentionally broader than the final `HYBRID` text. Do not pre-trim it to the final semantic theme and do not reuse it as the final text; final-text cleanup rules are in `assets.md`. URL-encode only this plain text value when using it as `match_query`.
 
 Examples:
 
@@ -79,17 +86,19 @@ Examples:
 |-----------|--------------|
 | "find landscape holiday photos" | `landscape holiday photos` |
 | "show approved product images for summer campaign" | `approved product images summer campaign` |
-| "christmas banners with red background" | `christmas banners red background` |
+| "event banners with red background" | `event banners red background` |
 
-For asset requests that are **structural-only**, skip Phase 2 resolver calls and go directly to Phase 3, then Phase 4. A structural-only asset request contains only explicit filters or display/reporting needs that map directly to known OpenAPI fields: DAM path/folder, approval/status, publish state/date, Dynamic Media readiness, MIME/media type, created/modified/expiration dates, size, dimensions, page count, owner/user, filename/name, metadata exists/missing, analytics fields, facets, sorting, limits, or display fields. It has no unresolved semantic theme, tag phrase, or custom-field label/value that needs discovery. Skipping resolver calls for structural-only requests is preferred because tag/custom-field discovery adds latency and cannot improve a query made only from known structured fields.
+For every asset request, Phase 2 starts with exactly three setup calls: tag search, custom schema metadata, and searchable properties. These three calls are mandatory even for structural-only, generic count/list/report, known OpenAPI-field, and empty-final-text requests. Do not skip them because the final asset search looks buildable from path/status/MIME/date filters. Structural-only only means the final body uses structured clauses and omits unfielded `match` text when no real semantic theme remains.
 
-Do not mark an asset request structural-only if a named governance, policy, report, campaign, product, creative title, or other business concept remains after routing path/status/MIME/date filters. Resolve that remaining concept in Phase 2; if no safe full-cover tag or explicit custom-field mapping exists, keep it as concise `HYBRID` text instead of dropping it.
+The resolver `match_query` must not be empty for asset requests because the hooks require it to return matched tags and fields. If cleanup removes all terms, use the shortest safe setup-only probe from the request's remaining asset/metadata words, such as `assets`, `metadata`, `status`, or the named display field. This fallback is only for the three resolver calls; never turn a generic fallback probe into a final unfielded `HYBRID` or `FULLTEXT` clause.
 
-If the remaining plain query string is empty after removing routed filters and generic reporting words, do not call tag search or custom-field metadata APIs, and never create an empty `match` clause later. Use only the structured clauses.
+Do not mark an asset request structural-only if a named governance, policy, report, campaign, product, creative title, tenant business dimension, or other business concept remains after routing path/status/MIME/date filters, even when the same words also appear in the folder path. Resolve that remaining concept in Phase 2; if no safe full-cover tag or explicit custom-field mapping exists, keep it as concise `HYBRID` text instead of dropping it.
+
+If the remaining final semantic text is empty after removing routed filters and generic reporting words, still run the three mandatory asset resolver calls with the setup-only `match_query`, but never create an empty `match` clause later. Use only the structured clauses in the final search body.
 
 Resolver calls are setup only. If a final asset search can be built from known structured fields, resolver failures, empty resolver results, or missing tag/custom-field candidates must not prevent the final `POST /adobe/assets/search?allowUnsafeSearch=true` call. Continue with the structured final body instead of ending on resolver output.
 
-For non-structural search flows across supported AEM content types, call tag search. Run it in parallel with any other Phase 2 resolution calls:
+For asset requests, call tag search as part of the mandatory three-call setup batch:
 
 ```text
 api_request(
@@ -105,7 +114,7 @@ The discovery plugin's `api_request` PreToolUse hook rewrites `match_query` into
 [["Title", "namespace:path"]]
 ```
 
-For non-structural assets only, also call both custom-field metadata APIs in the same parallel Phase 2 batch. Use the same encoded `match_query`. Do not add `field_match_*` parameters.
+For asset requests, also call both custom-field metadata APIs in the same mandatory parallel Phase 2 batch. Use the same encoded `match_query`. Do not add `field_match_*` parameters.
 
 ```text
 api_request(
@@ -123,22 +132,26 @@ api_request(
 
 The custom-field PostToolUse hook returns matched fields with `jcr_path`, `fieldLabel`, `metaType`, optional `fieldDescription`, and `searchIndexed` when available. These outputs identify fields only; infer field values from the user's request before final search.
 
+For non-asset non-structural search flows across supported AEM content types, call tag search and any relevant resolver calls before the final content-type API.
+
 ### Path And Folder Constraints
 
 For asset searches, route every explicit DAM path or folder scope to `repositoryMetadata.repo:ancestors` in the final OpenAPI request. Never put a requested folder/path into an unfielded `match`, and never use a folder name as a substitute for the ancestor term.
 
 Explicit absolute DAM paths are authoritative. The exact user-provided `/content/dam/...` path must appear byte-for-byte as a `repositoryMetadata.repo:ancestors` value in the final body and in every retry. Do not rewrite it to localized child folders, inferred subfolders, parent folders plus `repo:path` fulltext, alternate folders, or broad semantic matches. If an explicit path is invalid or returns no results and similar folders are discoverable, ask for clarification; otherwise report no matches under that path.
 
-When the user gives no explicit path, search DAM assets generally without adding a synthetic `/content/dam` ancestor term. Add a `repositoryMetadata.repo:ancestors` clause only for a user-provided path or folder scope.
+Path discovery/probe results are evidence only; they are never a source of truth for the final ancestor. A discovered folder may not replace a user-provided path, add a localized child folder, or introduce a new ancestor when the user did not ask for a folder scope. Only the current user request can create or change `repositoryMetadata.repo:ancestors`.
+
+When the user gives no explicit path or folder scope, search DAM assets generally without adding a synthetic `/content/dam` ancestor term. Do not infer a folder from theme words such as campaign, stock, product, artistic, lifestyle, or similar content categories unless the user phrases them as a folder/location constraint.
 
 Resolve folder phrases as follows:
 
 | User says | Asset search clause |
 |-----------|---------------------|
-| "in folder 'campaigns'" | `{"term": {"repositoryMetadata.repo:ancestors": ["/content/dam/campaigns"]}}` |
-| "inside /content/dam/brand/summer" | `{"term": {"repositoryMetadata.repo:ancestors": ["/content/dam/brand/summer"]}}` |
+| "in folder 'folder-name'" | `{"term": {"repositoryMetadata.repo:ancestors": ["<resolved DAM folder path>"]}}` |
+| "inside <explicit DAM path>" | `{"term": {"repositoryMetadata.repo:ancestors": ["<explicit DAM path>"]}}` |
 
-If the user provides only a bare folder name, treat it as a DAM folder under `/content/dam`. If the folder path is ambiguous or invalid and you can discover likely alternatives, ask the user to choose instead of broadening to a semantic match.
+If the user provides only a bare folder name as a folder/location constraint, treat it as a DAM folder under `/content/dam`. If the folder path is ambiguous or invalid and you can discover likely alternatives, ask the user to choose instead of broadening to a semantic match.
 
 ### Phase 3: Read Runtime References
 
@@ -167,14 +180,14 @@ exploration, or skill probing are never terminal outcomes for an asset request.
 Before making the final asset call, check the body:
 
 - `query` is a non-empty list of accumulated clauses; folder/path, status, MIME, date, metadata, sort, and display intents do not replace each other.
-- `limit` defaults to `20` unless the user explicitly asks for a different page size or a single result.
+- `limit` defaults to `20` unless the user explicitly asks for a different page size or clearly asks for one concrete asset/file/result.
 - `projectedFields.includes` starts with the mandatory default asset fields from `assets.md`.
 - Unfielded `match` appears only when non-empty semantic/theme text remains.
 - `sort` and `facets`, when needed, are top-level request fields, not query clauses.
 - Resolver/discovery/sample request bodies are not final search bodies. Before the final asset call and before every retry, rebuild from the user's constraints, keep the default projection and limit rules from `assets.md`, and preserve every explicit structural constraint unless `retry_strategies.md` explicitly permits relaxing an inferred tag or custom-field filter.
-- Compare the final body to the current user request before every final asset call: explicit path, status, MIME/media, date, missing/exists, unreferenced/reference count, Dynamic Media, semantic theme, requested display fields, default projection, and default limit must still be represented.
-- Reject and rebuild a final body before sending it if an explicit `/content/dam/...` path was not copied byte-for-byte, an empty unfielded `match.text` remains, a requested known status/compliance/missing filter appears only in projection, or a status overview lacks the supported status facet described in `assets.md`.
-- Once a valid final body contains explicit path, status, MIME/media, date, missing/exists, known mapped metadata, Dynamic Media, filename, sort, facet, or projection constraints, do not replace it after 0 results with a broader parent path, localized child path, path fulltext, dropped filter, changed limit, or thinner projection. Only retry changes explicitly allowed for inferred Phase 2 tag/custom-field filters.
+- Compare the final body to the current user request before every final asset call: explicit path, status, MIME/media, date, missing/exists, resolved custom metadata, Dynamic Media, semantic theme, requested display fields, default projection, and default limit must still be represented.
+- Reject and rebuild a final body before sending it if an explicit `/content/dam/...` path was not copied byte-for-byte, a `repositoryMetadata.repo:ancestors` value came from probe/discovery results instead of the user request, an empty unfielded `match.text` remains, a requested known status or resolved custom metadata/missing filter appears only in projection, or a status overview uses an unsupported facet or substitutes delivery-tier status for author approval status.
+- Once a valid final body contains explicit path, status, MIME/media, date, missing/exists, resolved custom metadata, Dynamic Media, filename, sort, facet, or projection constraints, do not replace it after 0 results with a broader parent path, localized child path, path fulltext, dropped filter, changed limit, or thinner projection. Only retry changes explicitly allowed for inferred Phase 2 tag/custom-field filters.
 - If a final asset search returns 401 or 403, report the permission or token-scope problem and stop. Do not retry by dropping fields, changing projections, broadening paths, or relaxing user constraints.
 
 ```text
@@ -184,9 +197,9 @@ api_request(
     method="POST",
     body={
         "query": [
-            {"match": {"text": "product photos", "mode": "HYBRID"}},
-            {"term": {"assetMetadata.cq:tags": ["properties:season/holiday"]}},
-            {"term": {"repositoryMetadata.dc:format": ["image/jpeg", "image/png"]}}
+            {"match": {"text": "<semantic asset theme>", "mode": "HYBRID"}},
+            {"term": {"assetMetadata.cq:tags": ["<resolved-tag-id>"]}},
+            {"term": {"repositoryMetadata.dc:format": ["<requested-mime-type>"]}}
         ],
         "limit": 20,
         "projectedFields": {
@@ -231,7 +244,18 @@ Present results as plain markdown. If the response includes a cursor or paginati
 
 ### Phase 6: Retry
 
-For asset searches with 0 final results, first check whether the final body was structural-only: only explicit path/folder, status, media/MIME, date, size, dimensions, filename, missing/exists, lifecycle, usage-rights, referenced-asset, Dynamic Media, known mapped metadata, analytics, projection, sort, or facet constraints. If it was structural-only, do not retry, sample parent folders, validate by alternate final searches, or broaden; report that no matching assets were found under the explicit constraints. Otherwise read `/.ao/skills/discovery/references/retry_strategies.md` and follow the retry cascade exactly as written, in order, with a temporary maximum of four total retry requests.
+For asset searches with 0 final results, first check whether the final body was structural-only: only explicit path/folder, status, media/MIME, date, size, dimensions, filename, missing/exists, Dynamic Media, resolved custom metadata, analytics, projection, sort, or facet constraints. If it was structural-only, do not retry, sample parent folders, validate by alternate final searches, or broaden; report that no matching assets were found under the explicit constraints. The same terminal rule applies to 401 or 403 responses: report the permission or token-scope issue and do not retry by changing the body.
+
+Before any retry, make a constraint inventory from the current user request:
+
+| Constraint type | Retry rule |
+|-----------------|------------|
+| explicit DAM path/folder, media/MIME, status/approval, date, size, dimensions, filename, missing/exists, resolved custom metadata, Dynamic Media, analytics, sort, facet, default limit, or requested display field | freeze it exactly except where retry guidance specifically permits custom-field value correction or inferred custom-field relaxation |
+| explicit semantic `HYBRID` theme from the user | preserve it unless retry guidance is specifically replacing an inferred resolver filter with the original theme phrase |
+| inferred Phase 2 tag/custom-field filters | relax or replace only as allowed by `retry_strategies.md` |
+| resolver/sample request projection or limit | treat as diagnostic only; rebuild the final result query from the default projection and default limit rules |
+
+If no retry gate applies without changing explicit constraints, stop with no matches under the requested constraints. Otherwise read `/.ao/skills/discovery/references/retry_strategies.md` and follow the retry cascade exactly as written, in order, with a temporary maximum of four total retry requests.
 
 For other content types, use the selected API spec and ask a clarification question when filters are ambiguous or no useful retry is defined.
 

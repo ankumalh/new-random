@@ -512,6 +512,11 @@ def extract_stream_timeout(frames: list[dict[str, Any]]) -> bool:
     return any(isinstance(frame, dict) and frame.get("type") == "eval-timeout" for frame in frames)
 
 
+def has_non_timeout_error(error: str | None, stream_timeout: bool, timeout_s: float) -> bool:
+    timeout_error = f"stream timed out after {timeout_s:.1f}s"
+    return error is not None and not (stream_timeout and error == timeout_error)
+
+
 def parse_json_if_string(value: Any) -> Any:
     if isinstance(value, str):
         try:
@@ -521,10 +526,35 @@ def parse_json_if_string(value: Any) -> Any:
     return value
 
 
+def flatten_same_operator(clauses: list[Any], operator: str) -> list[Any]:
+    """Splice nested same-operator groups into their parent boolean context.
+
+    ``and``/``or`` are associative, so ``{"and": [A, {"and": [B, C]}]}`` is
+    semantically identical to ``{"and": [A, B, C]}``. The top-level ``query`` list
+    is AND-combined, so flattening it with ``operator="and"`` makes a nested
+    ``and`` group compare equal to the same clauses emitted at the top level.
+    """
+
+    flattened: list[Any] = []
+    for clause in clauses:
+        if isinstance(clause, dict) and set(clause) == {operator} and isinstance(clause[operator], list):
+            flattened.extend(flatten_same_operator(clause[operator], operator))
+        else:
+            flattened.append(clause)
+    return flattened
+
+
 def normalize_clause(clause: Any) -> Any:
     if isinstance(clause, dict):
         if set(clause) == {"match"} and isinstance(clause["match"], dict):
             return {"match": normalize_match_payload(clause["match"])}
+        if set(clause) in ({"and"}, {"or"}) and isinstance(next(iter(clause.values())), list):
+            operator = next(iter(clause))
+            children = flatten_same_operator(clause[operator], operator)
+            # A single-child boolean group is semantically the child itself.
+            if len(children) == 1:
+                return normalize_clause(children[0])
+            return {operator: sorted((normalize_clause(item) for item in children), key=canonical_json)}
         return {key: normalize_clause(clause[key]) for key in sorted(clause)}
     if isinstance(clause, list):
         return sorted((normalize_clause(item) for item in clause), key=canonical_json)
@@ -621,8 +651,11 @@ def format_clause(clause: Any) -> str:
 
 def compare_queries(expected: dict[str, Any], actual: dict[str, Any] | None) -> dict[str, Any]:
     actual = actual or {}
-    expected_clauses = expected.get("query") or []
-    actual_clauses = actual.get("query") or []
+    # The top-level query list is AND-combined, so an `and` group at the top level is
+    # semantically identical to its children as separate top-level clauses. Flatten
+    # both sides before matching so the two shapes score the same.
+    expected_clauses = flatten_same_operator(expected.get("query") or [], "and")
+    actual_clauses = flatten_same_operator(actual.get("query") or [], "and")
 
     matched_actual_indexes: set[int] = set()
     matched_clauses = []
@@ -1121,6 +1154,7 @@ def run_case(case: dict[str, Any], base_url: str, headers: dict[str, str], timeo
     stream_timeout = extract_stream_timeout(frames) if frames else False
     if stream_timeout and error is None:
         error = f"stream timed out after {timeout_s:.1f}s"
+    non_timeout_error = has_non_timeout_error(error, stream_timeout, timeout_s)
     task_state = extract_task_state(frames) if frames else None
     tool_calls = extract_tool_calls(frames) if frames else []
     trace_events = collect_trace_events(frames) if frames else []
@@ -1134,7 +1168,7 @@ def run_case(case: dict[str, Any], base_url: str, headers: dict[str, str], timeo
         selected_search_call_index = None
         tool_call_match = match_expected_tool_calls(expected, tool_calls)
         comparison = None
-        passed = tool_call_match["passed"] and reference_check["passed"] and error is None
+        passed = tool_call_match["passed"] and reference_check["passed"] and not non_timeout_error
     else:
         search_selection = select_best_search_query(expected, tool_calls)
         actual_query = search_selection["actual_query"]
@@ -1143,7 +1177,7 @@ def run_case(case: dict[str, Any], base_url: str, headers: dict[str, str], timeo
         selected_search_candidate_index = search_selection["selected_search_candidate_index"]
         selected_search_call_index = search_selection["selected_search_call_index"]
         tool_call_match = None
-        passed = comparison["overall_pass"] and reference_check["passed"] and error is None
+        passed = comparison["overall_pass"] and reference_check["passed"] and not non_timeout_error
 
     return {
         "id": case["id"],

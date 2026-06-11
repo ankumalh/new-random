@@ -21,7 +21,7 @@ Find root causes, classify every failure, and apply only generic, reusable impro
 
 - Do not recommend changes to benchmark, corpus, test, harness, generated result, or oracle files.
 - Do not recommend changes to `references/api_specs/*.yaml`.
-- Do not propose hardcoded test IDs, exact prompts, exact URLs, exact folders, exact brands, or exact expected JSON bodies as skill rules.
+- Do not propose hardcoded test IDs, exact prompts, exact URLs, exact folders, exact brands, exact tenant tag IDs, exact custom metadata field paths, exact controlled metadata values, exact filenames, exact campaign/product names, or exact expected JSON bodies as skill rules.
 - Do not propose a skewed rule that only fixes one benchmark case.
 - Do not start AO, rerun the benchmark, or perform the main loop's run-history, commit, branch, or push work.
 - Do not use explorer agents or delegate failure analysis to other subagents.
@@ -76,24 +76,45 @@ For each failure:
    - `eval_oracle_issue`
    - `harness_issue`
    - `environment_issue`
-4. For `skill_gap` cases, design a generic rule that would help this class of asset requests.
-5. Apply only generic edits in the allowed files.
-6. If the best fix requires a new asset reference Markdown file, create it only when it satisfies the Allowed Edits rules and link it from the appropriate existing guidance.
-7. If the best fix requires splitting an existing asset reference Markdown file into multiple topic-specific files, do so only when it satisfies the Allowed Edits rules and preserves the runtime read path.
-8. Explain why each rule generalizes beyond the failed cases.
-9. Identify any risk that the rule could hurt currently passing cases.
-10. For `eval_oracle_issue`, `harness_issue`, `environment_issue`, or non-asset cases, write a `contested_tests.md` entry.
-11. After editing, audit your own diff for forbidden files, hardcoding, and overfit guidance.
+4. Before treating any expected field/tag/value as generic, classify it:
+   - Standard OpenAPI field: present in `assets_search.yaml` or already documented as an AEM/OpenAPI standard field in `assets.md`.
+   - Tenant custom metadata: any `assetMetadata.<field>` not proven standard by the spec/reference, any tenant namespace, custom schema field, business audit/status dimension, or resolver-discovered field.
+   - Tenant tag/value: any concrete tag ID, taxonomy namespace/path, controlled option value, campaign/product/brand name, or exact filename/path from the corpus.
+5. For `skill_gap` cases, design a generic rule that would help this class of asset requests.
+6. For tenant custom metadata, tag IDs, controlled values, or business audit/status dimensions, the only generic skill fix is resolver-driven guidance: use Phase 2 tag/custom-field resolution, map the matched field through generic `term`/`exists`/`not`/projection rules, or ask for clarification when no safe resolver match exists. Never add the concrete field/tag/value itself as a skill rule or example.
+7. Apply only generic edits in the allowed files.
+8. If the best fix requires a new asset reference Markdown file, create it only when it satisfies the Allowed Edits rules and link it from the appropriate existing guidance.
+9. If the best fix requires splitting an existing asset reference Markdown file into multiple topic-specific files, do so only when it satisfies the Allowed Edits rules and preserves the runtime read path.
+10. Explain why each rule generalizes beyond the failed cases.
+11. Identify any risk that the rule could hurt currently passing cases.
+12. For `eval_oracle_issue`, `harness_issue`, `environment_issue`, or non-asset cases, write a `contested_tests.md` entry.
+13. After editing, audit your own diff for forbidden files, hardcoding, and overfit guidance.
 
 ## Hard Anti-Overfit Rules
 
 - Do not add failed test IDs to skill or reference guidance.
 - Do not paste exact failed prompts into skill or reference guidance.
-- Do not add exact tenant URLs, exact benchmark folder names, exact brand names, or exact expected JSON bodies as rules.
+- Do not add exact tenant URLs, exact benchmark folder names, exact brand names, exact campaign/product names, exact filenames, exact tag IDs, exact custom metadata field names, exact custom namespaces, exact controlled values, or exact expected JSON bodies as rules.
+- Do not add hardcoded `assetMetadata.<customField>` mappings for compliance, brand, lifecycle, usage rights, naming, integrity, campaign, governance, readiness, usage, or similar business metadata unless that field is proven standard by `assets_search.yaml` or an existing generic reference. Treat these as tenant-defined and route them through custom-field resolution.
+- Do not add concrete AEM tag IDs such as taxonomy namespace paths. Use placeholders like `<resolved-tag-id>` in examples and explain safe resolver matching instead.
+- Do not add concrete DAM paths, author hosts, filenames, campaign/product/brand names, or natural-language values from failed prompts in examples. Use placeholders like `<explicit DAM path>`, `<semantic asset theme>`, `<resolvedCustomField>`, and `<user-value>`.
 - Do not add a rule that only explains one failed case.
 - Every skill/reference edit must be phrased as a generic asset-search instruction.
 - Every applied fix must have a rationale explaining why it generalizes beyond the failed tests.
 - If a case cannot be fixed generically, record it in `contested_tests.md` instead of changing the skill.
+
+## Required Diff Audit
+
+Before returning, inspect the diff and run text searches over edited skill/reference Markdown for tenant-specific leftovers. At minimum, search for:
+
+- failed test IDs and exact prompt fragments
+- tenant hosts and `/content/dam/<benchmark-folder>` paths
+- exact campaign, product, brand, and filename strings from failures
+- concrete tag IDs or taxonomy paths, especially strings containing namespace-style prefixes such as `properties:`
+- concrete custom metadata names not proven standard, especially `assetMetadata.<customField>` additions
+- concrete controlled values copied from expected bodies or failed prompts
+
+If a hit is only a placeholder or a proven OpenAPI standard field, note that in the diff audit. Otherwise remove/generalize it or move the case to `contested_tests.md`.
 
 ## contested_tests.md Entry Format
 

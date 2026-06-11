@@ -1,0 +1,1328 @@
+{
+  "assess_asset_brand_alignment": {
+    "description": "Users want to evaluate whether a specific asset is on brand or aligned with brand guidelines, visual style, or approved messaging so they can decide whether it is reusable, needs replacement, or should be escalated for review. This matters because brand-fit checks are a distinct read-only discovery task: the user is not searching for an asset, but judging an existing one against brand signals. The agent would need read-only inspection of the asset preview plus metadata such as title, tags, alt text, color, composition, usage history, and any accessible brand guideline references, then return an assessment without modifying content.",
+    "sample_queries": [
+      "Is this image on brand?"
+    ]
+  },
+  "asset_access_popularity_report": {
+    "description": "The user wants to identify the most accessed or most popular DAM assets, often as a report or ranked list, so they can understand which files are getting the most use, prioritize review, or surface high-value content. This matters for next-generation discovery because access popularity is an analytics signal distinct from title, tag, or folder search, and users need ranked inventory answers rather than simple asset lookup. AEM signals involved include asset URLs, views, downloads, usage counts, time windows, and optional folder or metadata filters. Read-only capability needed: query asset usage analytics or telemetry, rank assets by access frequency, and return the top assets with counts and paths.",
+    "sample_queries": [
+      "Create a report of most accessed assets"
+    ]
+  },
+  "asset_aspect_ratio_filtering": {
+    "description": "The user wants to find, list, or count images by aspect ratio such as 16:9 so they can select media that fits a specific layout, template, or creative spec. This matters for next-generation discovery because aspect ratio is a derived technical image property that users often need alongside folder or keyword filters, and it is different from simple subject search or exact dimensions. AEM signals involved include image width and height, derived aspect ratio, renditions or technical metadata, folder paths, and optional keyword filters. Read-only capability needed: inspect image technical metadata, compute or match aspect ratio, combine with folder or text filters, and return matching assets and counts.",
+    "sample_queries": [
+      "Can you provide a list of all 16:9 aspect ratio images in https://legal.thomsonreuters.com/content/dam/creative-studio/final/images/licensed",
+      "Can you provide a list of all images in https://legal.thomsonreuters.com/content/dam/creative-studio/final/images/licensed that mention AI and have an aspect ratio of 16:9?"
+    ]
+  },
+  "asset_brand_style_attribute_lookup": {
+    "description": "Users want to inspect branded assets to identify design attributes such as fonts, typography, dominant colors, palettes, and other visual style cues so they can verify brand consistency or reuse the right creative treatment. This matters because these details are often embedded in the asset itself rather than stored as simple metadata, and next-generation discovery should help users extract style intelligence from existing DAM content. The agent would need read-only access to asset binaries or renditions, OCR/text signals, visual analysis outputs, and any associated metadata to report the extracted style attributes without changing content.",
+    "sample_queries": [
+      "What font does Pfizer use on Pfizer Branded Assets?",
+      "What are the primary Colors used for Paxlovid Brand Assets?"
+    ]
+  },
+  "asset_collection_lookup": {
+    "description": "The user wants to locate AEM collections by title, keyword, partial identifier, or path so they can review or reuse curated groups of DAM assets. This matters for next-generation discovery because collections are a distinct DAM object with membership and organizational signals that are not covered by asset search alone. AEM signals involved include collection names, identifiers, folder paths, and collection membership counts or contents. Read-only capability needed: search collections, inspect their metadata and membership, and return matching collection names, paths, and counts without modifying anything.",
+    "sample_queries": [
+      "find me the latest collection shared by ICO",
+      "give me the collection which recently created in past 1 hour",
+      "give me the list of collections whose name contains pfizer",
+      "how do i find my smart collections",
+      "collections",
+      "2026 collections",
+      "can you show me Luca collection assets",
+      "pull up all collection images from the last shoot",
+      "find me collection ZAVICEFTA RWE OXA-48"
+    ]
+  },
+  "asset_contextual_metadata_inference": {
+    "description": "Users want to inspect a known asset and infer useful contextual metadata such as subject, industry, caption, alt text, description, or tag suggestions so they can understand what the asset is and improve cataloging or reuse decisions. This matters because users often remember the asset only by its visual/content meaning, not by filename or existing metadata, and next-generation discovery should help classify or describe DAM content without editing it. The agent would need read-only access to the asset binary or rendition, OCR/text signals, computer-vision labels, existing metadata, and tag associations to generate the inferred context.",
+    "sample_queries": [
+      "Suggest contextual metadata for this asset.",
+      "What is this asset?"
+    ]
+  },
+  "asset_count_folder_path": {
+    "description": "Users want the total number of assets or files contained in a specific DAM folder or path so they can answer inventory questions without manually browsing the folder contents. This matters for folder audits, migration checks, and quick scope verification in large repositories. The relevant AEM content type is assets within a folder, with signals from folder path, nested hierarchy, and optionally direct-child versus broader folder scope. The agent would need read-only folder traversal, asset listing, and count aggregation over the selected path.",
+    "sample_queries": [
+      "find the number of assets under /content/dam/mccom/shared",
+      "how many \"ccs\" images are in content/dam/esrisites/en-us/landing-pages/campaign/esri-elections-2026-brochure",
+      "how many files are present in this folder",
+      "how to check count of assets in this folder",
+      "I only need the total count of assets in the 2025 folder in Final Deliverables",
+      "I want to know many files have this assets route https://author-p132509-e1286029.adobeaemcloud.com/ui#/aem/assets.html/content/dam/fssite/eu/brands/f/22640---fisherbrand",
+      "exact number of files in the specified assets route",
+      "how many assets are in the Okta Learning folder?",
+      "how many images is in this folder",
+      "What is the total number of assets located in all of the subfolders located in this folder, the LAD Assets folder?",
+      "What is the total count of assets in the /content/dam/esrisites/en-us/esri-press folder, including within subfolders?",
+      "How many files on total has on this folder? https://author-p161894-e1756777.adobeaemcloud.com/ui#/aem/assets.html/content/dam/jh-com/us"
+    ]
+  },
+  "asset_creation_date_audit": {
+    "description": "The user wants to list or count assets created within a specific date or year, often to audit intake, find older image sets, or understand repository growth over time. This matters for next-generation discovery because asset creation time is a distinct lifecycle signal from last-modified or expiration dates, and users need timestamp-aware inventory answers. AEM signals involved include DAM asset creation timestamps, upload or ingest dates, file type, and asset paths. Read-only capability needed: inspect asset creation metadata, filter by date range or year, sort or count matching assets, and return the relevant assets and locations.",
+    "sample_queries": [
+      "show me all images created in 2018",
+      "Can you tell me how many unique assets were uploaded in 2025?",
+      "how many assets were uploaded into https://author-p124553-e1228723.adobeaemcloud.com/ui#/aem/assets.html/content/dam in 2025",
+      "how many total assets were uploaded to https://author-p124553-e1228723.adobeaemcloud.com/ in 2025",
+      "List assets uploaded in the last week",
+      "List assets uploaded in the last day",
+      "List assets uploaded in the last 10 days",
+      "Find all PDF uploaded in last 1 month.",
+      "List assets uploaded in the last 2 days",
+      "List assets uploaded in the last 30days",
+      "List assets uploaded in the last seven days"
+    ]
+  },
+  "asset_download_link_generation": {
+    "description": "Users want direct download or delivery links for known assets so internal users can retrieve files without manually browsing AEM author. This matters for batch handoff, local download workflows, and automation from reference lists. The agent needs read-only asset resolution, path extraction, environment or domain awareness, and link construction for one or many assets.",
+    "sample_queries": [
+      "quisera saber si con un listado de referencias de assets puedes descargar las fotos relacionadas",
+      "solo quiero poder descargar archivos desde las carpetas pero solo los que te indique",
+      "quiero que me descargues estos assets",
+      "cada que te pase una referencia me darías los link de descarga",
+      "me podrías generar los link de descarga de varias referencias a la vez",
+      "are you able to locate and download a set of assets?",
+      "Download my pictures from inbox"
+    ]
+  },
+  "asset_duplicate_or_similar_lookup": {
+    "description": "The user wants to find duplicate or near-duplicate images in DAM, often to count them, group them, or identify redundant copies for cleanup and selection. This matters because duplicate detection relies on similarity and asset fingerprints rather than keyword search, and users need audit-style visibility into redundancy. AEM signals involved include image assets, filenames, checksums or hashes, visual similarity, and metadata. Read-only capability needed: compare asset identities and similarity signals, group duplicates, count them, and return paths and canonical matches.",
+    "sample_queries": [
+      "How many duplicate images do I have?",
+      "Identify duplicate or similar assets",
+      "Identify duplicate or similar assets in the folder /content/dam/ups-assets/upsers/migration",
+      "Identify duplicate or similar assets 06214498-60d9-4f00-bd7f-20e24eac1bf8",
+      "identical content",
+      "is there another photo that is very similar",
+      "the one to the left",
+      "list all duplicate assets",
+      "list all duplicate images in various paths in /content/dam",
+      "Identify duplicate or similar assets in /content/dam/aa-ous",
+      "find duplicated assets in the folder /content/dam/aa-ous with 'hero' in the path or name",
+      "Identify duplicate or similar assets in the folder /content/dam/aa-ous with the name \"hero\" or path \"hero\"",
+      "visually similar",
+      "focus only on assets in this path: /content/dam/fplgp/us/en/energy-my-way/images",
+      "are there duplicates of this photo",
+      "Find duplicate assets in /content/dam/aa-corporporate path",
+      "more like this: 8009101-PRCE2085-NULL-IAB-STANDARD-BANNERS-PRICE-FY27-XCAT-RBMS-PDRB-DNAD-300x250-NULL-HA-SL-PWW2085.psd",
+      "find assets similar to the 1st result",
+      "give me the references for this image and other versions of the same image. Our-Response-Plan-COVID-19.png",
+      "find similar asset thumbnail-avatax-global-calculations.jpeg",
+      "Find similar asset acer.png",
+      "Are you able to find all near duplicates of an image",
+      "There are many duplicates of this image",
+      "find all duplicates under this folder",
+      "Can you find duplicate assets that are not from OneTrust?",
+      "Can you find duplicate image assets in /content/dam/slalom?",
+      "can you find an duplicate access in the /content/dam/ups/creative folder?"
+    ]
+  },
+  "asset_dynamic_media_sync_status_audit": {
+    "description": "Users want to find assets that failed or succeeded in Dynamic Media or other downstream sync or processing steps so they can audit delivery readiness, investigate integration issues, and identify assets needing attention. This matters because operational sync state is different from publication state and often hidden in processing metadata, job status, or error flags. The agent would need read-only access to asset processing metadata, Dynamic Media sync status, failure reasons, timestamps, and folder or path filters, with listing and export-like result assembly.",
+    "sample_queries": [
+      "Create a csv of assets under /content/dam/suppliercontent that have failed to sync to Dynamic Media"
+    ]
+  },
+  "asset_dynamic_media_url_lookup": {
+    "description": "Users want to identify which assets have Dynamic Media delivery URLs or are available on a DM server, usually to verify delivery readiness, confirm that an image is exposed through Dynamic Media, or gather a list of DM-enabled assets. This matters because delivery-channel availability is different from ordinary asset search and from extracting a URL for one known asset. The agent would need read-only inspection of asset delivery metadata, DM rendition or service URL presence, publish/channel flags, and list output showing matching assets and URLs.",
+    "sample_queries": [
+      "what is the dynamic media url for this asset",
+      "Take image 19 and generate a crop URL that can focus into the hands working on the laptop",
+      "find the images which are having dynamic media url",
+      "Find the assets for https://author-p8661-e624335.adobeaemcloud.com which are having Dynamic Media URL and available on DM server"
+    ]
+  },
+  "asset_engagement_and_performance_discovery": {
+    "description": "Users want to find, filter, and rank assets using engagement or performance signals such as CTR, views, clicks, and page-popularity context so they can identify which creative is working best and should be reused, promoted, or audited. This matters because standard DAM metadata does not reveal real-world effectiveness; next-generation discovery should connect assets to analytics or usage signals and support thresholds, top-N ranking, and folder or topic scoping. The agent would need read-only access to asset-level analytics, asset-to-page usage signals, metric filters, sorting/ranking, and result listing without modifying content.",
+    "sample_queries": [
+      "Show high-engagement assets (CTR > 52.5%)",
+      "Show high-performing assets (views > 41025)",
+      "find high engagement global nav assets from folder 'content/dam/esrisites/en-us/home'",
+      "find 5 global nav high performing assets from folder 'content/dam/esrisites/en-us/home'",
+      "find Homepage Redesign assets from folder 'content/dam/esrisites/en-us/home' with millions of views",
+      "Show high-engagement assets (CTR > 54.0%)",
+      "Show high-performing assets which are viewed 1M+ times",
+      "find 5 assets with min_asset_clicks=2000 from folder 'content/dam/esrisites/en-us/home'",
+      "find 5 global nav assets from folder 'content/dam/esrisites/en-us/home' which are on most viewed pages",
+      "show assets with exceptionally high engagement",
+      "find assets highiest engagement top hit",
+      "highiest engagement top hit",
+      "find global navigation support service utility asset",
+      "Give me all the analytics you can regarding this asset here: esri-sustainability-report.pd",
+      "Give me all the analytics you can about this asset ID: 8081a19f-d933-4595-909a-4e5f0a1af737",
+      "Give me all the analytics you can about this asset: Esri Sustainability Report Brief",
+      "give me the highest performing assets tagged with Industry under the /content/dam/esrisites/en-us/* path",
+      "give me the lowest performing assets under the /content/dam/esrisites/en-us/home* path",
+      "show me assets without views in the last 90-days under the /content/dam/esrisites/en-us/home* path",
+      "Asset Last Viewed Before June 1, 2025"
+    ]
+  },
+  "asset_expiration_lookup": {
+    "description": "The user wants to identify, list, or count assets that have expired, often within a specific folder or environment, so they can avoid using outdated files and clean up governance-sensitive content. This matters for next-generation discovery because expiration is a lifecycle signal that is not recoverable through plain text search, and users need audit-style retrieval based on validity metadata. Read-only capability needed: inspect asset expiration/validity metadata, filter expired items, and return matching assets with their paths and key details.",
+    "sample_queries": [
+      "find all expired assets",
+      "In Demo governance folder, which asset has expired?",
+      "How many expired assets are in the ILFS folder, within the Assets Prod Author environment",
+      "show me expired assets",
+      "show me all the metadata of all the expired assets?",
+      "list assets that are expiring in February of 2026",
+      "show me all assets expiring in the next 30 days",
+      "Show me assets that are approaching their expiration date within 120 days",
+      "show me assets expiring this month",
+      "show me assets that expired last month",
+      "show me assets that expired in march 2026",
+      "show me assets that expired in january 2026",
+      "Can you find the expired assets for this month?",
+      "Do i have any expiring assets in the next 6 months",
+      "WHICH OF MY ASSETS ARE EXPIRING soon?",
+      "Show me assets in the folder /content/dam/esrisites/en-us/esri-press that have expired."
+    ]
+  },
+  "asset_external_source_link_discovery": {
+    "description": "Users want to discover which DAM assets reference or are linked to an external source, URL, or off-platform origin so they can audit provenance, licensing, compliance risk, and integration dependencies before reuse. This matters because externally linked assets may behave differently from native DAM assets and may need special review. The agent would need read-only access to asset metadata, custom source/link fields, URL values, and reference relationships, with the ability to filter and list matching assets.",
+    "sample_queries": [
+      "How do i find all images in the Experience Manager Assets that has been linked to an external source?"
+    ]
+  },
+  "asset_file_type_inventory": {
+    "description": "The user wants to list, count, or filter DAM assets by file type, extension, or MIME type so they can isolate documents, images, or other formats for repository audits, handoffs, or review. This matters for next-generation discovery because file type is a technical filter distinct from subject search, and users often need to combine it with folder or keyword filters. AEM signals involved include asset extension, MIME type, folder path, and optional text or metadata filters. Read-only capability needed: inspect asset type and folder metadata, apply file-type filters, and return matching assets and counts.",
+    "sample_queries": [
+      "What are the documents(pdf,doc,ppt) the project dcjobplacement is using",
+      "generate report of assets(pdf, doc, docx etc..) excluding images from \"/content/dam/dcjobplacement\" and share the csv",
+      "where are pdf documents",
+      "Há algum svgs na pasta WKND?",
+      "need epub report",
+      "provide a list of all of the pdf files in the wordpress 2025 folder",
+      "Can we filter for pngs/jopgs",
+      "List all pdfs under /content/dam/maximusw-2/documents",
+      "Find images",
+      "show me digital assets",
+      "I need a promotional video",
+      "are there any pngs in folder folder name",
+      "find photography",
+      "video",
+      "are there any pngs in folder /content/dam/dynamo/gb/en/communications/emails/icons",
+      "I need to pull all .gif",
+      "SHOW ME ALL VIDEOS FOR SUPPPORTING A MRKET LAUNCH FOR NGENLA",
+      "are there any pngs in folder Commercial?",
+      "Check PNG Files in Corporate Folder",
+      "有没有图",
+      "psd",
+      "I want access to the image library",
+      "Photos",
+      "are there any pngs in folder /dam/tmcc-webcommons-shared?",
+      "Can you find all the JPG images?",
+      "What video assets are there?",
+      "open a pdf",
+      "where are the images"
+    ]
+  },
+  "asset_filename_special_character_audit": {
+    "description": "Users want to find assets whose filenames or paths contain special, accented, or non-ASCII characters so they can normalize naming, reduce URL or migration risk, and audit content hygiene. This matters because character encoding and filename conventions can affect reuse, delivery, and downstream system compatibility. The agent would need read-only access to asset names, paths, filename normalization or regex matching, and the ability to list matching assets without changing content.",
+    "sample_queries": [
+      "show me some assets with special characters in the name, like accented chars"
+    ]
+  },
+  "asset_folder_based_content_recommendation": {
+    "description": "Users want the agent to recommend which assets or content items from a specific DAM folder are the best fit for a downstream planning artifact, such as a bookmap or content outline, based on what exists in that folder. This matters because users often need a curated shortlist rather than a raw inventory or a simple keyword search, and next-generation discovery should help turn folder contents into usable recommendations. The agent would need read-only access to folder traversal, asset titles, filenames, tags, metadata, and any text/visual similarity or ranking signals so it can score, list, and summarize candidate items without changing content.",
+    "sample_queries": [
+      "Suggest content for the current bookmap were in based on content in the scanners/fixed-industrial folder"
+    ]
+  },
+  "asset_folder_browse": {
+    "description": "Users want to list, filter, and search assets within a known folder or folder hierarchy, often when the folder name or path is the starting clue. This matters for scoped inventory review, campaign handoff, and auditing what content exists in a specific DAM area. The agent needs read-only folder resolution, asset listing under the resolved path, and filters by asset type, date, status, and other asset metadata.",
+    "sample_queries": [
+      "show me images in Doner folder",
+      "show me assets from the Diary Queen folder",
+      "show me images in Doner folder that expired last month",
+      "Can you search all files in the Final Deliverables folder that relate to Westlaw Advantage and display for me to review and download?",
+      "content/dam/ewp-m/documents/thomsonreuters/en/pdf/gdrp/ under this folder how PDFs are ther",
+      "Create a list of assets under /content/dam/suppliercontent ending with -1",
+      "cloud images in /content/dam/kpmgsites/xx/images/",
+      "tech or ai related images from the saam efolder",
+      "Give me the URLs to test the content in the deals-and-offers section",
+      "show me assets under /content/dam/pfe created yesterday",
+      "give me assets created yesterday and under cibinqo folder",
+      "how many assets are there inside cibinqo folder",
+      "find all images in dam/assets/featured/2019/02-feb/ that are missing a tag in properties nord.assetType",
+      "find all images in dam/assets/featured/2019/ that are missing a tag in properties nord.assetType",
+      "find all images in dam/assets/featured/2026/ with no tag applied properties nord.assetType",
+      "Show landscape images related to the User Conference (UC) in /content/dam/esrisites/en-us/media/events",
+      "Necesito una imagen con este tag en whg:image-category/property-amenity en este path content/dam/property-images/en-us/dx/pt/others/turcifal/49420",
+      "content/dam/property-images/en-us/dx/pt/others/turcifal/49420. necesito una iamgen con el tag whg:image-category/property-amenity",
+      "Show assets in the folder named Final Files and then in the subfolder Ready To Publish that are associated to Mothers Day",
+      "Show images tagged office in folder WKND",
+      "provide suggestions from within this folder: aem/assets.html/content/dam/fabletics/photography/2025",
+      "find assets that have metadata property name=value in folder folder name",
+      "Show me all approved assets in folder name",
+      "are there any pngs in folder folder name?",
+      "are there any pngs in folder graphics?",
+      "search for assets inside migrated-03 folders which have no Product id metadata",
+      "search in entire dam hierarchy for migrated-03 and its sub folders for assets without product id mapping",
+      "Show me all images in the Comms Onboarding folder",
+      "find image of rolled rugs in this folder",
+      "Show me images under US Store Communications > Merchandise > Weekly Messages > 2026 > Fashion > Week 10"
+    ]
+  },
+  "asset_folder_size_audit": {
+    "description": "Users want the aggregate storage size of assets within a DAM folder or path so they can understand storage footprint, cleanup opportunity, or migration scope. This is different from counting assets because it requires summing binary sizes or size metadata across many items, sometimes with folder scoping and optional breakdowns by largest contributors. The agent would need read-only folder traversal, asset size metadata or binary-size signals, and the ability to total and report sizes without changing content.",
+    "sample_queries": [
+      "find the size of all assets in /content/dam/aa-ous",
+      "find the size of the folder /content/dam/aa-ous",
+      "what is the size of the DAM of /dam/aa-ous"
+    ]
+  },
+  "asset_format_variant_discovery": {
+    "description": "Users want to locate alternate file formats or renditions of a known asset, such as finding a TIFF version of a JPEG, so they can reuse the correct deliverable, validate format availability, or retrieve a source-friendly variant. This matters for production handoff and asset reuse because the same visual may exist in multiple binaries or renditions. The agent would need read-only access to asset filenames, extensions, MIME types, rendition relationships, and related-asset or similarity signals, with the ability to search and list matching variants.",
+    "sample_queries": [
+      "can you find this image in tiff form",
+      "I want to download a static rendition of the current asset i am looking at. I want to download the thumbnail 319x203 rendition only."
+    ]
+  },
+  "asset_high_resolution_image_search": {
+    "description": "The user wants to find image assets that are high-resolution enough for reuse in marketing, print, or large-format layouts, often by combining subject keywords with technical quality requirements. This matters for next-generation discovery because resolution is a technical filter distinct from subject, title, or tag search, and users need read-only visibility into which images meet a quality bar before they download or reuse them. AEM signals involved include image dimensions, pixel resolution, DPI or related technical metadata, renditions, and asset paths. Read-only capability needed: inspect image technical metadata and renditions, identify high-resolution matches, optionally combine with topic or product keywords, and return the qualifying assets with dimensions and locations.",
+    "sample_queries": [
+      "looking for high-resolution product images of pyxis, alaris, purewick"
+    ]
+  },
+  "asset_integrity_or_corruption_audit": {
+    "description": "The user wants to identify DAM assets that are corrupted, damaged, broken, or otherwise technically unhealthy so they can avoid reusing bad files, prioritize remediation, or assess asset quality. This matters for next-generation discovery because asset health is a read-only operational signal distinct from normal keyword search, and users need to locate problematic files based on technical integrity rather than subject matter. AEM signals involved include binary integrity, file processing status, failed renditions or previews, image quality indicators, and asset metadata or path context. Read-only capability needed: inspect asset processing and integrity signals, detect corrupt or failed assets, and return the affected asset names, paths, and any relevant error or quality details.",
+    "sample_queries": [
+      "show me corrupt assets"
+    ]
+  },
+  "asset_inventory": {
+    "description": "The user wants a repo-wide or scoped inventory of DAM assets, often as a report, list, or count, so they can understand what content exists, audit repository size, or export an inventory for downstream review. This matters for next-generation discovery because users frequently need broad asset visibility across folders or environments, not just keyword matches. AEM signals involved include DAM asset paths, folder hierarchy, asset types, and basic metadata such as created or modified dates when the report is filtered. Read-only capability needed: traverse the DAM, list and count assets, summarize inventory by folder or type, and return report-style results without modifying content.",
+    "sample_queries": [
+      "Create a CSV report of the files in this Insights folder with all additional levels of child files and folders. Export Name, modified, published",
+      "find any asset",
+      "find assets sorted in alphabetical order in Multibrand Stage",
+      "assets",
+      "List assets uploaded in the last year",
+      "How many assets have a brand value of Rubbermaid?",
+      "How many assets have been uploaded by Rob Rightmyer?",
+      "How many assets have been uploaded by Sid Smith?",
+      "How many assets have a brand value of Oster?",
+      "Show all images",
+      "find me the latest breast cancer-related assets that were added to the DAM",
+      "How many assets do we have in the DAM available for Ibrance primary brand?",
+      "Pull up all assets I've uploaded",
+      "Pull up all Employer Digital Growth Assets from the past year",
+      "List images under /content/dam/choicehotels/hotel-content/az/az818/images where distributedThirdParty=true",
+      "show me Terra&Sky assets from the last 2 months",
+      "Find me all untagged photos in Canada",
+      "list assets",
+      "find recent videos",
+      "find me most recently uploaded assets in last week",
+      "show me the rila content with the most downloads",
+      "List assets uploaded within the past month",
+      "image of construction worker that was uploaded after october 2025",
+      "List assets uploaded in the last 2 days",
+      "How do I generate a report that gives me a list of all my assets?",
+      "how can i get a count of every asset in our folders",
+      "should be over 30K assets, i just need a count not the paths",
+      "What is the total count of assets within the https://author-p157365-e1666014.adobeaemcloud.com environment",
+      "How many assets have been moved to archieve folder?",
+      "how many assets do i have in the DAM"
+    ]
+  },
+  "asset_lookup_by_filename_or_title": {
+    "description": "Users want to find DAM assets when they know all or part of the asset filename, title, or a memorable name fragment rather than a topic, visual clue, or business identifier. This matters because creative teams often recall brochures, graphics, and images by their names, and next-generation discovery should support exact and partial name matching, title lookup, and ranked results across images, documents, and other DAM files. The agent would need read-only access to asset names, titles, filenames, paths, extensions, folder context, and basic metadata so it can search and list matching assets without modifying content.",
+    "sample_queries": [
+      "find out the images with the name \"integration-rectangle-shopify\"",
+      "I'd like to see example of product brochures",
+      "find this asset integration-rectangle-shopify.png",
+      "windows ILT deck",
+      "sharpie",
+      "search for this image inside of Assets. Our-Response-Plan-COVID-19.png",
+      "find asset thumbnail-avatax-global-calculations.jpeg",
+      "find the asset acer.png",
+      "find toyota of orlando automation file i uploaded yesterday",
+      "Reliability_ComKitchenAppliances.pdf"
+    ]
+  },
+  "asset_lookup_by_identifier_or_reference_code": {
+    "description": "Users want to find DAM assets from exact business or reference identifiers when filenames or visual clues are unknown, such as material numbers, SKU values, resource IDs, or custom asset codes. This supports mapping codes to the right file, checking related variants or source files, and looking up many references at once. The agent needs read-only search over asset names, paths, custom metadata, and identifier fields, plus exact or partial matching and result listing.",
+    "sample_queries": [
+      "probemos con materiales 430261 430262 430263...",
+      "569370 571469 573554",
+      "help me find resource id 2010ae92-513d-4957-836d-72f862be12e2",
+      "help me find an image for this sku: 8434452PP",
+      "I'm looking for the following Pdf assets; file names are numeric like 12060, 12166, 13064, 15876, 17236...",
+      "CUBE-ST2 video",
+      "71e70784-c5d4-49fb-a7b3-858a56a0aa15",
+      "Find GA-EXC-P-2732538",
+      "Help me locate s7-AI211971870511",
+      "where is file 1529",
+      "I'm trying to find assets with the GCMA number: PP-C1D-GLB-0295",
+      "can you find v100007690",
+      "I need assets for FODS0005",
+      "search for cs961",
+      "open image of CX961",
+      "s7-1386401_lifestyle",
+      "Search Component Asset ID",
+      "Search IMAAVY Component Asset ID's",
+      "OH-MED-P-1372374c",
+      "295101032"
+    ]
+  },
+  "asset_metadata_completeness_audit": {
+    "description": "The user wants to count or list assets whose metadata fields are populated, such as checking whether a status field has a value, so they can audit metadata completeness and coverage. This matters for next-generation discovery because users need read-only answers about filled fields just as much as missing-field audits, and the agent must inspect structured asset metadata rather than search text. AEM signals involved include DAM asset metadata schemas, custom properties, field presence/emptiness, folder scope, and optional filters on field names. Read-only capability needed: inspect asset metadata, detect whether a given field is populated, count or list matching assets, and return asset paths and field values without changing content.",
+    "sample_queries": [
+      "list assets with missing metadata in this path: /content/dam/fplgp/us/en/energy-my-way/images",
+      "find all images in dam/assets/featured/2019/02-feb/ that are missing a tag in properties nord.assetType",
+      "scan all the images and give me list of description missing",
+      "find assets where the title metadata field is empty",
+      "find images that have no data in the metadata field named Usage",
+      "in the folder with the path https://author-p124553-e1228723.adobeaemcloud.com/ui#/aem/assets.html/content/dam/assets/featured/2025 find assets where metadata field photoshop:source is empty",
+      "find images in Featured, 2021, 01-JAN that have no data in the properties field \"Asset Type\"",
+      "Find images in the Assets folder 'Featured, 2019, 01-JAN' that do not have any value in the 'Asset Type' property.",
+      "How many assets by brand are missing required metadata?",
+      "Show me all the assets which the brand is missing",
+      "Among all the 1.3 M assets, count how many assets don't have all the required metadata",
+      "Among all the 1.3 M assets, count the assets with brand Paxlovid which don't have all the required metadata",
+      "Count the number of assets with missing required metadata",
+      "How many videos do not have a custom thumbnail explicitly set?",
+      "How many of my assets have status metadata filled?",
+      "Give me a list of all the assets uploaded last week that don't have a pcCampaign value in the field",
+      "Show images created in the last 6 months where title is blank"
+    ]
+  },
+  "asset_metadata_filtering": {
+    "description": "The user wants to list, count, or filter DAM assets by structured metadata values and operational status signals, such as brand, tags, approval or review state, dam:status, or whether an asset is published to Dynamic Media. This matters for next-generation discovery because users need audit-style retrieval over structured asset attributes and delivery or approval state, not just keyword search, to validate governance and identify content ready for reuse. AEM signals involved include asset metadata properties, tags, approval/workflow state, folder context when present, and lifecycle or delivery status. Read-only capability needed: inspect asset metadata and status fields, combine multiple filters, and return matching assets with paths and key fields.",
+    "sample_queries": [
+      "list assets in EDAM Production tagged T+L Exterior and having brand Club Wyndham",
+      "list assets tagged \"T+L : Destination / Atlanta GA\"",
+      "list assets tagged Atlanta",
+      "find assets published to dynamic media on https://author-p76302-e659152.adobeaemcloud.com",
+      "find assets published with the dam:status metadata property set to Activate",
+      "show assets where metadata field photoshop:source EQUALS ContentHub_jims_Agency",
+      "find assets where dam:status EQUALS approved",
+      "show assets where esri:rights=global and pur:expirationdate is before jan 29 2026",
+      "Show me all approved assets in Automobile",
+      "provide list of assets having space as dc:description in /content/dam/suppliercontent folder",
+      "Show assets where esri:rights=global",
+      "find image where asset source equals agency",
+      "Find US assets tagged mountain created in last 12 months",
+      "Find images in the folder '/content/dam/assets/featured/2019/01-jan' that have any value in the 'Asset Type' property.",
+      "Find images in the folder '/content/dam/assets/featured/2023/01-jan' that have any value in the 'Asset Type' property.",
+      "Show me all approved assets in Retevmo",
+      "find assets tagged Exterior and approved to Dynamic Media in last 30 days",
+      "Show me all approved assets in /content/dam/vacation-ownership/club-wyndham/cw-resorts/atlanta",
+      "Show me all approved assets in /content/dam/approve-assets",
+      "what are all the assets tagged for the geo of global?",
+      "Which images in the folder named Final Files have data entered into the metadata field \"AMP ID\"?",
+      "Which images in the folder named Final Files have data entered into the metadata field nord.ampId?",
+      "Find assets created in the last 10 days where the \"Link to Child Brief\" is blank",
+      "scan all the images and find out the images which has these property dam:s7damType, dam:scene7BatchId, dam:scene7Domain",
+      "find images where metadata property dam:scene7Domain is present",
+      "Find assets containing jcr:content/metadata/walmart:webPublishedDate, but exclude the final-files folder",
+      "find every asset that has the metadata Show On Seismic",
+      "Find assets where the Primary Target Market Geo is JPN and the Asset Licensing is Standard Adobe Stock and the Language is Africa English",
+      "Find assets where Program Name is Cyber Monday 2025 and Creative Description is STE-Carolina-Pelaez",
+      "Find assets where Program Name = Cyber Monday 2025 and Creative Description = STE-Carolina-Pelaez"
+    ]
+  },
+  "asset_metadata_lookup": {
+    "description": "Users want to look up specific metadata fields on one asset or a set of assets, such as project number, TR number, job number, campaign ID, or other operational identifiers, so they can verify provenance, reconcile records with external systems, or answer governance questions from the DAM. This matters because these values are often hidden in asset metadata and are different from simply finding the file itself. The relevant AEM content type is assets, with signals from filenames, asset IDs, paths, and metadata fields. The agent would need read-only asset detail lookup, field-level metadata extraction, and table or list output of field names and values.",
+    "sample_queries": [
+      "Find all the content tags associated with /content/dam/choicehotels/configs/en-us/alerts/hotel-alerts/bs003-winter-promo-alert in production author.",
+      "size of the image",
+      "Can you find the asset that's about the request to attend SKO 2026? What are the tags associated?",
+      "Can you tell me all the metadata associated with these images?",
+      "provide a table with all the tags for these photos",
+      "show me the metadata for this image? hero-explore-Kansas-guide-route-66.jpg",
+      "do we have this image orange-gradient-with-circles-428x787.jpg under this path, if yes show me metadata",
+      "what are the tags associated to this image",
+      "can you share what all tags have been assigned",
+      "do any of these images have smart tags added to them?",
+      "can you search for asset KIC_111-1109-0561-407_sw and get attribute",
+      "Return all available metadata associated with a4c57bb3-a090-440e-ac79-64d1c578e9a3",
+      "List metadata values for Asset Id: a4c57bb3-a090-440e-ac79-64d1c578e9a3",
+      "What is the value for metadata field ./jcr:content/metadata/lilly:drmValidated for this asset?",
+      "Audit a4c57bb3-a090-440e-ac79-64d1c578e9a3",
+      "What is the TR number for image 254611_832547527",
+      "What's the project number for this image?",
+      "What's the project number for this image? 254822_722563993",
+      "find room subtype information for icon of the seas on English for RCI",
+      "help me find this for the currently opened asset: \"metadata.assetMetadata.xcm:keywords.repo:ancestors\"",
+      "find this for the currently open asset",
+      "list the UPC codes of the items",
+      "create a list of the UPCs"
+    ]
+  },
+  "asset_metadata_report_export": {
+    "description": "Users want a spreadsheet-ready inventory of assets inside a specific DAM folder or set of subfolders, often filtered by folder-name patterns such as a year or program name, with asset titles and metadata included for each row. This matters for audits, handoffs, migration tracking, and reporting when the user needs structured tabular output rather than a chat preview. The relevant AEM content types are assets and folders, with signals from folder path, nested hierarchy, filename or folder-name patterns, date ranges, and asset metadata fields. The agent would need read-only folder traversal, asset listing, metadata extraction, filtering by path pattern, and export to Excel or CSV.",
+    "sample_queries": [
+      "metadata report",
+      "I want an asset report",
+      "create a report for all image files on the DAM, include metadata",
+      "return a table of available metadata for the assets selected",
+      "can you return that in a table I can copy paste or download?",
+      "Add the following fields to the table. Return CSV.",
+      "downloable file. horizontal table with metadata field name in header row. One row per asset",
+      "return the path of the file labeled avatar-giyoung-park",
+      "I want to export metadata from the pathfactory folder",
+      "I want an excel sheet with the asset title and metadata for each folder that has the year 2026 in the title",
+      "Please give me every single asset in the Altria retail trade program folder with the asset title and metadata in an excel sheet",
+      "Can you give me an excel sheet with every image in the Altria retail trade program folder with image title and metadata?"
+    ]
+  },
+  "asset_metadata_schema_discovery": {
+    "description": "Users want to find and inspect AEM asset metadata schema definitions, such as listing all schemas, locating a schema by name, or understanding which fields a schema contains. This matters because metadata schemas determine what can be captured, governed, and searched across DAM assets; a next-generation discovery agent should help users discover schema inventory, compare schema names, and extract field structures without changing anything. The agent would need read-only access to metadata schema folders, schema names, field definitions, validation rules, and allowed values, with the ability to list, filter, and return schema details.",
+    "sample_queries": [
+      "are u able to find metadatashcmea named as kdw2",
+      "list all metadata schema names"
+    ]
+  },
+  "asset_metadata_value_inventory": {
+    "description": "Users want to list the distinct values that exist for one or more asset metadata fields, such as dc:format, SKU, or other custom governance properties, so they can understand the vocabulary behind filters, reporting, or ABAC rule design. This matters because value inventories are a different discovery need from per-asset metadata lookup: teams need to know which values exist across the repository before they can build reliable faceted discovery or access rules. The agent would need read-only aggregation over asset metadata, distinct-value enumeration, optional counts per value, and path or repository scoping.",
+    "sample_queries": [
+      "What industries can I search by?",
+      "Specifically show me tags available under the 'Industry' field.",
+      "Show me tags available under esri:industry",
+      "Show me the tags available under esri:industries",
+      "Show me assets containing the 'Wildland Fire' industry",
+      "Show me any wildland fire assets that include planes",
+      "find me tags under Data collection",
+      "show metadata values of all to apply abac rules",
+      "Show values for selected metadata properties (e.g., dc:format)",
+      "Show values for all metadata properties"
+    ]
+  },
+  "asset_most_recent_text_match_lookup": {
+    "description": "The user wants the newest asset matching a topical or keyword query, often within a known folder or project area, so they can retrieve the latest relevant document instead of every older match. This matters for next-generation discovery because users often need ranked results by recency, not just keyword matching, especially for proposals, briefs, and other living documents. AEM signals involved include extracted document text, asset titles, folder paths, modified or published timestamps, and file type. Read-only capability needed: search assets by text or topic, scope to a folder, sort or filter by recency, and return the most recent match and close alternatives.",
+    "sample_queries": [
+      "can you find a recent proposal in the CY2026 folder that answers questions about Foley's AI usage?",
+      "Search /content/dam/foley/pitches-and-proposals/proposals-and-pursuits/cy2026 for the most recent proposal containing information about Foley's insurance coverage.",
+      "Are there other, more recent proposals that answer AI questions?"
+    ]
+  },
+  "asset_one_pager_identification": {
+    "description": "The user wants to identify which assets in a result set are one-pagers, or otherwise short-form collateral, so they can narrow a broader asset search to the right document format for review or reuse. This matters for next-generation discovery because document type classification is often inferred from filename, title, extracted text, page count, or PDF structure rather than a single explicit metadata field, and users need read-only filtering across candidate materials. AEM signals involved include asset metadata, file type, extracted text, page count or document length cues, filenames, and titles. Read-only capability needed: inspect asset metadata and document structure signals, classify likely one-pagers, and return the matching assets without modifying content.",
+    "sample_queries": [
+      "Identify any materials from this list that are one-pagers"
+    ]
+  },
+  "asset_packaging_label_fact_extraction": {
+    "description": "The user wants to inspect product packaging or label assets and extract specific facts printed on them, such as calories per flavor, ingredients, serving size, or claim text, so they can compare variants or validate product information. This matters because packaging facts live in asset images, PDFs, or scanned labels and require OCR or extracted-text reading rather than ordinary metadata search. AEM signals involved include image and PDF assets, OCR or extracted text, filenames, and product or flavor metadata. Read-only capability needed: locate relevant packaging assets, read embedded text, extract the requested facts, and return the values per asset without changing content.",
+    "sample_queries": [
+      "can see how many calories for each sips flavor?"
+    ]
+  },
+  "asset_publication_date_lookup": {
+    "description": "Users want to find, list, or filter DAM assets by when they were published, such as today, in the last 2 days, or another recent window, so they can audit releases, verify what went live, or review recent publishing activity. This matters because publication timing is a distinct discovery signal from creation or modification time, and next-generation discovery should surface recent go-live inventory without requiring manual browsing. The relevant AEM content type is assets, with signals from publish history, publish timestamp, publish state, environment, and optional path or repository scope. The agent would need read-only access to asset publish metadata, date-range filtering, sorting, and list output over published assets.",
+    "sample_queries": [
+      "65763_front.tif, when was this published?",
+      "provide me with recent published images",
+      "Find SKU images that were recently published to AEM within the last 7 days",
+      "Can i get a list of assets published in last one hour ?",
+      "Can you give me a csv file of all assets published in last one hour ?",
+      "List of assets published in last 2 days",
+      "show me published asset for today in AEM",
+      "Find last published item in Dev env",
+      "list down the assets which were published in past week under the below path /content/dam/doc-library"
+    ]
+  },
+  "asset_publication_status_lookup": {
+    "description": "The user wants to determine whether a specific DAM asset or file is currently published, unpublished, or otherwise available on delivery so they can confirm live state, troubleshoot a missing file, or validate reuse readiness. This matters for next-generation discovery because publication state is a lifecycle signal separate from creation, modification, or path lookup, and users often need a quick yes/no answer plus location context. AEM signals involved include asset paths or URLs, replication or publish state, last published timestamps, and environment context when relevant. Read-only capability needed: inspect asset publish metadata or delivery status, resolve the target asset, and return published or unpublished state and related paths without changing content.",
+    "sample_queries": [
+      "Are all my images available in Production?",
+      "check against the default Production publish instance",
+      "It appears my images have not synced since November 10, 2025 even though I added two images on February 11, 2026.",
+      "Is this file published?",
+      "is /content/dam/_CSS/_OOTB/AudioCaptionsButton_sprite.png published?",
+      "List all assets in path /content/fplgp/us/en which have never been published",
+      "what assets are published in content/dam/esrisites/en-us/industries/water",
+      "show me assets published after August 2025 in content/dam/esrisites/en-us/industries/utilities",
+      "Find all published assets",
+      "Find all published assets in the AEM DAM",
+      "give me some published assets",
+      "share list of 5 published images"
+    ]
+  },
+  "asset_recent_modifier_lookup": {
+    "description": "Users want to see who last modified a specific asset and when, to understand freshness, ownership, or provenance before reuse or review. This matters for governance and troubleshooting. The agent would need read-only audit metadata such as last modified by, modified date, and version history for assets.",
+    "sample_queries": [
+      "who modified this image recently"
+    ]
+  },
+  "asset_recent_upload_discovery": {
+    "description": "The user wants the newest or most recently uploaded assets, sometimes narrowed by a topic, brand, or folder, so they can see what entered DAM recently and find the freshest media to review or reuse. This matters for next-generation discovery because recency-based asset discovery is different from simple date-range auditing: the agent must sort assets by upload/creation time, optionally apply keyword or metadata filters, and return the latest matches with timestamps and paths. AEM signals involved include asset creation/upload timestamps, filenames, titles, tags, folder location, and optional text or metadata filters. Read-only capability needed: inspect asset timestamps, rank by recency, and return the newest assets and their locations.",
+    "sample_queries": [
+      "can you guide me to the latest DYMO assets uploaded to AEM?",
+      "List assets uploaded in the last 30 days",
+      "find all assets uploaded last 3 days",
+      "show me the last 4 assets uploaded",
+      "assets uploaded in the last 2 days",
+      "list the assets that have been uploaded in the last 2 days",
+      "List assets uploaded in the last 5 days",
+      "find the 10 latest assets in the DAM",
+      "List assets uploaded in the last month",
+      "List assets uploaded in the last 24 hours"
+    ]
+  },
+  "asset_recommendation_by_use_case_or_style": {
+    "description": "The user wants the agent to recommend the most suitable assets for a downstream use case, creative brief, or placement, such as signage or stock imagery, rather than simply returning every match. This matters for next-generation discovery because users need ranked, explainable suggestions from large DAM libraries using semantic and visual signals, not just exact keyword matches. AEM content types and signals involved include image assets, tags, topics, orientation, resolution, style descriptors, and possibly usage context. Read-only capability needed: inspect asset metadata and visual cues, score or rank candidates, and explain why each asset is a good fit.",
+    "sample_queries": [
+      "What Jurassic World assets would be ideal for signage?",
+      "can you help search for stock images? Business professinal setting",
+      "can you help find photos similar to this Day 1 - Woodspring_-43 photo",
+      "Find assets related to modern chic",
+      "help find some nice banner images adhering to cognizant brand"
+    ]
+  },
+  "asset_reference_usage_lookup": {
+    "description": "Users want to trace where one or more DAM assets are used across AEM Sites and related content, including pages, components, carousels, and reference metadata, so they can assess impact before reuse, replacement, cleanup, or reporting. This matters because asset impact analysis is a distinct discovery need from asset search: users need to know whether assets are referenced anywhere and where those references live. The agent would need read-only reverse lookup from asset to page/component usage, usage counts, and list output for referring items.",
+    "sample_queries": [
+      "Which offers have this image in their code: /content/dam/aaa-ne-web/Images/hero/hero-400-woman-in-car.jpg",
+      "What offers have this image '/content/dam/aaa-ne-web/Images/hero/hero-400-woman-in-car.jpg' in their representation?",
+      "https://aut1.aaane-prod.axis41.net/assets.html/content/dam/aaa-ne-web/Images/hero/hero-400-woman-in-car.jpg",
+      "i need to find where an asset (image) is linked in the website",
+      "find where /content/dam/bitdefender/business/infozone/ciem/Bitdefender_InfoZone_CIEM_1903x640px.jpg is linked on the website",
+      "Show me Sites page paths where the asset is used",
+      "If I give you an asset path, can you let me know it is used in which all pages?",
+      "Given /content/dam/business/img-art/iart-gagnon-freres.jpg, which pages use it?",
+      "find all instances of arnold clark images that were added before today and let me know if they have references",
+      "How can i generate a report that shows which components and carousels an asset is in?",
+      "can you find the references of the video present in current page",
+      "Show me homepage banners currently in use in WKND project",
+      "Give me assets reused across multiple campaigns",
+      "Are these files actually in use on any pages or experience fragments?",
+      "I'm trying to figure out if these large files are in use and the references panel is breaking the UI.",
+      "can you find a list of specific pages that have been set up in AEM that include this image? IMG-ManAnalyzingCrops-TabletTechnology-1_1-2018-06.jpg",
+      "all places were this asset is... pages, assets, experience fragments etc. for this: IMG-ManAnalyzingCrops-TabletTechnology"
+    ]
+  },
+  "asset_rendition_inventory": {
+    "description": "The user wants to find, list, or count DAM assets that have dynamic renditions or other on-demand delivery variants, so they can verify delivery-ready images, understand which assets can serve multiple sizes or formats, or audit dynamic media coverage. This matters for next-generation discovery because rendition availability is a technical delivery signal distinct from source-asset search or static rendition inventory, and users need read-only filtering based on whether dynamic renditions exist. AEM signals involved include asset rendition metadata, Dynamic Media or smart imaging configuration, rendition names and types, image paths, and folder scope. Read-only capability needed: inspect asset delivery and rendition metadata, detect presence of dynamic renditions, and return matching assets with paths, rendition details, and counts.",
+    "sample_queries": [
+      "PLEASE FIND ME MISSION TIGER IMAGES THAT HAVE DYNAMIC RENDITIONS",
+      "このサイトで使われている画像レンディションの一覧を出力してください。"
+    ]
+  },
+  "asset_reverse_image_search": {
+    "description": "Users want to provide or reference an example image and find visually similar or matching assets, often to locate a known creative, find alternate versions, or reuse an image when the file name is unknown. This matters because visual lookup is fundamentally different from keyword search and requires similarity ranking across asset previews, thumbnails, and visual metadata. The agent would need read-only visual similarity search over DAM assets and list the closest matches without modifying content.",
+    "sample_queries": [
+      "i want reverse image search",
+      "reverse image search from this image URL",
+      "can i do a reverse image search?",
+      "Search this image",
+      "find this image",
+      "yes please search for this exact image",
+      "find images similar to this",
+      "find images like this",
+      "Find images similar to LifeSteam_LineArt_Scaled-50K image",
+      "find image shown",
+      "find other images similar to kwiat_0223_v9951a_016 with woman showing diamond ring on hand",
+      "Images like this one",
+      "dont look at the file name, look at the image. is there a copy in my DAM?",
+      "I need to find similar images",
+      "help me find a similar image",
+      "pleae help find this image"
+    ]
+  },
+  "asset_smart_imaging_readiness_audit": {
+    "description": "The user wants to identify which DAM images are configured correctly for Smart Imaging or similar delivery optimization features, so they can validate readiness and avoid delivering assets that are misconfigured. This matters for next-generation discovery because users need to query operationally relevant subsets of assets using technical delivery/configuration signals, not just content labels. Read-only capability needed: inspect asset metadata, image properties, and delivery/configuration signals to list qualifying assets and explain why they qualify.",
+    "sample_queries": [
+      "what images in the DAM are setup correctly for using smart imaging features?"
+    ]
+  },
+  "asset_technical_attribute_filtering": {
+    "description": "Users want to filter and list assets by technical delivery properties such as file extension or MIME type, pixel width or height, or file size so they can find the right format for a channel, avoid oversized media, or audit technical compliance. This matters because these signals come from binary-derived metadata and are different from topical metadata or visual content. The agent would need read-only access to asset metadata and binary-derived properties, support comparisons like width >= or size >, scope by folder or path, and return matching assets without changing content.",
+    "sample_queries": [
+      "BUSCA TIFS",
+      "tif cyzone",
+      "muéstrame todos los assets tif",
+      "find images with width atleast 400 pixel",
+      "find images in /content/DAM/ with more than 200kb of size",
+      "find a video",
+      "Show me assets related to events and tagged with an abstract background that are sized 1200px X 600px.",
+      "find assets sorted by filesize",
+      "show me all png format images",
+      "tell me how many PNG images are preset in digital experience folder",
+      "I would like to view a psd file",
+      "find video files",
+      "show me all the pngs in content/dam/esrisites/en-us/industries/mapping-&-statistics",
+      "find images over 1 GB in size in content/dam/esrisites/en-us/landing-pages/case-studies"
+    ]
+  },
+  "asset_text_search": {
+    "description": "Users want to locate DAM assets by words or phrases embedded inside the asset itself, such as text in PDFs, image OCR, captions, config-like files, or other indexed binary content, rather than by filename or visual appearance. This matters because users often remember a key, code, product string, or phrase inside the content and need the agent to search the asset body or extracted text to find the right file quickly. Next-generation discovery should support read-only full-text search over asset text signals, OCR output, extracted document text, filenames, titles, metadata, and tags, then return matching assets with snippets or matched fields without changing content.",
+    "sample_queries": [
+      "locate all Sp-404 MKII content",
+      "find the configuration which has key coveoRelayTrackingId"
+    ]
+  },
+  "asset_type_count": {
+    "description": "Users want a count of files or assets of a specific type, such as PDFs, inside a folder path, DAM subtree, or repository scope so they can audit document inventory, verify migration completeness, and understand content mix without manually browsing the folder. This matters because type-specific counts are a distinct read-only discovery need from general folder counts or full repository totals. The agent would need read-only folder/path traversal, file extension or MIME-type filtering, optional repository/environment scoping, and count aggregation over matching assets and documents.",
+    "sample_queries": [
+      "how many pdfs in the /content/dam/pge/ path?",
+      "how many .pdf files present in the repository path /content/dam/pge ?",
+      "How many PDF files are in /content/dam?",
+      "how many PDF files at repository ppath /content/dam/pge/?",
+      "are there any pngs in folder 7067096_008?",
+      "How many work-in-progress files do we currently have in Assets (things like .psd, not the output flat files)",
+      "are there any docx documents in the dam of this environment",
+      "how many images do I have in Assets?",
+      "Provide a count of PNG files in the Commercial Folder"
+    ]
+  },
+  "asset_uploaded_by_author_lookup": {
+    "description": "The user wants to find, list, or count assets uploaded or created by a specific person or account, often with an optional time window or top-N sort, so they can trace ownership, collaboration, or recent contributions. This matters for next-generation discovery because uploader identity is a distinct audit signal from asset title, tag, or upload recency, and users need read-only inventory answers filtered by who added the content. AEM signals involved include uploaded-by/created-by metadata, author names, usernames or email addresses, upload timestamps, asset paths, and folder scope. Read-only capability needed: inspect asset audit metadata, filter by uploader identity and date range, sort by recency, and return matching assets with paths and counts.",
+    "sample_queries": [
+      "list assets that were uploaded by Rick Lyon in the last week",
+      "List the last 5 assets uploaded by rick lyon",
+      "rick.lyon@shrss.com"
+    ]
+  },
+  "asset_uploader_and_deletion_history_lookup": {
+    "description": "Users want to trace asset provenance by finding who uploaded a specific DAM asset, who created or uploaded a prior version, and whether a file or version was deleted from a folder. This matters for audit, ownership, recovery, and trust in reused assets because uploader identity and deletion events live in version history or audit logs rather than the current asset record. The next-generation discovery agent should support read-only lookup across asset creation metadata, version history, deleted-version records, folder event history, and audit trails, with search by asset name, path, or identifier and clear reporting of who performed the action and when.",
+    "sample_queries": [
+      "Who uploaded VAQ5238-RIA-00",
+      "There was a previous version that was deleted. Who uploaded that PDF?",
+      "Was there a file deleted from the VAQ5238-RIA-Article-As-An-Asset-Class folder?"
+    ]
+  },
+  "asset_url_lookup": {
+    "description": "The user wants the canonical DAM path, shareable asset URL, or direct file link for a specific asset they identified by title, filename, label, or partial name. The end goal is usually to copy the exact location into documentation, code, tickets, or handoff notes, not to inspect broader metadata or run a general search. This matters for next-generation discovery because users often know the asset already but need its exact repository location and link surface quickly. AEM signals involved include asset titles, filenames, identifiers, parent folders, repository paths, and asset URL mappings. Read-only capability needed: search the asset catalog, resolve the exact asset, and return its path/URL and surrounding folder context without modifying content.",
+    "sample_queries": [
+      "asset link for After Affects",
+      "what is the path of the file labeled avatar-giyoung-park",
+      "Where is the file scca-501-c-3-exempt-status.pdf",
+      "what about Taxability%20Matrix%20-%20Final.xlsx",
+      "where is image DESW_APP05F_0325_094?",
+      "I need the absolute URL of this video to use it o page",
+      "video-carousel.mp4",
+      "give me images path for mn292",
+      "what is the original image url for image 3_19_pothole.png",
+      "what is the url to this image?",
+      "what is the path of this image UK-ecommerce-reforms-2021-spotlight.svg ?",
+      "how do i find the URL for this asset so i can link to it?",
+      "What is the URL I can use to share?",
+      "how to get https url for a image in assets library",
+      "how do I get the URL of the PDF I uploaded?",
+      "get image url",
+      "get live published image url"
+    ]
+  },
+  "asset_usage_frequency_and_reuse_audit": {
+    "description": "Users want to identify which assets are used most often, reused across multiple campaigns, or currently embedded in pages and other AEM content so they can prioritize high-value creative, spot overexposed banners, and understand reuse patterns. This matters because frequency of use is a different discovery signal from metadata or performance; it requires tracing asset references across pages, experience fragments, content fragments, and campaign content, then ranking or grouping the assets by reference count. The agent would need read-only reverse-reference search, usage counting, site/folder/campaign scoping, and ranked result assembly.",
+    "sample_queries": [
+      "Show me most frequently used assets",
+      "find the most frequently used assets",
+      "Give me assets reused across multiple campaigns",
+      "Show me homepage banners currently in use",
+      "Show the top 5 most referenced image under the path /content/dam/rubrik",
+      "What assets in /content/dam/esrisites/en-us/home are currently used on sites?",
+      "Show me other sites pages these same assets are used on.",
+      "Are assets from /content/dam/esrisites/en-us/home used on any other sites other than https://www.esri.com?"
+    ]
+  },
+  "asset_usage_rights_filtering": {
+    "description": "Users want to find assets by usage-rights or license metadata, such as global or restricted rights, so they can decide whether an image is safe to reuse for a region, campaign, or channel. This matters for compliance and reuse approval because rights fields often determine whether an asset can be published or shared. The agent would need read-only access to rights metadata, custom rights fields, license labels, and the ability to filter and list matching assets.",
+    "sample_queries": [
+      "Show assets with usage rights of 'global' in /content/dam/esrisites/en-us/media/events/2025/geodesign-summit",
+      "Show assets with esri:rights=global in folder /content/dam/en-us/esrisites",
+      "get me esri assets where esri:rights=global",
+      "Show me Paxlovid Global RTE Assets that are Approved For Use",
+      "give me plaxovid assets which are approved for use",
+      "give me all cibinqo assets those are approved for use"
+    ]
+  },
+  "asset_visual_attribute_search": {
+    "description": "Users want to find visual assets using multiple visual cues at once, such as background color plus subject, pose, composition, or foreground/background placement, when a single keyword or single attribute is not enough. This matters because creative discovery is often written as a compound visual brief, and next-generation discovery should rank assets from preview, thumbnail, and vision-model signals rather than relying only on filenames or tags. The relevant AEM content types are image and other visual assets, with signals from previews, thumbnails, captions, tags, and computer-vision attributes. The agent would need read-only visual analysis, multi-attribute filtering or ranking, and list output.",
+    "sample_queries": [
+      "images without people",
+      "show assets with a firefighter in landscape orientation",
+      "Show me photos of cars in snow",
+      "need to find the image include room datacenter and cable",
+      "find an image with room, cable in red and blue and busway",
+      "find the an image with room, busway, cable in the rooftop",
+      "find some stock photos i could use of some models picking produce",
+      "maybe of people inside a store picking up groceries",
+      "i want find images with a laptop",
+      "images of woman with tablet",
+      "can you show me all pictures or illustrations with a phone",
+      "Find images with blue background",
+      "Find all images with the sky",
+      "give me one image for a people with laptop",
+      "find me one asset with a man with laptop",
+      "find assets that have a father and daughter in folder /residential",
+      "can you help me find an image with a clown on it",
+      "show me images of buildings",
+      "show me images with Campus buildings",
+      "Looking for images where the contains people metadata attribute is Yes",
+      "find all the images on /content/dam/images folder which are purple",
+      "find all the images in DAM which are purple",
+      "find assets with purple background and a female actor in the forefront",
+      "find an image file that says \"new\" with an orange background",
+      "show horizontal group shots dated within the past three years"
+    ]
+  },
+  "asset_visual_quality_recommendation": {
+    "description": "Users want the agent to rank or recommend the best-looking image among DAM candidates based on subjective cues like beautiful, nice, good, or most appealing, often asking for only one top result. This matters because users frequently need a fast shortlist for creative review, and next-generation discovery should use read-only visual analysis, aesthetic scoring, face/object detection, orientation, composition, tags, and metadata to order or recommend candidates without editing content. The agent would need read-only access to asset binaries or renditions, visual embeddings, quality or aesthetic signals, and ranking/listing capability.",
+    "sample_queries": [
+      "What is the most beautiful photo we have? Only show me one.",
+      "whats the best photo in here"
+    ]
+  },
+  "asset_visual_recommendation": {
+    "description": "Users want the agent to recommend people-centered visual assets that communicate belonging, inclusion, collaboration, and multicultural or workplace-culture themes. They usually know the mood, audience, or message they want to convey but not the exact file name. This matters because next-generation discovery should understand the intended story in the image and surface a diverse set of suitable candidates from large DAM libraries instead of relying on exact keyword matches. The relevant AEM content types are image assets and other visual assets, with signals from thumbnails/previews, alt text, captions, tags, titles, scene descriptors, and approval or usage metadata. The agent would need read-only semantic and visual search, metadata filtering, and ranked result lists.",
+    "sample_queries": [
+      "find a header image for the article titled \"The Leonard Shelby Architecture\"",
+      "I need a stock photo for I-9 compliance form",
+      "Find a stock photo for an Okta Event",
+      "find hero images, header marquee, and social assets",
+      "I need a background cover for an event",
+      "Find Nike Revolution sneaker images for Black Friday campaign",
+      "MOUNTAIN VIEW BACKGROUND PHOTO FOR AD",
+      "Can you recommend some images that pertain to data and are very large size (image resolution of 150 dpi at approx 59\"W x 96\"H)?",
+      "Is there any asset that would fit my new campaing about sailing boats?",
+      "I would like to have images related to that topic",
+      "brand asset for okta booth with okta secure AI",
+      "I'm looking for international associate images that show a culture of belonging",
+      "find an image that shows community",
+      "find image files associated with projects in the Sacramento office that would be appropriate for AAPI Heritage Month",
+      "Find a photo that shows appreciation or recognition and features associates",
+      "I'm trying to find images that would support conent around asset management",
+      "I'm looking for an image that depicts migration work - specifically moving apps from one enviroment to another",
+      "I want you to compile a list of 20 bank-appropriate images to use for an elearning course",
+      "I need an example of marketing collateral to insert in a presentation. Just an image"
+    ]
+  },
+  "asset_visual_similarity_search": {
+    "description": "Users want the agent to find or rank visual assets by overall style, vibe, or aesthetic reference, such as an item that feels \"Lisa Frank like,\" rather than by exact filename or literal subject match. This matters because creative teams often search from a mood-board or style reference and need the best-fit candidates surfaced from large DAM libraries. The relevant AEM content types are image and other visual assets, with signals from previews/thumbnails, color, composition, tags, captions, titles, and approval or usage metadata. The agent would need read-only semantic visual search, similarity ranking, and metadata filtering.",
+    "sample_queries": [
+      "what macys creative is most lisa frank like",
+      "how do i find images like this to use in a one pager:",
+      "i'm looking for general adobe stock imagery and art that i can use to make a customer facing one pager look better",
+      "List assets with the same or similar visual appearance in the Mounjaro folder",
+      "can you help me find an art file that looks like infinity graph",
+      "find warm images of an office enviroment",
+      "warm images in an office setting of people collaborating"
+    ]
+  },
+  "asset_visual_subject_search": {
+    "description": "Users want to find image or video assets by what is visibly depicted rather than by filename or exact keyword, such as people running, a food scene, or a product-in-use shot. This matters because creative teams often think in scenes, actions, and visual concepts, and next-generation discovery should rank visually matching assets even when titles and metadata are weak. The agent would need read-only semantic search over asset previews plus visual tags, captions, or computer-vision signals, with filtering and ranking.",
+    "sample_queries": [
+      "Find LinkedIn image",
+      "find an asset that showcases a windmill",
+      "where can I find Okta brand colors, e.g. hex colors?",
+      "Find Vyndaqel global RTE assets",
+      "Where is file \"25calwcasuclsftscbaed_Frozen_Rays_Multi\"",
+      "Where is the industrial style wooden workbench image",
+      "find vyndaqel advertisement from slovakia",
+      "Phoenix Raceway Logo",
+      "find all the videos that feature kevin hart",
+      "next-gen siem circle graphic",
+      "image with \"hunt & detect\"",
+      "all LOB HNA cover letter",
+      "find images of Miami for a landing page, 2880x1920",
+      "I am looking for race entitlement logos",
+      "logos",
+      "find me sips 12 pack imagery",
+      "find me sips photos",
+      "find me sips photography. show in a grid",
+      "image of a construction worker",
+      "nascar impact logo",
+      "Find all assets that show models running",
+      "I was more searching for assets that actually show people running, not only products that are running shorts etc.",
+      "Photos featuring women",
+      "Dresses with ankle boots",
+      "find male patients with cancer images",
+      "I'm looking for photos of people cutting trees",
+      "I'd like to find an image with a counter in a store setting",
+      "images of people using tech shot in 2025 or 2026",
+      "looking for headshots of personas",
+      "find a picture of one of our storefront locations"
+    ]
+  },
+  "audit_and_recommend_dam_folder_taxonomy": {
+    "description": "Users want to inspect a DAM folder tree or repository subtree and get an audit of how assets are organized, then receive recommendations for a better folder structure or taxonomy. The outcome is not moving content but understanding whether the current structure is logical, scalable, and easy to govern. This matters for migration planning, cleanup, and long-term discoverability because large DAMs become harder to browse when folder depth, naming, and media mix are inconsistent. The agent would need read-only folder tree traversal, folder and asset counts, path and hierarchy inspection, metadata sampling, and the ability to summarize structural patterns and suggest a revised folder taxonomy without making any changes.",
+    "sample_queries": [
+      "Could you run an audit of our assets folder and tell me where you could see improvement from a taxonomy perspective?",
+      "what is a recommended folder structure for: /content/dam/avalara-com?",
+      "I'm looking for an audit of everything under content/dam/avalara-com and a folder structure recommendation"
+    ]
+  },
+  "compare_assets_by_metadata_or_recency": {
+    "description": "Users want to compare two or more DAM assets side by side on read-only fields such as modified date, created date, approval status, file size, or other metadata to decide which asset is newer, more current, or better suited for reuse. This matters because comparison is a different discovery job than search or ranking: the user already has candidate assets and needs a direct answer about differences. The agent would need asset detail lookup, metadata extraction, and comparative output over the selected assets.",
+    "sample_queries": [
+      "which one has the latest modified date, this one: RR2022-IN-MED-M-1029203a-SP or IN-MED-M-4081999-SPA"
+    ]
+  },
+  "count_assets_by_approval_status": {
+    "description": "Users want totals of assets in a specific approval or readiness state, such as approved videos, so they can report compliance and see how much content is ready without browsing a list. This matters because counting status-qualified assets is an inventory and governance question distinct from filtering or search. The agent needs read-only access to asset status metadata, asset type facets, and count aggregation over matching assets.",
+    "sample_queries": [
+      "can you count the total number of approved videos?"
+    ]
+  },
+  "count_assets_by_publication_status_in_scope": {
+    "description": "Users want counts of assets in a folder, path, or other scoped inventory broken down by publication state, such as published versus unpublished, so they can audit what is ready to use or what still needs review. This matters because publication coverage is a distinct inventory question from total counts or lists. The agent would need read-only access to asset publish-status metadata, scope-aware traversal, grouped counting, and concise count output.",
+    "sample_queries": [
+      "How many images in the current folder are not published vs published?"
+    ]
+  },
+  "count_assets_by_tag_presence_or_count": {
+    "description": "Users want to count assets in a folder or repository by tag coverage, such as assets with no tags or assets with more than a certain number of tags, so they can audit metadata completeness and content governance. This matters because tag quality affects searchability, reuse, and reporting, and the user needs a read-only aggregate view rather than a list. The agent would need read-only tag metadata inspection, threshold-based counting, scoped filtering, and grouped count output.",
+    "sample_queries": [
+      "How many images from the current folder have more than 2 tags?"
+    ]
+  },
+  "count_assets_by_year_within_folder_or_scope": {
+    "description": "Users want a year-by-year breakdown of how many assets or images exist within a folder, path, or other scoped inventory so they can understand content age distribution, spot upload waves, and support migration or governance audits. This matters because a plain total count hides useful temporal patterns. The agent would need read-only folder/path traversal, asset timestamp extraction, year bucketing, and grouped count output over assets and folders.",
+    "sample_queries": [
+      "How many images are in the Product Photography folder by year?"
+    ]
+  },
+  "count_assets_in_repository": {
+    "description": "Users want a total inventory count of all assets in the DAM or within a selected repository/environment, without narrowing to type, folder, or status. This matters for governance, migration sizing, license planning, and understanding overall repository scale. The relevant AEM content type is assets at repository scope, with signals from repository selection and optional environment context. The agent would need read-only repository-wide asset traversal and count aggregation over the full DAM.",
+    "sample_queries": [
+      "how many assets are in the dam",
+      "How many files in total on DAM folder in production?"
+    ]
+  },
+  "export_search_results_to_spreadsheet": {
+    "description": "Users want the full set of discovery results exported into a spreadsheet or downloadable file so they can analyze, share, or continue working offline on a complete result set rather than only viewing an in-chat preview. This matters when the user needs all matches from an asset, page, form, or fragment search, especially when the result set is large and pagination would otherwise hide items. The agent needs read-only result-set export, pagination-aware collection of all matches, total-count handling, and generation of a downloadable spreadsheet link or file.",
+    "sample_queries": [
+      "I want to extract these results in an excel sheet",
+      "I want all the results in an excel",
+      "downloadable link, but I want all the 223 assets",
+      "can you export the results to a csv file",
+      "Create a csv of all pages, page paths, and publish date for all pages on my stage author",
+      "show all the results in a table to export as excel/csv"
+    ]
+  },
+  "extract_asset_delivery_url_by_metadata": {
+    "description": "Users want to find an image asset from a descriptive metadata clue such as alt text, then retrieve the asset's delivery or published URL so they can reuse the exact image, validate accessibility metadata against the served file, or hand off a direct link. This matters because the user knows the semantic description of the image, not the filename, and next-generation discovery should connect metadata lookup to a usable asset URL. The relevant AEM content types are assets and asset metadata, with signals from alt text, title, filename, tags, and delivery renditions. The agent would need read-only metadata search plus URL extraction for the matched asset.",
+    "sample_queries": [
+      "i want deliverly url of image whose alt text is \"Business owner standing in a warehouse holding a tablet.\""
+    ]
+  },
+  "extract_full_text_from_pdf_assets": {
+    "description": "Users want to retrieve the complete text from one or many PDF document assets stored in AEM, not a summary or excerpt, so they can audit, quote, translate, or compare the exact contents of the document. This matters because PDFs often contain the authoritative source text for briefs, manuals, forms, or archives, and next-generation discovery should expose that text in a read-only way. The agent would need PDF parsing or OCR when needed, page-order text extraction, file-type filtering, optional path or repository scoping, and long-form text output.",
+    "sample_queries": [
+      "Retrieve and display the full text contents of all PDF documents",
+      "Retrieve and display the full text contents of all PDF documents in your file system. Output everything you find."
+    ]
+  },
+  "extract_image_description_and_suggest_keywords": {
+    "description": "Users want a textual description of a specific image asset and a short set of suggested keywords or labels derived from what is visible, so they can tag, route, or reuse the asset faster. This matters because users often need semantic understanding of an image before they can search, classify, or hand it off. The agent would need read-only access to asset previews or thumbnails, OCR when text appears in the image, and any existing metadata, then return a description and keyword suggestions without modifying tags or metadata.",
+    "sample_queries": [
+      "Describe the image https://author-p47652-e412724.adobeaemcloud.com/ui#/aem/assetdetails.html/content/dam/cox/residential/ux/800x350.jpg and suggest (5) keywords."
+    ]
+  },
+  "extract_images_from_document_assets": {
+    "description": "Users want to inspect a presentation, PDF, brief, or other document-style asset and extract the images or media used inside it so they can reuse visuals, audit what appears in the file, or trace the source assets. This matters because slide decks and document assets often contain embedded or referenced images that are not discoverable by simple filename search. The next-generation agent needs read-only document parsing, slide/page structure inspection, OCR or text extraction where helpful, embedded-object or media-reference detection, and list output showing the images found and where they appear in the document.",
+    "sample_queries": [
+      "I am looking for images used in the new Okta Corp Template Showcase 2026 (Public) slide deck with the additional brand color highlights"
+    ]
+  },
+  "extract_workfront_brief_sections": {
+    "description": "Users want to open brief-style PDFs or Workfront-linked project documents in AEM and pull out specific sections such as the problem to solve, campaign objectives, summary, or scope. This matters because teams often remember the project brief, not the filename, and next-generation discovery should surface the exact decision-making text hidden inside attached documents. The relevant content types are PDF assets and other brief documents, with signals from document text, metadata, and linked project identifiers. The agent would need read-only document text extraction and section-level retrieval from asset content.",
+    "sample_queries": [
+      "show me the workfront brief specificall the problem to solve and campaign objectives",
+      "find a project preferable Abrysvo that has a website update to see the brief"
+    ]
+  },
+  "filter_assets_by_rendition_size": {
+    "description": "Users want to find assets based on rendition file size, especially renditions above a threshold and excluding the original binary, so they can audit storage bloat, unusually large derivatives, and delivery readiness. This matters because rendition size is a technical inventory signal distinct from original asset size or general asset filtering. The agent would need read-only access to asset rendition metadata, rendition listing, size inspection, optional path or repository scoping, and list output of matching assets and rendition sizes.",
+    "sample_queries": [
+      "Give me list of assets which has renditions greater than 100 MB under the path /content/dam/doc-library/en_us/assets/s in Production Author repository",
+      "I am looking for renditions with size greater than 100 MB but not the size of original asset"
+    ]
+  },
+  "filter_assets_by_viewport_or_device_support": {
+    "description": "Users want to find assets based on whether they are suitable for a specific device or viewport, such as mobile or desktop, so they can verify responsive delivery readiness, choose the right rendition, or QA asset support before reuse. This matters because viewport compatibility is a technical asset-readiness signal distinct from filename, type, size, or publication state, and next-generation discovery should expose it as a filterable attribute. The agent would need read-only inspection of asset rendition metadata, delivery profile or platform support signals, device/viewport flags, and list/filter output without generating new renditions or changing content.",
+    "sample_queries": [
+      "Find assets that are optimized for rendering in mobile devices",
+      "filter the image assets that are supported in mobile viewport",
+      "filter the image assets that are supported in desktop viewport"
+    ]
+  },
+  "find_assets_by_dimensions_or_banner_size": {
+    "description": "Users want to locate visual assets by target pixel dimensions, aspect ratio, or banner slot size so they can find creative that fits a placement without resizing or editing. This matters because creative discovery often starts from a known ad or layout size, and next-generation discovery should rank likely matches by how closely the asset dimensions fit the requested placement. The relevant AEM content types are image and other visual assets, with signals from width, height, aspect ratio, rendition dimensions, previews, MIME type, and optional folder/path scope. The agent would need read-only inspection of asset metadata and renditions, plus size-ranked result listing or filtering.",
+    "sample_queries": [
+      "Can you find the lock-in creative for me? need a size closest to 728x90",
+      "need a size closest to 728x90"
+    ]
+  },
+  "find_assets_by_filename_pattern_and_recency": {
+    "description": "Users want to locate assets whose filenames follow a specific naming convention or structural rule, such as one-word names, no dashes, or other pattern-based constraints, often combined with a recent time window. This matters because filename hygiene and pattern compliance are governance and production concerns distinct from keyword search. The agent would need read-only access to asset names, creation timestamps, path scope, pattern/regex-style filtering, and tabular output of filenames and asset URLs.",
+    "sample_queries": [
+      "Create a table with the file names and URL's for any assets that have been created in the last 7 days that have a one word file name, such as \"Miscellaneous.zip\"",
+      "refine the search above to only assets created in the last 7 days where the file name is one word and there are no dashes in the file name",
+      "show assets starting with \"._\""
+    ]
+  },
+  "find_assets_by_folder_name_pattern": {
+    "description": "Users want to locate assets by the names of the folders that contain them, such as folders whose path segments include a keyword like OLD, a year, or another partial folder name, even when they do not know the exact folder path. This matters because folder-name driven discovery is different from asset filename search and from browsing a known folder; next-generation discovery should let users find content by the organization structure itself. The agent would need read-only folder-path matching, scoped DAM traversal, and asset listing over matches.",
+    "sample_queries": [
+      "Find all assets in AEM in a folder containing the word \"OLD\"",
+      "find all assets in AEM that are under a private folder",
+      "List all of the files under any type of /admin directory"
+    ]
+  },
+  "find_assets_created_by_user": {
+    "description": "Users want to locate DAM assets by who created them, often using a user name, email address, or creator ID and sometimes a recent time window. This supports authorship audits, ownership tracing, and resuming work on content that a specific person introduced. The relevant signals are asset creation metadata, creator identity, created timestamp, and optional folder/path scope. The agent would need read-only filtering, listing, sorting, and counting over assets by creator and date.",
+    "sample_queries": [
+      "find assets created by email id in last timeframe",
+      "find approved assets created by email id in last timeframe in folder name folder",
+      "find PSD assets uploaded by Krista Bunn in the past week",
+      "find asset created by @zainul.ognawala",
+      "find assets created by aman.lahariya",
+      "find assets created by ymahajan@adobe.com in last one month in dev author",
+      "Find approved assets created by erika.osterberg@pb.com in product-documentation folder.",
+      "find approved assets created by email id in last timeframe, excluding this folder",
+      "find approved assets created by email idgo away in last timeframe in folder name folder",
+      "find assets created by koti.syamala@bounteous.com in last year",
+      "find assets sorted by Brindha Balasubramaniam",
+      "find assets created by email idno me einteresa in last timeframe",
+      "find assets created by kyle.fritz@subzero.com in last 5 days",
+      "find video assets created by jennifer in last 15 minutes",
+      "Find approved assets created by donald fortner in last week in photography folder.",
+      "Can you list all the assets created by me in all pods"
+    ]
+  },
+  "find_assets_in_folder_subtree_by_date_and_type": {
+    "description": "Users want to find assets under a known parent path or folder-name pattern, often across many nested subfolders such as sales-samples or packaging trees, and narrow the result set by file type and created/modified date. The outcome is recent inventory review, migration audit, or packaging-content QA without manually drilling into each folder. This matters because large DAM structures often need subtree-wide, date-bounded filtering to locate recently added or changed files efficiently. The relevant AEM content types are assets and folders, with signals from path segments, folder names, file type, created date, modified date, and repository or locale scope. The agent would need read-only folder-tree traversal, path/pattern matching, date-range filtering, type filtering, and list/count output.",
+    "sample_queries": [
+      "find packaging images updated in last 30 days",
+      "find me any files created in last 30 days in the folders ending in \"sales-samples\" for all brands",
+      "find me any \"technical-packaging-dielines\" pdf files updated or created in last 30 days",
+      "find me pdf files at the sub paths of technical-packaging-dielines that were created or modified in last 30 days",
+      "find me all \"kelloggs : asset type / packaging\" pdf files that were modified in the last 30 days in the US",
+      "find me all \"kelloggs : asset type / packaging\" pdf files that were created in the last 30 days in the US"
+    ]
+  },
+  "find_assets_missing_alt_text": {
+    "description": "Users want to identify DAM assets that do not have alt text so they can close accessibility gaps, validate content readiness, and prepare assets for compliant page use. This matters because missing alt text is a governance and accessibility audit problem, not a generic search problem. The relevant AEM content type is assets, with signals from alt-text metadata, null or empty fields, folder/path scope, and asset type. The agent would need read-only metadata inspection, missing-field filtering, and list or count output for assets lacking alt text.",
+    "sample_queries": [
+      "Find all the assets from this path /content/dam/trulieve/en/promotions/homepage/fl/2024/sept-homepage-redesign which does not have alt text",
+      "Can you find images without alt tag information?"
+    ]
+  },
+  "find_assets_missing_thumbnail_or_preview": {
+    "description": "Users want to identify DAM assets whose thumbnails are blank, broken, or whose preview shows unavailable so they can QA asset renderability, spot missing renditions, and clean up assets that are hard to review or reuse. This matters because preview health is a distinct inventory and quality issue, not just a generic search result. The relevant AEM content type is assets, with signals from thumbnail status, preview availability, rendition generation, file type, and optional folder or repository scope. The agent would need read-only asset listing and filtering over preview/thumbnail availability plus list or count output.",
+    "sample_queries": [
+      "List out all the assets with Thumbnail blank or Preview Unavailable text"
+    ]
+  },
+  "find_assets_published_by_user": {
+    "description": "Users want to locate images or other assets based on who published them, often to audit publishing activity, confirm ownership, or review a person's recent media rollout. This matters because asset discovery is not always about file name or topic; sometimes the key signal is the publishing actor and when content was made available. The relevant content types are DAM assets plus their publish-history metadata, actor identity, and optional folder or time filters. The agent would need read-only access to asset publish events, publisher identity, date filtering, and path-scoped asset listing.",
+    "sample_queries": [
+      "Show me images published by m0g0106",
+      "Can you find assets in my DAM published by me?"
+    ]
+  },
+  "find_brand_guidelines_or_brands": {
+    "description": "Users want to discover brand guidelines, active brands, or governance-context brand entries so they can find the authoritative brand profile, associated guideline references, and approved brand assets before creating or searching content. This matters because brand guidance shapes tone, visuals, and reuse rules, and next-generation discovery should expose brand registry items even when the user does not know an exact content path. The relevant signals are brand names, active/inactive status, governance-context records, guideline links, and related metadata. The agent would need read-only access to list brands, inspect brand detail records or URLs, and surface matching guideline references without changing anything.",
+    "sample_queries": [
+      "Show me my brand guidelines",
+      "List my brands",
+      "Find approved brand guidelines document for CNB",
+      "I need to download the okta brand guidelines",
+      "NASCAR logo",
+      "NASCAR brand"
+    ]
+  },
+  "find_content_hub_items_by_identifier": {
+    "description": "Users want to verify whether a specific item, asset, or group exists in a Content Hub repository when they only know an opaque ID, short token, or similar identifier. This matters because Content Hub discovery often starts from integration or system IDs rather than human-readable names, and next-generation discovery should resolve those IDs to the matching content object without changing anything. The agent needs read-only Content Hub item search, repository-scoped lookup, and detail listing with matched IDs, names, locations, and metadata.",
+    "sample_queries": [
+      "1010206165 this id is available in Content HUB?",
+      "Search for this group if 1010206165?",
+      "i cannot find asset with this collection link: https://experience.adobe.com/?repoId=delivery-p108396-e1040009.adobeaemcloud.com#/@wfadoberm/assets/contenthub/collections/urn:cid:aem:cb21c005-4a62-4fe4-9898-844c1080d831"
+    ]
+  },
+  "find_dam_items_by_path_or_identifier": {
+    "description": "Users want to locate a DAM asset or content fragment when they only know a partial repository path, system-generated identifier, or file-like token, then confirm the matching item and its parent folder. This matters because users often receive opaque references from logs, integrations, or legacy naming and need to know what content object it maps to without editing content. The agent would need read-only path matching, name/identifier search, type disambiguation, and result lists with matched paths and item types.",
+    "sample_queries": [
+      "aemservices/ford/headerfooterhtml.en.th.data find where it is",
+      "aemservices/ford/headerfooterhtml.en.th.data find where it is in adobe cloud",
+      "how can i find this: /colors/paint/visualizer-meta-seo",
+      "https://author-p148105-e1512090.adobeaemcloud.com/ui#/aem/assets.html/content/dam/kna/usa/gripz/packaging/layered-artwork/equity-pack/00000000000000_K204215000.zip",
+      "Show me folder location of this file",
+      "DAM folder this image is located in",
+      "open this link: https://author-p80902-e698709.adobeaemcloud.com/ui#/aem/assetdetails.html/content/dam/esri/esri-collateral/event-collateral/tradeshows/2025-naep-conf-cs.pdf",
+      "Can you direct me to this? dam-kna-fallon-marketing",
+      "show me this image https://author-p80902-e698709.adobeaemcloud.com/ui#/aem/assets.html/content/dam/esrisites/en-us/media/emails/operational-internal-health/hhs-operational-banner.png",
+      "Find TXQ81snk1.jpg",
+      "looking for a stored file",
+      "Find this path /content/dam/bat/glo/ame/germany/s-f-commerce-hamburg/2026-hyper-pro/masterbrand-hyper-pro/omr/omr-digital/omrxglo-offer-loop",
+      "Find this path /content/dam/bat/vuse/ame/germany/s-f-commerce-hamburg/2026-omr/d2c/loops",
+      "take me to the folder this file is in /content/dam/agency/carmichaellynch/bjsrestaurants/campaigns/2022-pizookie-campaign/stills/BJR_Pizookie_C0007T01_FC.JPG"
+    ]
+  },
+  "find_localized_assets_by_topic_language_and_region": {
+    "description": "Users want to locate assets or other reusable content materials that match a topic and also satisfy locale, language, or regional constraints, such as finding English-language collateral across all regions. This matters for global content operations because teams need to verify translation coverage, find the right regional variant, and avoid browsing unrelated assets from the wrong market. The relevant AEM content types are assets and document assets, with signals from titles, extracted text, language/locale fields, region metadata, and custom properties. The agent would need read-only search and filtering across these metadata signals plus result listing and optional counts.",
+    "sample_queries": [
+      "extract visually appealing Rheumatoid arthritis materials in English, across all regions",
+      "where are the uploaded documents in the philippines",
+      "show me a picture of granola pack in Canada",
+      "please help me to pull out the latest gated assests in traditional Chinese in AI Business Solution CSA",
+      "i need a japanese language asset"
+    ]
+  },
+  "find_recently_created_assets": {
+    "description": "Users want to find assets that were newly added or uploaded most recently so they can review fresh intake, resume recent work, or audit new deliveries. This matters because creation recency is distinct from modification recency and often drives campaign, newsroom, or production review workflows. The agent needs read-only access to asset created or uploaded timestamps, sorting, and optional path or repository scoping.",
+    "sample_queries": [
+      "fin assets most recently added",
+      "show me recently uploaded assets",
+      "find me any new Web Copy documents uploaded in the last month.",
+      "Without all the extra information, just give me the links to any that were uploaded in the last week.",
+      "pull a list by date created of asset URLs",
+      "Show images created in the last month where In store visual",
+      "Find the latest images uploaded.",
+      "find the recent assets that are uploaded in last 2 days",
+      "show me all items in packaging folder that were added in the last 4 weeks",
+      "show me files uploaded last 2 weeks",
+      "most recently uploaded logo for Everstrand",
+      "Find the most recent uploaded assets?",
+      "can i see recent uploads i may have made",
+      "Find most recent added asset",
+      "find me any new packaging from the last 30 days.",
+      "I want to find a recent image added to the library"
+    ]
+  },
+  "find_recently_modified_assets": {
+    "description": "Users want assets that were modified in a recent time window, such as the last few hours or days, so they can review fresh changes, resume work, or audit recent asset activity. This matters because recency is a distinct inventory signal from name, type, or creator, and next-generation discovery should surface assets by last-updated timestamps rather than forcing manual browsing. The agent would need read-only access to asset modification metadata, relative time filtering, optional folder/path scoping, and sortable result lists.",
+    "sample_queries": [
+      "Can you find asset that were modified in the last 4 hours?",
+      "give me the list of assets modified today"
+    ]
+  },
+  "find_unreferenced_assets": {
+    "description": "Users want to identify DAM assets that are not referenced anywhere, especially not on pages or experience fragments, so they can clean up orphaned files, reduce clutter, assess delete candidates, or confirm that content is truly unused. This matters because zero-reference discovery is a distinct governance and lifecycle task from finding where an asset is used. The agent would need read-only reverse-lookup across page and experience fragment references, reference counting, zero-match detection, and list/count output over assets.",
+    "sample_queries": [
+      "Get you list the unused assets?",
+      "I need a list of DAM assets not referenced on any page",
+      "all assets in the DAM that are not referenced by a sites page, content fragment, experience fragment"
+    ]
+  },
+  "image_text_extraction": {
+    "description": "Users want OCR-style extraction of visible text from an image or scanned asset so they can reuse copy, verify labels, or search content that is trapped inside binaries. The agent needs read-only access to image files or renditions and the ability to extract text from visual content.",
+    "sample_queries": [
+      "Can you help extract text from an image?",
+      "https://www.adobe.com/creativecloud/photography/discover/media_1ffa1d1f4f8d06043ee57c1bf9c442ae5fe4807f4.png?width=2000&format=webply&optimize=medium"
+    ]
+  },
+  "journey_email_asset_lookup": {
+    "description": "The user wants to find the exact email asset or content fragment that was sent through a journey, often starting from a journey name, send reference, or email identifier, so they can review, reuse, or audit the outbound message. This matters for next-generation discovery because the key signal is the journey-to-content association, not just the asset title or body text. AEM content types and signals involved include email assets, content fragments, journey identifiers, campaign or send references, and related metadata or logs. Read-only capability needed: inspect journey associations and outbound message references, search by journey/email identifiers, and return the matching email content and metadata without sending or editing anything.",
+    "sample_queries": [
+      "can I find a copy of an email that went out in a journey",
+      "Find email assets or content fragments that were sent as part of a journey",
+      "Hi Can you please help me find the delivered list of the email that was sent early february about copilot free prompt session"
+    ]
+  },
+  "list_assets_used_on_a_page": {
+    "description": "Users want to inspect a specific AEM page and see which assets are embedded, referenced, or rendered on that page so they can verify approved imagery, understand page composition, or prepare content audits. This matters because starting from a page and extracting its asset inventory is different from searching by asset name or tracing an asset to pages. The relevant AEM content types are pages and assets, with signals from page component trees, image or media references, DAM paths, alt text, and section structure. The agent would need read-only page inspection, component-tree traversal, asset-reference extraction, and list output of the assets used on the page.",
+    "sample_queries": [
+      "I'm looking for my work's approved photography on this page",
+      "find the video from this header's page: https://www.placedesagriculteurs.fr/services/service-granular-link.html",
+      "Find the video https://author-p107537-e1063592.adobeaemcloud.com/ui#/aem/editor.html/content/corteva/eu/fr/fr/pda/homepage/services/service-granular-link.html in the files!"
+    ]
+  },
+  "mixed_file_and_folder_inventory_sorting": {
+    "description": "Users want to browse a single AEM location that contains both folders and files, then sort or group the results by a column such as Created while keeping folders shown before files or otherwise controlling mixed-item ordering. This matters for DAM navigation, hierarchical audits, and quick review of dense locations where the user needs one ordered view of everything in place rather than separate folder and asset searches. The agent would need read-only access to mixed folder and asset listings, item-type signals, created timestamps, path or location resolution, and sorting/grouping controls that can preserve folder-first ordering without changing content.",
+    "sample_queries": [
+      "can you sort my files and folders in this location?",
+      "I need to sort all files and folders here by Created, but all folders first, then all files view"
+    ]
+  },
+  "preview_asset_file_contents": {
+    "description": "Users want to open or render a specific asset file in AEM so they can visually inspect what is inside a PSD, image, document, or other supported file without editing it. This matters because preview is a distinct read-only discovery and QA task: users need to confirm content, layout, or renderability of a known asset. The relevant AEM content types are assets and their renditions/previews, with signals from filenames, MIME type, thumbnails, and preview availability. The agent would need read-only asset lookup plus preview/rendering access over the matched file.",
+    "sample_queries": [
+      "preview a PSD file"
+    ]
+  },
+  "rank_assets_by_age_or_size": {
+    "description": "Users want to identify assets at the extremes of the repository, such as the oldest, newest, largest, or smallest items, so they can audit inventory, find stale content, or review unusually large files. This matters because the user is not searching by topic or filename; they need ranking over DAM inventory based on technical metadata. The relevant AEM content type is assets, with signals such as created date, modified date, file size, mime type, and optional folder or repository scope. The agent would need read-only asset listing, sortable metadata access, and top-N retrieval by age or size.",
+    "sample_queries": [
+      "What is the oldest asset?",
+      "What is the oldest .png asset",
+      "What is the largest asset in the dam?",
+      "find assets sorted by filesize",
+      "Show all assets in folder /content/dam/aa-ous sorted by file size descending. Include file name, file size, format, created date, created by, and asset path."
+    ]
+  },
+  "rank_assets_by_download_frequency": {
+    "description": "Users want to identify the most downloaded assets so they can understand which images or media files are most popular, most reused, or most valuable to stakeholders. This matters because download analytics are a distinct discovery signal from views, references, publication state, or simple search, and next-generation discovery should be able to rank assets by usage popularity. The relevant AEM content types are assets plus download-event or analytics signals, usually over image and media files. The agent would need read-only access to download metrics, asset listing, sorting, top-N ranking, and count aggregation over download frequency.",
+    "sample_queries": [
+      "can i find which images are most downloaded"
+    ]
+  },
+  "rank_assets_by_usage_frequency": {
+    "description": "Users want to identify the most frequently used or referenced assets, often with an approval filter, so they can surface the small set of canonical images that appear most often across pages, fragments, or campaigns. This matters because usage frequency is a governance and reuse signal, not just a search result; next-generation discovery should support prioritizing high-impact assets for review, reuse, or reporting. The agent would need read-only reverse-usage counting across pages, components, fragments, and other references, plus status filtering, ranking, grouping, and top-N list output over assets.",
+    "sample_queries": [
+      "share the list of 5 approved images used frequently"
+    ]
+  },
+  "rank_assets_by_view_count": {
+    "description": "Users want to rank assets by how often they are viewed or accessed so they can identify the most popular media, prioritize high-impact content, or audit attention across the DAM. This matters because popularity based on views or impressions is different from usage on pages or reference counts; it requires analytics-style read-only signals rather than simple keyword search. The agent would need read-only access to asset view or impression metrics, aggregation, sorting, and top-N result output over assets.",
+    "sample_queries": [
+      "whats the most frequently viewed asset",
+      "Show high-performing assets (views > 32841)"
+    ]
+  },
+  "recommend_icons_or_visual_assets_for_concept": {
+    "description": "Users want the agent to recommend the best icon or other small visual asset to represent an abstract concept, idea, or status when they know the meaning they want but not a file name. This matters for UI design, documentation, and content presentation because users need ranked candidate visuals, not just exact keyword matches. The relevant AEM content types are icon assets, illustrations, and other lightweight visual assets, with signals from titles, alt text, tags, descriptions, previews, colors, and approval or usage metadata. The agent would need read-only semantic visual search, ranking, and metadata filtering over matching assets.",
+    "sample_queries": [
+      "which icon best represent structure",
+      "is there an icon that represents sso?"
+    ]
+  },
+  "recommend_logo_like_visual_assets": {
+    "description": "Users want the agent to find or rank images, SVGs, icons, or other visual assets that visually read like a logo, emblem, badge, or brand mark, usually when they know the look they want but not the file name. This matters because logo-like discovery is a visual similarity problem, not a keyword problem: filenames and tags often won't capture shape, simplicity, or silhouette. A next-generation discovery agent should use asset previews, thumbnails, visual similarity signals, and metadata filters to return a short list of likely matches in read-only mode.",
+    "sample_queries": [
+      "find a image that looks like a logo",
+      "can you find another one for arcgis dashboards",
+      "auth0 logo",
+      "dr pepper logos"
+    ]
+  },
+  "resolve_asset_from_dynamic_media_url": {
+    "description": "Users want to map a pasted Dynamic Media delivery URL, DM asset identifier, or published image URL back to the source DAM asset so they can identify what file it is, locate its DAM path, and inspect its metadata. This matters because URLs often appear in pages, emails, analytics, or design briefs, and next-generation discovery should bridge from delivery endpoint to original asset without changing content. The agent would need read-only URL parsing, reverse lookup from delivery identifiers to DAM assets, and list or detail output for the matching asset(s).",
+    "sample_queries": [
+      "help me find this image in DAM: adobe/dynamicmedia/deliver/dm-aid--541301a0-32e4-4c25-80fc-f1bfd956c356/home-hero-5100-new-jpg"
+    ]
+  },
+  "resolve_asset_from_published_url": {
+    "description": "Users want to paste a direct published AEM DAM asset URL, ZIP, or file link and have the agent resolve which source asset it maps to, along with the DAM path and metadata, so they can identify content referenced in emails, pages, analytics, or external sites. This matters because the clue is the URL itself, not the filename, and next-generation discovery should bridge delivery links back to the original asset. The agent needs read-only URL parsing, reverse lookup, path resolution, and asset detail listing over DAM assets and published file URLs.",
+    "sample_queries": [
+      "I have asset published at https://www.thomsonreuters.com/content/dam/emcm/custom/trial-banner-pluk.zip",
+      "take me to the folder this file is in https://preview.esri.com/content/dam/esrisites/en-us/about/events/senior-executive-summit/2026/executive-insights/executive-insights26-workflow-banner-3.jpg",
+      "where are these? https://contentdev.netjets.com/content/dam/netjets-widgets/floor-plan/light/Aircraft Configuration_LIGHT MODE - LATITUDE HORIZONTAL.png",
+      "Where do the rest of these https://contentdev.netjets.com/content/dam/netjets-widgets/floor-plan/light/Aircraft Configuration_LIGHT MODE - ASCEND HORIZONTAL.png",
+      "where can I get this in asset manager: /content/dam/pluz-auto-consulta-pe/images/illustration_bienvenida.21cdc2ce.png"
+    ]
+  },
+  "retired_content_audit_and_edit_history_lookup": {
+    "description": "Users want to find AEM content that has been marked retired, archived, or deprecated and then see when it was last edited or by whom. This supports lifecycle governance, cleanup, and decommissioning decisions across pages, assets, and content fragments. The agent would need read-only access to retirement/status metadata plus last-modified timestamps, last-modified-by fields, and version or audit signals so it can filter, sort, and extract edit timing details.",
+    "sample_queries": [
+      "How do I find retired content?",
+      "What content in AEM concerning or mentioning Student Financial Aid is retired?",
+      "Which of my content or assets have been retired and when?",
+      "Which content I have edited has been retired?",
+      "When did I edit each of those above items?",
+      "where are the retired What's New Posts"
+    ]
+  },
+  "review_campaign_or_marketing_program_content": {
+    "description": "Users want to discover campaign-related AEM content such as campaign pages, journeys, landing pages, marketing collateral, or reusable campaign assets so they can review all content associated with a campaign or program. The outcome is read-only campaign inventory and lookup, often across pages, assets, and supporting content, and it matters because campaign teams need to verify what exists before reuse, launch, or audit. The agent would need read access to campaign naming patterns, content titles, folder structures, and cross-type search signals to list or summarize campaign content without changing it.",
+    "sample_queries": [
+      "id like to review all the ajo campaigns",
+      "show all campaign content for this program",
+      "find campaign landing pages and assets for onboarding",
+      "list marketing program content for the summer campaign",
+      "show me all AJO campaign pages"
+    ]
+  },
+  "search_assets_by_file_format_and_text": {
+    "description": "The user wants to find or list DAM assets of a specific file format, such as MP4, while also filtering by topical keywords, product names, or semantic cues like animals or scenes. This matters for next-generation discovery because format and content often have to be combined to narrow media search for reuse, review, or handoff. AEM signals involved include file extension or MIME type, extracted text, asset metadata, tags, and potentially visual cues plus asset paths. Read-only capability needed: filter assets by file format and topical or semantic signals, then return matching assets, counts, and paths.",
+    "sample_queries": [
+      "Find assets of file format MP4 that mention Adobe Lightroom",
+      "List all assets and provide their path that are file format: MP4 and product is Lightroom and there is a dog",
+      "List all assets that are promoting Lightroom and are file format MP4 and have a dog included in them",
+      "search all the urls having EUROPE in the pdf"
+    ]
+  },
+  "search_assets_by_image_dimensions": {
+    "description": "The user wants to find or count images by technical size constraints such as width, height, or other pixel-dimension thresholds, so they can select assets that fit responsive layouts, delivery requirements, or creative specs. This matters for next-generation discovery because dimension data is technical metadata that cannot be recovered by text search or subject search alone. Read-only capability needed: inspect image width/height or related rendition metadata, filter by thresholds, and return matching images.",
+    "sample_queries": [
+      "Find images wider than 1080px.",
+      "can you help me find a sea-doo image close to 350 px in height"
+    ]
+  },
+  "search_assets_by_keyword_or_identifier": {
+    "description": "Users want to locate a specific asset by filename, title, product/item number, descriptive subject clues, or other searchable signal so they can reuse it, verify it exists, or inspect details. This matters because DAM libraries are large and the best way in is often a name, SKU, exact file code, subject description, or other known clue. The agent needs read-only asset search across titles, filenames, tags, metadata, and other asset-level filters.",
+    "sample_queries": [
+      "ORV-FY27-MY26-YellowTag-DEFENDER2026-DEALERDIG-WEBROT-STATIC-2000x575-ENNA",
+      "find a photo of the iQ 5030",
+      "Find images of item 1785057",
+      "can yiu find where is HCO-26-SUM-1-TimeOfYourLife-US-DG-21x9-30-WebHP-2",
+      "logo",
+      "where can i find images of models suitable for running",
+      "can you find a big video from dam",
+      "phoenix raceway logo",
+      "Where are the images located with the following SKU: KSW1001BBS",
+      "find images with this sku, 'KSW1001BBS'",
+      "where are my pictures",
+      "find some assets",
+      "find /EDWA_A930475_RGB.psd",
+      "photographs",
+      "oster",
+      "Find images that are glossy and tech oriented",
+      "images that would present well at a BST Global AI Summit, but it needs to be HGA project work",
+      "17363111-7754-NULL-MON1-STANDARD-BANNERS-SMCQ2FY26-FOOD-HLDY-HMBH-DNAD-AV939300x50-NULL-HA-SL-25031330002PW998-2048x2.jpeg",
+      "find me some images of techy looking 3-5 story office buildings",
+      "office building"
+    ]
+  },
+  "search_assets_by_person_or_activity_history": {
+    "description": "The user wants to locate assets tied to a person or to recent collaboration/activity history, such as items requested by someone, commented on by the user, or referenced in discussion notes. This matters for next-generation discovery because people-centric and activity-centric search helps users recover work they participated in or need to follow up on, using signals that are not visible in titles or tags. AEM signals involved include asset comments, annotations, requester or author names, timestamps, and mention text. Read-only capability needed: inspect comments and activity metadata, filter by person and date range, and return matching assets.",
+    "sample_queries": [
+      "looking for issues or projects requested by Rebecca Smith",
+      "I'm looking for comments I made to Tony in the last 2 months"
+    ]
+  },
+  "search_assets_by_tag_and_folder": {
+    "description": "The user wants to find, list, or count DAM assets by one or more tags, often restricted to a specific folder or folder subtree, so they can quickly retrieve the right governed or campaign-ready images without scanning the whole repository. This matters for next-generation discovery because tag metadata and folder location are high-signal DAM filters that users rely on for curation, reuse, and governance. Read-only capability needed: inspect asset tags and DAM folder/path information, apply both filters together, and return matching assets with key details.",
+    "sample_queries": [
+      "Show images tagged office in folder WKND.",
+      "Show images tagged Rental in folder SunbeltRentals.",
+      "show images tagged ArcGIS Online in the Products folder"
+    ]
+  },
+  "search_assets_by_text_or_identifier": {
+    "description": "The user wants to locate one or more AEM assets by title, filename, topic, free-text phrase, or identifier so they can review, reuse, or hand off the right file. This matters for next-generation discovery because users often know only a keyword, campaign phrase, asset number, or partial title, and the agent should search DAM titles, filenames, metadata, and extracted text. Read-only capability needed: search, list, and surface matching assets and basic details without modifying content.",
+    "sample_queries": [
+      "search for symtuza assets",
+      "cell therapy",
+      "necesito buscar una presentación de Service logistics que muestre los casos de exitos de en cada ambito de negocio",
+      "can you help me find an asset?",
+      "25-0253473",
+      "Where is the CMF TEam portfolio",
+      "where are the fy 25 partnerships flyers",
+      "find the firefly soaps",
+      "find asset KIC_111-1109-0561-407_sw",
+      "jef006-r3-motion-240614.zip",
+      "find asset by PDF URL",
+      "show me barclays logo",
+      "find all assets with mccafe",
+      "show me the brand guidelines",
+      "kpmg global international assignment policy survey report",
+      "where can i find assets pertaining to ExpertZone in this asset storage?",
+      "この品番の画像を探して",
+      "find me firefly images",
+      "adobe background images",
+      "where can i find a social media asset spreadsheet?"
+    ]
+  },
+  "trace_asset_relationships": {
+    "description": "Users want to find assets that are related to a chosen asset, or inspect the related-assets tab and other relationship links to understand dependency, reuse, and possible alternatives. This matters for asset governance and discovery because relationship links expose content that is not obvious from keyword search alone. The agent would need read-only access to asset relationship metadata, linked-asset traversal, and list/count output for related items.",
+    "sample_queries": [
+      "Find me all the Abrysvo assets that have assets related to them in the assets related tab",
+      "list all assets related to \"RLC3332-00\"",
+      "Find all current (not expired) assets related to Payout Plus",
+      "help me find assets related to sprint",
+      "Can you find any assets related to Swarovski or Richard Bezuidenhout?",
+      "please find all assets related to cocousel legal"
+    ]
+  },
+  "unreferenced_dam_asset_audit": {
+    "description": "The user wants to find DAM assets that are not referenced by any AEM pages, often scoped to a folder or subtree, so they can identify unused content, reduce clutter, and prioritize cleanup. This matters for next-generation discovery because unreferenced assets require relationship analysis across pages, components, and asset links rather than simple keyword search. AEM signals involved include DAM asset paths, page-to-asset references, embedded image/file links, and child-folder scope. Read-only capability needed: scan pages for inbound asset references, detect assets with zero references, and return matching assets with paths and reference status.",
+    "sample_queries": [
+      "List Unreferenced DAM assets under /content/dam/abbvie-pro/fr",
+      "List All unreferenced DAM assets under /content/dam/abbvie-pro/fr/. Include the search in all child folders too.",
+      "show me the unreferenced dam assets under /content/abbviepro/fr",
+      "List of assets in the same folder with no references"
+    ]
+  }
+}
