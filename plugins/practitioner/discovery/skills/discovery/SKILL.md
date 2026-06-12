@@ -47,7 +47,14 @@ Also classify the query's **nature**: does it contain identifiers, SKUs, product
 
 ### Phase 2: Resolve Tags And Custom Fields
 
-Build a plain query string from the user's request by extracting key themes, filters, categories, and descriptors. Drop generic verbs such as find, show, get, and list. Do not include explicit repository scope terms in `match_query`: `/content/dam/...` paths and folder names from phrases such as "in folder X", "inside X", "under X", or "from X folder" are path constraints, not tag/custom-field discovery terms. URL-encode only this plain text value when using it as `match_query`.
+Build a plain query string from the user's request by extracting key themes, filters, categories, and descriptors. Drop generic verbs such as find, show, get, and list. Do not include explicit repository scope terms: `/content/dam/...` paths and folder names from phrases such as "in folder X", "inside X", "under X", or "from X folder" are path constraints, not tag/custom-field discovery terms.
+
+Send this query string in two different forms:
+
+- **Tag search (`fulltext`)**: split the query string on whitespace, append `~` to every term, and join the terms with ` OR `. A single term becomes `term~`. URL-encode the result. Example: `landscape holiday photos` → `fulltext=landscape~%20OR%20holiday~%20OR%20photos~`. The fuzzy OR form is required: without a `fulltext` predicate the tag query scans the whole taxonomy and can time out on systems with many tags.
+- **Custom-field search (`match_query`)**: URL-encode the plain query string unchanged.
+
+Never send `match_query` to the tag QueryBuilder call, and never send `fulltext` to the custom-field APIs.
 
 Examples:
 
@@ -62,18 +69,18 @@ For every search flow across supported AEM content types, call tag search. Run i
 ```text
 api_request(
     service="aem",
-    path="<AEM author URL>/bin/querybuilder.json?type=cq:Tag&path=/content/cq:tags&p.hits=selective&p.properties=jcr:path+jcr:title&p.guessTotal=true&p.limit=500&match_query=<url-encoded plain query string>",
+    path="<AEM author URL>/bin/querybuilder.json?type=cq:Tag&path=/content/cq:tags&p.hits=selective&p.properties=jcr:path+jcr:title&p.guessTotal=true&p.limit=500&fulltext=<url-encoded fuzzy OR form of the query string>",
     method="GET",
 )
 ```
 
-The discovery plugin's `api_request` PreToolUse hook rewrites `match_query` into the QueryBuilder `fulltext` fuzzy OR form. The PostToolUse hook transforms the response into:
+The discovery plugin's PostToolUse hook fuzzy-ranks the returned tags against the query terms and transforms the response into:
 
 ```json
 [["Title", "namespace:path"]]
 ```
 
-For assets only, also call both custom-field metadata APIs in the same parallel Phase 2 batch. Use the same encoded `match_query`. Do not add `field_match_*` parameters.
+For assets only, also call both custom-field metadata APIs in the same parallel Phase 2 batch. Use the plain query string, URL-encoded, as `match_query`. Do not add `field_match_*` parameters.
 
 ```text
 api_request(
