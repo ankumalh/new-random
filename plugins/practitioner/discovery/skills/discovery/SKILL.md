@@ -71,14 +71,21 @@ Also classify the query's **nature**: does it contain identifiers, SKUs, product
 
 ### Phase 2: Resolve Tags And Custom Fields
 
-Build the resolver `match_query` from the user's request with minimal editing. Keep the user's words in their original order, spelling, hyphenation, punctuation, and singular/plural form; do not rewrite them with synonyms. Drop only:
+Build the resolver query string from the user's request with minimal editing. Keep the user's words in their original order, spelling, hyphenation, punctuation, and singular/plural form; do not rewrite them with synonyms. Drop only:
 
 1. Stop words and conversational filler (a, the, of, for, with, please, can you, anything, got any).
 2. Generic request verbs when they only describe the action: find, show, get, list, search, count, report, audit, summarize, export, monitor. Keep them when they are part of a named title (for example "Q3 Compliance Report").
 3. The AEM author URL.
 4. Explicit path/folder scope: `/content/dam/...` paths and folder names from phrases such as "in folder X", "inside X", "under X", or "from X folder" are path constraints, not discovery terms.
 
-Keep everything else: themes, named campaigns/products/policies, business or metadata dimensions and their state words, media words, status words, and style/mood words. The resolver `match_query` is intentionally broader than the final `HYBRID` text. Do not pre-trim it to the final semantic theme and do not reuse it as the final text; final-text cleanup rules are in `assets.md`. URL-encode only this plain text value when using it as `match_query`.
+Keep everything else: themes, named campaigns/products/policies, business or metadata dimensions and their state words, media words, status words, and style/mood words. The resolver query string is intentionally broader than the final `HYBRID` text. Do not pre-trim it to the final semantic theme and do not reuse it as the final text; final-text cleanup rules are in `assets.md`.
+
+Send the resolver query string in two different forms:
+
+- **Tag search (`fulltext`)**: split the resolver query string on whitespace, append `~` to every term, and join the terms with ` OR `. A single term becomes `term~`. URL-encode the result. Example: `landscape holiday photos` → `fulltext=landscape~%20OR%20holiday~%20OR%20photos~`. The fuzzy OR form is required: without a `fulltext` predicate the tag query scans the whole taxonomy and can time out on systems with many tags.
+- **Custom-field search (`match_query`)**: URL-encode the plain resolver query string unchanged.
+
+Never send `match_query` to the tag QueryBuilder call, and never send `fulltext` to the custom-field APIs.
 
 Examples:
 
@@ -90,13 +97,13 @@ Examples:
 
 For every asset request, Phase 2 starts with exactly three setup calls: tag search, custom schema metadata, and searchable properties. These three calls are mandatory even for structural-only, generic count/list/report, known OpenAPI-field, and empty-final-text requests. Do not skip them because the final asset search looks buildable from path/status/MIME/date filters. Structural-only only means the final body uses structured clauses and omits unfielded `match` text when no real semantic theme remains.
 
-The resolver `match_query` must not be empty for asset requests because the hooks require it to return matched tags and fields. If cleanup removes all terms, use the shortest safe setup-only probe from the request's remaining asset/metadata words, such as `assets`, `metadata`, `status`, or the named display field. This fallback is only for the three resolver calls; never turn a generic fallback probe into a final unfielded `HYBRID` or `FULLTEXT` clause.
+The resolver query string must not be empty for asset requests because the tag query needs a `fulltext` predicate and the custom-field hooks require `match_query` to return matched fields. If cleanup removes all terms, use the shortest safe setup-only probe from the request's remaining asset/metadata words, such as `assets`, `metadata`, `status`, or the named display field. This fallback is only for the three resolver calls; never turn a generic fallback probe into a final unfielded `HYBRID` or `FULLTEXT` clause.
 
-State-only requests: if the request constrains assets by a state word (a value the user wants some metadata dimension to have) but never names the dimension it belongs to, the resolver cannot match a field label from the value alone. Append the generic dimension nouns `status state lifecycle` to the resolver `match_query`. The appended nouns apply only to the three resolver calls; never copy them into the final search body or final `HYBRID` text.
+State-only requests: if the request constrains assets by a state word (a value the user wants some metadata dimension to have) but never names the dimension it belongs to, the resolver cannot match a field label from the value alone. Append the generic dimension nouns `status state lifecycle` to the resolver query string. The appended nouns apply only to the three resolver calls; never copy them into the final search body or final `HYBRID` text.
 
 Do not mark an asset request structural-only if a named governance, policy, report, campaign, product, creative title, tenant business dimension, or other business concept remains after routing path/status/MIME/date filters, even when the same words also appear in the folder path. Resolve that remaining concept in Phase 2; if no safe full-cover tag or explicit custom-field mapping exists, keep it as concise `HYBRID` text instead of dropping it.
 
-If the remaining final semantic text is empty after removing routed filters and generic reporting words, still run the three mandatory asset resolver calls with the setup-only `match_query`, but never create an empty `match` clause later. Use only the structured clauses in the final search body.
+If the remaining final semantic text is empty after removing routed filters and generic reporting words, still run the three mandatory asset resolver calls with the setup-only resolver query string, but never create an empty `match` clause later. Use only the structured clauses in the final search body.
 
 Resolver calls are setup only. If a final asset search can be built from known structured fields, resolver failures, empty resolver results, or missing tag/custom-field candidates must not prevent the final `POST /adobe/assets/search?allowUnsafeSearch=true` call. Continue with the structured final body instead of ending on resolver output.
 
@@ -105,18 +112,18 @@ For asset requests, call tag search as part of the mandatory three-call setup ba
 ```text
 api_request(
     service="aem",
-    path="<AEM author URL>/bin/querybuilder.json?type=cq:Tag&path=/content/cq:tags&p.hits=selective&p.properties=jcr:path+jcr:title&p.guessTotal=true&p.limit=500&match_query=<url-encoded plain query string>",
+    path="<AEM author URL>/bin/querybuilder.json?type=cq:Tag&path=/content/cq:tags&p.hits=selective&p.properties=jcr:path+jcr:title&p.guessTotal=true&p.limit=500&fulltext=<url-encoded fuzzy OR form of the query string>",
     method="GET",
 )
 ```
 
-The discovery plugin's `api_request` PreToolUse hook rewrites `match_query` into the QueryBuilder `fulltext` fuzzy OR form. The PostToolUse hook transforms the response into:
+The discovery plugin's PostToolUse hook fuzzy-ranks the returned tags against the query terms and transforms the response into:
 
 ```json
 [["Title", "namespace:path"]]
 ```
 
-For asset requests, also call both custom-field metadata APIs in the same mandatory parallel Phase 2 batch. Use the same encoded `match_query`. Do not add `field_match_*` parameters.
+For asset requests, also call both custom-field metadata APIs in the same mandatory parallel Phase 2 batch. Use the plain resolver query string, URL-encoded, as `match_query`. Do not add `field_match_*` parameters.
 
 ```text
 api_request(
