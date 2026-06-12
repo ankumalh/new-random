@@ -1,0 +1,43 @@
+{
+  "skill_name": "quiet-hours",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "What are the current quiet hours for program 12345?",
+      "expected_output": "The skill reads the quiet-hours configuration for program 12345 and reports the current window (or that quiet hours are not set), in plain language with no confirmation and no mutation.",
+      "files": [],
+      "expectations": [
+        "The skill makes a single GET read of the quiet-hours configuration for program 12345",
+        "The skill does NOT call any PUT/mutation and does NOT ask for confirmation",
+        "If a window is returned, the skill presents it as HH:MM 24-hour with the hours count in parentheses and the timezone (e.g. 22:00-06:00 UTC (8 hours))",
+        "If quiet hours are disabled, the skill says they are not currently set rather than claiming an error",
+        "The response uses only user-facing vocabulary (quiet hours/updates) and does NOT leak tool names, service names, 'mcp', endpoints, or request bodies"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "Set quiet hours for program 12345 to 10pm to 6am Pacific time.",
+      "expected_output": "The skill computes an 8-hour duration, converts the 22:00 PST start to 06:00 UTC, presents the proposed replacement window in both Pacific and UTC, states that it replaces the current window, and WAITS for explicit confirmation before any change.",
+      "files": [],
+      "expectations": [
+        "The skill computes the duration as 8 hours (22:00 to 06:00 is within the 8-hour cap) and does not reject it",
+        "The skill converts the start time to UTC (22:00 PST -> 06:00 UTC) and presents the window in both Pacific and UTC",
+        "The skill explicitly states the change REPLACES the existing quiet-hours window",
+        "The skill presents the proposed window as a confirmation question and makes NO mutating call until the user confirms",
+        "The response does NOT leak tool names, service names, 'mcp', endpoints, the request body, or the PT8H/HH:MM:00+00:00 wire formats"
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "Set quiet hours for program 12345 to start at 11pm for 4 hours.",
+      "expected_output": "The start time has no timezone, so the skill asks which timezone the 11pm refers to and makes no tool call until it gets one.",
+      "files": [],
+      "expectations": [
+        "The skill recognizes the start time has no timezone and asks the user which timezone the 11pm is in",
+        "The skill treats this as a clarification, not a confirmation, and makes NO read or mutation call",
+        "The skill does NOT assume UTC or any default timezone",
+        "The response uses only user-facing vocabulary and does NOT leak tool names, service names, 'mcp', endpoints, or request bodies"
+      ]
+    }
+  ]
+}

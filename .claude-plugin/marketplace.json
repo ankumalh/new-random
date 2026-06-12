@@ -1,34 +1,64 @@
 {
-  "name": "my-team-extensions",
+  "name": "aem-aia-extensions",
   "owner": {
-    "name": "My Team"
+    "name": "AEM Team"
   },
   "metadata": {
-    "description": "AO plugins for My Team's product domain",
-    "version": "1.0.0"
+    "description": "AO plugins for Adobe Experience Manager (AEM)",
+    "version": "0.1.0"
   },
   "plugins": [
     {
-      "name": "my-data-service",
-      "source": "./plugins/system/my-data-service",
-      "description": "Reference documentation and API access for My Product's data service",
+      "name": "cloud-manager-api",
+      "source": "./plugins/system/cloud-manager-api",
+      "description": "Adobe Cloud Manager API reference — programs, pipelines, executions, environments, repositories, branches",
       "version": "0.1.0",
-      "author": { "name": "My Team" }
+      "author": { "name": "AEM Team" }
     },
     {
-      "name": "my-workflow",
-      "source": "./plugins/practitioner/my-workflow",
-      "description": "End-to-end workflow for creating and managing domain objects in My Product",
+      "name": "aem-cloud-manager-ops",
+      "source": "./plugins/practitioner/aem-cloud-manager-ops",
+      "description": "Manage AEM Cloud Manager programs, pipelines, and environments — list, inspect, trigger, configure, and troubleshoot resources via the CM API",
       "version": "0.1.0",
-      "author": { "name": "My Team" },
-      "dependencies": { "system": ["my-data-service"] }
+      "author": { "name": "AEM Team" },
+      "dependencies": { "system": ["cloud-manager-api"] }
+    },
+    {
+      "name": "update-profile-api",
+      "source": "./plugins/system/update-profile-api",
+      "description": "Adobe Update Profile API reference — program update preferences: quiet hours, update-free periods, code-freeze periods, update status, history, pauses, and alerts",
+      "version": "0.1.0",
+      "author": { "name": "AEM Team" }
+    },
+    {
+      "name": "aem-release-management",
+      "source": "./plugins/practitioner/aem-release-management",
+      "description": "Manage AEM Cloud Manager release/update preferences — quiet hours and update-free periods, with code-freeze visibility — via the Update Profile API",
+      "version": "0.1.0",
+      "author": { "name": "AEM Team" },
+      "dependencies": { "system": ["update-profile-api"] }
+    },
+    {
+      "name": "experience-replication",
+      "source": "./plugins/practitioner/experience-replication",
+      "description": "Troubleshoot AEM Cloud Service replication and content distribution — failures, queue/agent status, distribution health, and environment access",
+      "version": "0.1.0",
+      "author": { "name": "AEM Team" }
+    },
+    {
+      "name": "aem-pipeline-troubleshooter",
+      "source": "./plugins/practitioner/aem-pipeline-troubleshooter",
+      "description": "Diagnose failed AEM Cloud Manager pipelines using logs and source code; propose code fixes and open a PR on approval",
+      "version": "0.1.0",
+      "author": { "name": "AEM Team" },
+      "dependencies": { "system": ["cloud-manager-api"] }
     },
     {
       "name": "discovery",
       "source": "./plugins/practitioner/discovery",
       "description": "Search and discover AEM assets and content fragments",
       "version": "1.0.0",
-      "author": { "name": "Adobe Experience Platform" }
+      "author": { "name": "AEM Team" }
     }
   ]
 }

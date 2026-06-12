@@ -63,7 +63,7 @@ Add an entry to `.claude-plugin/marketplace.json` in the root of the repo:
   "source": "./plugins/practitioner/<plugin-name>",
   "description": "Same description as plugin.json",
   "version": "1.0.0",
-  "author": { "name": "Adobe Experience Platform" }
+  "author": { "name": "AEM Team" }
 }
 ```
 
@@ -75,7 +75,7 @@ If your plugin depends on system plugins, declare them:
   "source": "./plugins/practitioner/<plugin-name>",
   "description": "...",
   "version": "1.0.0",
-  "author": { "name": "Adobe Experience Platform" },
+  "author": { "name": "AEM Team" },
   "dependencies": { "system": ["dx-api", "knowledge-graph"] }
 }
 ```

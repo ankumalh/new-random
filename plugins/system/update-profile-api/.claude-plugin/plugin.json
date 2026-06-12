@@ -1,0 +1,8 @@
+{
+  "name": "update-profile-api",
+  "description": "Update Profile MCP API reference — program update preferences (quiet hours, update-free periods), update history, pauses, status, alerts, and code-freeze periods",
+  "version": "0.1.0",
+  "metadata": {
+    "lifecycle": "experimental"
+  }
+}
