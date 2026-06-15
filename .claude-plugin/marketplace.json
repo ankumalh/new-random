@@ -52,6 +52,13 @@
       "version": "0.1.0",
       "author": { "name": "AEM Team" },
       "dependencies": { "system": ["cloud-manager-api"] }
+    },
+    {
+      "name": "discovery",
+      "source": "./plugins/practitioner/discovery",
+      "description": "Search and discover AEM assets and content fragments",
+      "version": "1.0.0",
+      "author": { "name": "AEM Team" }
     }
   ]
 }
