@@ -245,16 +245,53 @@ For non-asset requests, use only the selected API spec and the resolved tag data
 
 ### Phase 5: Present Results
 
-**STRICT RULE — No downstream skill invocation:** After presenting results, do NOT invoke, load, or trigger any other skill (e.g., visualization, visual artifacts, rendering, charting, or any non-discovery skill). The discovery skill is terminal — once results are presented, the task is complete. Do not interpret the results as input for another skill. Do not offer to visualize, render, chart, or graphically display the results unless the user explicitly asks for it in a separate request.
+**Scope rule:** Do not invoke any *other* skill (visualization, charting, etc.). Rendering results as markdown — including embedded thumbnail images — is part of *this* skill and is expected. Do not chase more pages or run new searches unless asked; you MAY answer follow-up questions about the results already shown (see Follow-ups).
 
-**STRICT RULE — Terminal response after final search:** Once the final selected search request returns results, present a concise answer and stop. Do not continue browsing files, loading other skills, fetching unrelated APIs, executing code, invoking visual artifacts, retrying with alternate bodies, or chasing more pages unless the user explicitly asks for more.
+Before showing results, briefly summarize what ran (1–2 sentences):
 
-Before showing results, briefly summarize what ran:
-
-- For assets: terms resolved as tags, custom fields and values, HYBRID matches, structured filters, and any post-processing.
+- For assets: terms resolved as tags, custom fields and values, HYBRID/text matches, structured filters, and any post-processing.
 - For other content types: the API, key filters, and relevant resolved tags.
 
-Present results as plain markdown. If the response includes a cursor or pagination signal, offer to fetch more.
+#### Asset results — markdown table with thumbnails
+
+Present asset results as a **numbered markdown list directly in your reply** — one block per asset, **all** results. **Do not use a markdown table** — markdown images do NOT render inside table cells. Render each thumbnail as a **standalone image on its own line** (that renders). Per asset:
+
+```text
+**1. cup of coffee**
+
+![cup of coffee](<thumbnailUrl>)
+
+- **Type:** image/jpeg · **Size:** 5.3 MB
+- **Modified:** 2026-04-01
+- **Path:** …/stock/AdobeStock_228417926.jpeg
+```
+
+- **Thumbnail**: a standalone markdown image `![<title>](<thumbnailUrl>)` on its own line (never inside a table), URL built per "Thumbnail URLs" below. If none can be obtained, omit the image and note the type instead (`PDF`, `video`, `folder`).
+- Number blocks `1…N` in result order; keep metadata to the few fields above (add description or a user-requested field only when relevant).
+- **Path**: keep short — show the tail with a leading `…/`.
+- Don't restate rows as extra prose. After the list, if a cursor/pagination signal is present, offer to fetch more.
+- Markdown images render at natural size capped to the container (no fixed-box control), so rely on the small rendition (`?width=240` / the 319 thumbnail) and expect minor size variation between assets.
+
+#### Thumbnail URLs
+
+Build a browser-renderable thumbnail (no auth header needed by the UI):
+
+1. **Approved delivery image assets** — public delivery rendition, no API call:
+   `https://<delivery_host>/adobe/assets/urn:aaid:aem:<uuid>/as/<name_safe>.avif?width=240`
+   — `delivery_host` = `repo:repositoryId` with leading `author-`→`delivery-`; `uuid` = `assetId` minus any `urn:aaid:aem:` prefix; `name_safe` = `repo:name` without extension, spaces→`_`. Use only when `dam:assetStatus`=`approved`, `dc:format` starts with `image/`, and `assetId` + `repo:repositoryId` + `repo:name` are present.
+2. **All other author assets** (any type/status) — fetch a thumbnail SAS via an authenticated `api_request` (same auth path as search):
+   `api_request(service="aem", path="https://<repo:repositoryId>/adobe/repository<repo:path>/jcr:content/renditions/cq5dam.thumbnail.319.319.png;api=block_download", method="GET")` — URL-encode `<repo:path>`; use the `href` from the response. Cap these fetches to the first 20 assets.
+3. **Content Hub assets** — skip the thumbnail (use a type word).
+
+Project, in addition to the mandatory default set: `repositoryMetadata.repo:repositoryId`, `assetMetadata.dam:assetStatus`, `assetMetadata.dam:activationTarget`.
+
+#### Follow-ups (conversational)
+
+After the list you MAY answer follow-up questions about the assets shown ("tell me more about #2", "which is largest"). Resolve references from the numbered list; do not re-run a search unless asked. For a single asset or a small set, give a deeper answer with fuller metadata.
+
+#### Other content types
+
+For content fragments and models, present concise plain markdown (a table when useful). If the response includes a cursor or pagination signal, offer to fetch more.
 
 ### Phase 6: Retry
 
