@@ -123,7 +123,7 @@ The discovery plugin's PostToolUse hook fuzzy-ranks the returned tags against th
 [["Title", "namespace:path"]]
 ```
 
-For asset requests, also call both custom-field metadata APIs in the same mandatory parallel Phase 2 batch. Use the plain resolver query string, URL-encoded, as `match_query`. Do not add `field_match_*` parameters.
+For asset requests, also call both custom-field metadata APIs in the same mandatory parallel Phase 2 batch. Use the plain resolver query string, URL-encoded, as `match_query`.
 
 ```text
 api_request(

@@ -215,5 +215,41 @@
       "test_type": "approval_folder_filter",
       "use_case": "asset_sync_status_monitoring_dashboard"
     }
+  },
+  {
+    "id": "FRS-021",
+    "description": "asset publication status lookup",
+    "user_prompt": "show me assets count grouped by approval status category in the /content/dam/frescopa/automation/c2pa/input folder. https://author-p102255-e344380-cmstg.adobeaemcloud.com/",
+    "expected": {
+      "query": [
+        {
+          "term": {
+            "repositoryMetadata.repo:ancestors": [
+              "/content/dam/frescopa/automation/c2pa/input"
+            ]
+          }
+        }
+      ],
+      "limit": 20,
+      "projectedFields": {
+        "includes": [
+          "repositoryMetadata.repo:path"
+        ]
+      },
+      "facets": [
+        {
+          "type": "CATEGORY",
+          "field": "assetMetadata.dam:status",
+          "id": "dam_status",
+          "size": 25
+        }
+      ]
+    },
+    "metadata": {
+      "skill": "content_discovery",
+      "content_type": "asset",
+      "test_type": "approval_folder_filter",
+      "use_case": "asset publication status lookup"
+    }
   }
 ]
