@@ -209,7 +209,7 @@ class AemCustomFieldMatchPostToolTests(unittest.TestCase):
         )
         self.assertLessEqual(len(fields), 6)
 
-    def test_field_match_query_still_works_during_migration(self):
+    def test_field_match_query_is_ignored(self):
         payload = event_for(
             "/adobe/repository;resource=metadataschemas"
             "?doc=custom-schema"
@@ -228,8 +228,7 @@ class AemCustomFieldMatchPostToolTests(unittest.TestCase):
         result = run_hook(payload)
 
         self.assertEqual(result.returncode, 0, result.stderr)
-        outer = json.loads(result.stdout)
-        self.assertEqual(json.loads(outer["updated_tool_output"])[0]["fieldLabel"], "Campaign")
+        self.assertEqual(result.stdout, "")
 
     def test_embedded_default_properties_are_used_with_custom_schema(self):
         payload = event_for(
@@ -325,7 +324,7 @@ class AemCustomFieldMatchPostToolTests(unittest.TestCase):
         }
         payload = event_for(
             "/adobe/repository;resource=metadataschemas"
-            f"?doc=custom-schema&field_match_query={quote('campaign')}",
+            f"?doc=custom-schema&match_query={quote('campaign')}",
             response,
         )
 
@@ -342,7 +341,7 @@ class AemCustomFieldMatchPostToolTests(unittest.TestCase):
                 {
                     "service": "aem",
                     "path": "/adobe/repository;resource=metadataschemas"
-                    f"?doc=custom-schema&field_match_query={quote('campaign')}",
+                    f"?doc=custom-schema&match_query={quote('campaign')}",
                     "method": "GET",
                 }
             ),

@@ -407,7 +407,7 @@ def get_valid_custom_field_request(event: dict[str, Any]) -> tuple[str, str] | N
     raw_path = str(tool_input.get("path", ""))
     parsed = urlparse(raw_path)
     params = parse_qs(parsed.query, keep_blank_values=True)
-    query = params.get("match_query", params.get("field_match_query", [""]))[0].strip()
+    query = params.get("match_query", [""])[0].strip()
     if not query:
         return None
 

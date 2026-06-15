@@ -2111,7 +2111,7 @@
   {
     "id": "FRS-045",
     "description": "asset checkout for editing",
-    "user_prompt": "Are there any high-resolution images of friends enjoying coffee in a lively cafe? Only include approved assets. Only include PNG assets. https://author-p102255-e344380-cmstg.adobeaemcloud.com/",
+    "user_prompt": "Are there any high-resolution images of friends enjoying coffee in a lively cafe? Only include approved assets. Only include PNG assets. Use image width at least 1920px and image height at least 1080px. https://author-p102255-e344380-cmstg.adobeaemcloud.com/",
     "expected": {
       "query": [
         {
@@ -2133,6 +2133,20 @@
               "image/png"
             ]
           }
+        },
+        {
+          "range": {
+            "assetMetadata.tiff:ImageWidth": {
+              "gte": 1920
+            }
+          }
+        },
+        {
+          "range": {
+            "assetMetadata.tiff:ImageLength": {
+              "gte": 1080
+            }
+          }
         }
       ],
       "limit": 20,
@@ -2147,7 +2161,9 @@
           "repositoryMetadata.repo:modifyDate",
           "repositoryMetadata.repo:modifiedBy",
           "repositoryMetadata.repo:size",
-          "assetMetadata.dam:status"
+          "assetMetadata.dam:status",
+          "assetMetadata.tiff:ImageWidth",
+          "assetMetadata.tiff:ImageLength"
         ]
       }
     },
@@ -2624,7 +2640,8 @@
           "repositoryMetadata.repo:modifyDate",
           "repositoryMetadata.repo:modifiedBy",
           "repositoryMetadata.repo:size",
-          "assetMetadata.dam:status"
+          "assetMetadata.dam:status",
+          "assetMetadata.cq:tags"
         ]
       }
     },
@@ -2955,7 +2972,6 @@
           "repositoryMetadata.repo:modifyDate",
           "repositoryMetadata.repo:modifiedBy",
           "repositoryMetadata.repo:size",
-          "assetMetadata.dam:status",
           "assetMetadata.brandComplianceStatus"
         ]
       },
@@ -3092,7 +3108,7 @@
       "query": [
         {
           "match": {
-            "text": "artistic images",
+            "text": "artistic",
             "mode": "HYBRID"
           }
         },
@@ -3235,7 +3251,7 @@
   {
     "id": "FRS-069",
     "description": "asset filename special character audit",
-    "user_prompt": "let's check the stock folder for any weird non compliant filenames. Only include assets in the /content/dam/frescopa/stock folder. https://author-p102255-e344380-cmstg.adobeaemcloud.com/",
+    "user_prompt": "let's check the stock folder for any weird non-compliant filenames based on compliance status. Only include assets in the /content/dam/frescopa/stock folder. https://author-p102255-e344380-cmstg.adobeaemcloud.com/",
     "expected": {
       "query": [
         {

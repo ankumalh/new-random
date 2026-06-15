@@ -649,6 +649,65 @@ class EvalOpenApiQueriesTests(unittest.TestCase):
         self.assertTrue(comparison["query_exact"])
         self.assertTrue(comparison["overall_pass"])
 
+    def test_zero_term_or_not_exists_folds_to_bare_zero_term(self):
+        field = "assetMetadata.referenceCount"
+        expected = {"query": [{"term": {field: [0]}}], "limit": 20}
+        actual = {
+            "query": [
+                {
+                    "or": [
+                        {"term": {field: [0]}},
+                        {"not": [{"exists": {"field": field}}]},
+                    ]
+                }
+            ],
+            "limit": 20,
+        }
+
+        comparison = self.eval_module.compare_queries(expected, actual)
+
+        self.assertTrue(comparison["query_exact"])
+        self.assertTrue(comparison["overall_pass"])
+
+    def test_non_zero_term_or_not_exists_does_not_fold(self):
+        field = "assetMetadata.dam:status"
+        expected = {"query": [{"term": {field: ["approved"]}}], "limit": 20}
+        actual = {
+            "query": [
+                {
+                    "or": [
+                        {"term": {field: ["approved"]}},
+                        {"not": [{"exists": {"field": field}}]},
+                    ]
+                }
+            ],
+            "limit": 20,
+        }
+
+        comparison = self.eval_module.compare_queries(expected, actual)
+
+        self.assertFalse(comparison["query_exact"])
+        self.assertFalse(comparison["overall_pass"])
+
+    def test_zero_term_or_not_exists_on_different_fields_does_not_fold(self):
+        expected = {"query": [{"term": {"assetMetadata.referenceCount": [0]}}], "limit": 20}
+        actual = {
+            "query": [
+                {
+                    "or": [
+                        {"term": {"assetMetadata.referenceCount": [0]}},
+                        {"not": [{"exists": {"field": "assetMetadata.downloadCount"}}]},
+                    ]
+                }
+            ],
+            "limit": 20,
+        }
+
+        comparison = self.eval_module.compare_queries(expected, actual)
+
+        self.assertFalse(comparison["query_exact"])
+        self.assertFalse(comparison["overall_pass"])
+
     def test_or_group_is_not_flattened_into_top_level(self):
         clause_a = {"term": {"assetMetadata.dam:status": ["approved"]}}
         clause_b = {"term": {"assetMetadata.dam:status": ["rejected"]}}

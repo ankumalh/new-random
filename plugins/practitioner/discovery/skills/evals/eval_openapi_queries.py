@@ -544,6 +544,40 @@ def flatten_same_operator(clauses: list[Any], operator: str) -> list[Any]:
     return flattened
 
 
+def fold_absent_as_zero(children: list[Any]) -> Any | None:
+    """Fold ``or(term(field=[0]), not(exists(field)))`` to the bare zero term.
+
+    For count-like numeric fields, a value of 0 and an absent property both mean
+    "zero occurrences" — the property is typically only written once the first
+    occurrence is counted. An agent that ORs the zero term with a missing-field
+    check on the same field expresses the same user intent as the bare zero term,
+    so the two shapes are graded as equal. The fold applies only to value ``[0]``
+    with both branches on the same field; any other value keeps its semantics.
+    """
+
+    if len(children) != 2:
+        return None
+
+    term_clause = None
+    not_exists_field = None
+    for child in children:
+        if isinstance(child, dict) and set(child) == {"term"} and isinstance(child["term"], dict):
+            payload = child["term"]
+            if len(payload) == 1 and next(iter(payload.values())) == [0]:
+                term_clause = child
+        elif isinstance(child, dict) and set(child) == {"not"}:
+            inner = child["not"]
+            inner = inner[0] if isinstance(inner, list) and len(inner) == 1 else inner
+            if isinstance(inner, dict) and set(inner) == {"exists"} and isinstance(inner["exists"], dict):
+                not_exists_field = inner["exists"].get("field")
+
+    if term_clause is None or not_exists_field is None:
+        return None
+    if next(iter(term_clause["term"])) != not_exists_field:
+        return None
+    return term_clause
+
+
 def normalize_clause(clause: Any) -> Any:
     if isinstance(clause, dict):
         if set(clause) == {"match"} and isinstance(clause["match"], dict):
@@ -556,6 +590,10 @@ def normalize_clause(clause: Any) -> Any:
             # A single-child boolean group is semantically the child itself.
             if len(children) == 1:
                 return normalize_clause(children[0])
+            if operator == "or":
+                folded = fold_absent_as_zero(children)
+                if folded is not None:
+                    return normalize_clause(folded)
             return {operator: sorted((normalize_clause(item) for item in children), key=canonical_json)}
         return {key: normalize_clause(clause[key]) for key in sorted(clause)}
     if isinstance(clause, list):
