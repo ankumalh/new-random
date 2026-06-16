@@ -196,6 +196,7 @@ Before making the final asset call, check the body:
 - `query` is a non-empty list of accumulated clauses; folder/path, status, MIME, date, metadata, sort, and display intents do not replace each other.
 - `limit` defaults to `20` unless the user explicitly asks for a different page size or clearly asks for one concrete asset/file/result.
 - `projectedFields.includes` starts with the mandatory default asset fields from `assets.md`.
+- For any non-count asset search whose results will be shown, append the markdown-presentation support fields from Phase 5 before the final call so the response can show AO v1-style asset metadata and thumbnails. Do not fetch a second result page only to repair a thin projection.
 - Unfielded `match` appears only when non-empty semantic/theme text remains, and `match.text` contains only phrases left after routing tags, custom fields, and structured filters.
 - `sort` and `facets`, when needed, are top-level request fields, not query clauses.
 - Resolver/discovery/sample request bodies are not final search bodies. Before the final asset call and before every retry, rebuild from the user's constraints, keep the default projection and limit rules from `assets.md`, and preserve every explicit structural constraint unless `retry_strategies.md` explicitly permits relaxing an inferred tag or custom-field filter.
@@ -252,7 +253,7 @@ Before showing results, briefly summarize what ran (1–2 sentences):
 - For assets: terms resolved as tags, custom fields and values, HYBRID/text matches, structured filters, and any post-processing.
 - For other content types: the API, key filters, and relevant resolved tags.
 
-#### Asset results — markdown table with thumbnails
+#### Asset results — markdown list with thumbnails
 
 Present asset results as a **numbered markdown list directly in your reply** — one block per asset, **all** results. **Do not use a markdown table** — markdown images do NOT render inside table cells. Render each thumbnail as a **standalone image on its own line** (that renders). Per asset:
 
@@ -261,13 +262,25 @@ Present asset results as a **numbered markdown list directly in your reply** —
 
 ![cup of coffee](<thumbnailUrl>)
 
-- **Type:** image/jpeg · **Size:** 5.3 MB
-- **Modified:** 2026-04-01
 - **Path:** …/stock/AdobeStock_228417926.jpeg
+- **Format:** image/jpeg
+- **Size:** 5.3 MB
+- **Created:** 2026-03-20 by user@example.com
+- **Modified:** 2026-04-01 by user@example.com
+- **Description:** A cup of coffee on a desk
+- **Dynamic Media with OpenAPI URL:** [link](<deliveryUrl>)
 ```
 
 - **Thumbnail**: a standalone markdown image `![<title>](<thumbnailUrl>)` on its own line (never inside a table), URL built per "Thumbnail URLs" below. If none can be obtained, omit the image and note the type instead (`PDF`, `video`, `folder`).
-- Number blocks `1…N` in result order; keep metadata to the few fields above (add description or a user-requested field only when relevant).
+- Number blocks `1…N` in result order.
+- **Title**: prefer `assetMetadata.dc:title`; otherwise use `repositoryMetadata.repo:name`; otherwise use the path filename.
+- **Metadata fields to show**: mirror the old AO v1 markdown behavior. Start from the default display set below, then add conditional fields only when relevant and present.
+- **Default display set**: `Path`, `Format`, `Title`, `Description`, `Asset Id`, `Created`, `Modified`, `Size`, `Expiration Date`, delivery/preview/original-rendition URLs, and analytics fields (`Page Views`, `Asset Views`, `Asset Clicks`, `Click-Through Rate`, `Sites`) when they are present in the response. Omit empty fields.
+- **Created / Modified**: if both date and user are available, combine them as `<date> by <user>`. If only one is available, show that one. Use concise dates.
+- **Size**: format bytes as KB/MB/GB. If width and height are available, combine with size as `<size>, <width> x <height> px`.
+- **URL fields**: render delivery, preview, Dynamic Media, and original-rendition values as markdown links. Use `download link` for original-rendition/download URLs and `link` for other URL fields.
+- **Conditional custom metadata fields**: show a resolved custom field when it was used in a positive filter (`term` or `exists`), when the user explicitly asked to show/include/report/compare that field, or when it came from a non-empty check. Do not show a custom field that was only used in a missing/empty check unless it is one of the default fields.
+- **Ordering**: show `Path` first when available. After that, keep the common fields in a stable readable order (`Format`, `Size`, `Created`, `Modified`, `Description`, status/expiration, URLs), then show conditional custom fields by their resolved `fieldLabel`.
 - **Path**: keep short — show the tail with a leading `…/`.
 - Don't restate rows as extra prose. After the list, if a cursor/pagination signal is present, offer to fetch more.
 - Markdown images render at natural size capped to the container (no fixed-box control), so rely on the small rendition (`?width=240` / the 319 thumbnail) and expect minor size variation between assets.
@@ -283,7 +296,7 @@ Build a browser-renderable thumbnail (no auth header needed by the UI):
    `api_request(service="aem", path="https://<repo:repositoryId>/adobe/repository<repo:path>/jcr:content/renditions/cq5dam.thumbnail.319.319.png;api=block_download", method="GET")` — URL-encode `<repo:path>`; use the `href` from the response. Cap these fetches to the first 20 assets.
 3. **Content Hub assets** — skip the thumbnail (use a type word).
 
-Project, in addition to the mandatory default set: `repositoryMetadata.repo:repositoryId`, `assetMetadata.dam:assetStatus`, `assetMetadata.dam:activationTarget`.
+Project, in addition to the mandatory default set: `repositoryMetadata.repo:repositoryId`, `assetMetadata.dam:status`, `assetMetadata.dam:assetStatus`, `assetMetadata.dam:activationTarget`, `assetMetadata.dc:description`, `assetMetadata.prism:expirationDate`, `assetMetadata.tiff:ImageWidth`, `assetMetadata.tiff:ImageLength`, `assetMetadata.dam:numPages`, `assetMetadata.dam:pages`, `assetMetadata.dam:scene7FileStatus`, `assetMetadata.dam:scene7Domain`, and `assetMetadata.dam:scene7File`. Also project any conditional custom metadata fields selected by the rules above.
 
 #### Follow-ups (conversational)
 
