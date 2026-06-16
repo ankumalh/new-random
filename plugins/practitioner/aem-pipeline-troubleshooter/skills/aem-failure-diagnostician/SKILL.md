@@ -10,6 +10,7 @@ context: fork
 model: sonnet
 apis:
   - cm
+  - cm_pat
 allowed-tools:
   - api_request
   - execute_code
@@ -65,7 +66,7 @@ api_request(service="cm", path="api/tenants", method="GET")
 
 In `_embedded.tenants[]`, pick the tenant whose `imsOrgId` matches the current org. Extract `id`.
 
-Create a temporary PAT and save credentials to `/workspace/git_credentials.json`. **Run this entirely inside `execute_code`** — the PAT token is a secret and must never appear in your response text.
+Create a temporary PAT and save credentials to `/workspace/git_credentials.json`. PAT lifecycle calls go through the dedicated `cm_pat` service (the `api/tenants` read above stays on `cm`). **Run this entirely inside `execute_code`** — the PAT token is a secret and must never appear in your response text.
 
 ```python
 import json, uuid
@@ -73,7 +74,7 @@ import json, uuid
 prefix = str(uuid.uuid4())
 
 result = api_request(
-    service="cm",
+    service="cm_pat",
     path=f"api/tenant/{tenant_id}/personalAccessTokensWithPrefix?prefix={prefix}",
     method="POST",
 )

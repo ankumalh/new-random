@@ -10,6 +10,7 @@ context: fork
 model: sonnet
 apis:
   - cm
+  - cm_pat
 allowed-tools:
   - api_request
   - execute_code
@@ -239,7 +240,7 @@ with open("/workspace/git_credentials.json") as f:
     creds = json.load(f)
 
 result = api_request(
-    service="cm",
+    service="cm_pat",
     path=f"api/tenant/{creds['tenant_id']}/personalAccessTokensWithPrefix?prefix={creds['pat_prefix']}",
     method="DELETE",
 )

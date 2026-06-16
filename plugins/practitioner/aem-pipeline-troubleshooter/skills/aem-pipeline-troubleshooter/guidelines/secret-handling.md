@@ -5,7 +5,7 @@ The pipeline troubleshooter creates and uses a temporary Personal Access Token (
 ## What is the secret
 
 When the diagnostician runs, it:
-1. Creates a PAT scoped to the user's tenant via `POST api/tenant/{tenantId}/personalAccessTokensWithPrefix?prefix={prefix}`.
+1. Creates a PAT scoped to the user's tenant via `POST api/tenant/{tenantId}/personalAccessTokensWithPrefix?prefix={prefix}` through the dedicated `cm_pat` service.
 2. Receives a `{displayName, token}` payload.
 3. Constructs a credentialed git URL of the form `https://{displayName}:{token}@git.cloudmanager.adobe.com/<org>/<repo>`.
 4. Writes the credentialed URL (plus tenant_id, pat_prefix, branch, etc.) to `/workspace/git_credentials.json`.

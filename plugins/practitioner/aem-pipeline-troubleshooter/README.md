@@ -21,16 +21,27 @@ See `skills/aem-pipeline-troubleshooter/references/workflow.md` for the full pha
 
 ## Required Deployment Manifest Configuration
 
-The deployment manifest must define two API configs that this plugin relies on. Add the following under `api_configs`:
+The deployment manifest must define three API configs that this plugin relies on. Add the following under `api_configs`:
 
 ```yaml
 api_configs:
   cm:
     base_url_env: CM_API_URL              # e.g., https://cloudmanager.adobe.io
     auth_mode: ims
-    description: "Adobe Cloud Manager API"
+    description: "Adobe Cloud Manager API — programs, pipelines, executions, repository, tenants"
     policy:
       allowed_methods: [GET, POST, PUT, PATCH, DELETE]
+
+  cm_pat:
+    base_url_env: CM_API_URL              # same host as cm
+    auth_mode: ims
+    description: "Cloud Manager tenant-scoped Personal Access Token lifecycle (create/revoke temporary git PAT)."
+    policy:
+      allowed_methods: [POST, DELETE]
+      path_prefix_allowlist:
+        - api/tenant
+    permission_exempt_paths:
+      - api/tenant
 
   cm_logs:
     kind: dynamic
@@ -44,7 +55,8 @@ api_configs:
 
 Notes:
 
-- `cm` requires IMS authentication. The `base_url_env` must be in the platform's SSRF allowlist.
+- `cm` requires IMS authentication. The `base_url_env` must be in the platform's SSRF allowlist. It handles all read/write CM API traffic **except** PAT lifecycle.
+- `cm_pat` is dedicated to the temporary git PAT lifecycle (`POST`/`DELETE` on `api/tenant/...`). It is the only config with `permission_exempt_paths` so that PAT create/revoke do not trigger a per-call permission prompt during an automated flow. It shares the `cm` host but is deliberately scoped to `POST`/`DELETE` under `api/tenant` so the exemption cannot be reused for any other endpoint. The `api/tenants` read used to resolve the tenant ID stays on `cm` (it is a `GET`).
 - `cm_logs` is a `dynamic`-kind config: the LLM passes the full Azure Blob URL (returned by the CM `getsteplogs` endpoint) as the `path` argument. `auth_mode: none` is correct because Azure pre-signs the URL with a SAS token. The `host_allowlist` restricts which hosts the dynamic URL may target.
 
 ### Required environment variables
@@ -57,7 +69,7 @@ IMS authentication variables (`IMS_*`, `AEM_IMS_*`, etc.) follow your platform's
 
 ### PAT scope
 
-The diagnostician creates a temporary tenant-scoped PAT via `POST /api/tenant/{tenantId}/personalAccessTokensWithPrefix`. The technical account whose IMS token is used must have permission to create and revoke PATs on the target tenant. This is typically granted via the Cloud Manager Developer Console role assignment.
+The diagnostician creates a temporary tenant-scoped PAT via `POST /api/tenant/{tenantId}/personalAccessTokensWithPrefix` and the fixer revokes it via `DELETE` on the same path. Both calls go through the dedicated `cm_pat` config (not `cm`). The technical account whose IMS token is used must have permission to create and revoke PATs on the target tenant. This is typically granted via the Cloud Manager Developer Console role assignment.
 
 ## Security Notes
 
