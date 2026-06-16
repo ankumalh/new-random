@@ -262,8 +262,10 @@ Present asset results as a **numbered markdown list directly in your reply** —
 
 ![cup of coffee](<_render.thumbnailUrl>)
 
+- **Asset Id:** urn:aaid:aem:9d68909d-378b-4c18-8b9d-0ep0g826e984
 - **Path:** [/content/dam/stock/AdobeStock_228417926.jpeg](https://experience.adobe.com/?repoId=<encoded-author-host>#/assets/detail/content/dam/stock/AdobeStock_228417926.jpeg)
 - **Format:** image/jpeg
+- **Title:** Cup of coffee
 - **Size:** 5.3 MB, 1920 x 1080 px
 - **Created:** 2026-03-20 by user@example.com
 - **Modified:** 2026-04-01 by user@example.com
@@ -277,8 +279,13 @@ Present asset results as a **numbered markdown list directly in your reply** —
 - **Thumbnail**: a standalone markdown image `![<title>](<thumbnailUrl>)` on its own line (never inside a table), using the precomputed `_render` fields described in "Thumbnail URLs" below. **Do not construct any asset URL yourself** — read it from `_render`. If no thumbnail can be obtained, omit the image and note the type instead (`PDF`, `video`, `folder`).
 - Number blocks `1…N` in result order.
 - **Title**: prefer `assetMetadata.dc:title`; otherwise use `repositoryMetadata.repo:name`; otherwise use the path filename.
-- **Metadata fields to show**: mirror the old AO v1 markdown behavior. Start from the default display set below, then add conditional fields only when relevant and present.
-- **Default display set**: `Path`, `Format`, `Title`, `Description`, `Asset Id`, `Created`, `Modified`, `Size`, `Page Count` (`assetMetadata.dam:numPages`, else `assetMetadata.dam:pages`), `Expiration Date`, the URL fields from `_render` (see below), and analytics fields (`Page Views`, `Asset Views`, `Asset Clicks`, `Click-Through Rate`, `Sites`) when they are present in the response. Omit empty fields.
+- **Metadata fields to show**: mirror the old AO v1 markdown behavior. Render **every** default-set row whose value is present — do not trim the list for brevity. Only drop a row when its value is genuinely absent/empty in the response.
+- **Always-present rows (render on every asset)**: `Asset Id` (`assetId` is always returned), `Path`, `Format`, `Title` (`dc:title`, else the filename), `Size`, `Created`, `Modified`. These have a value on essentially every asset, so they must always appear. `Description` whenever `dc:description` is present.
+- **Conditional rows (render only when the value exists)** — absence here is normal, not a bug:
+  - `Expiration Date` — only when `assetMetadata.prism:expirationDate` is set.
+  - `Page Count` — `assetMetadata.dam:numPages` (else `assetMetadata.dam:pages`); only for paged docs (PDF/Word).
+  - **Dynamic Media with OpenAPI URL** / **Dynamic Media URL** / **Original Delivery URL (DM OpenAPI)** — only when the matching `_render` field is non-null (approved + delivery-activated, or Scene7-published). A plain unapproved author asset has none of these.
+  - Analytics (`Page Views`, `Asset Views`, `Asset Clicks`, `Click-Through Rate`, `Sites`) — only when present in the response (analytics gate on).
 - **Created / Modified**: if both date and user are available, combine them as `<date> by <user>`. If only one is available, show that one. Use concise dates.
 - **Size**: format bytes as KB/MB/GB. If width and height are available, combine with size as `<size>, <width> x <height> px`.
 - **URL fields** (read straight from each result's `_render`; do not build them): render `_render.deliveryUrl` as **Dynamic Media with OpenAPI URL** (`[link](…)`), `_render.scene7DeliveryUrl` as **Dynamic Media URL** (`[link](…)`), and `_render.originalDeliveryUrl` as **Original Delivery URL (DM OpenAPI)** (`[link](…)`). Show each only when non-null.
