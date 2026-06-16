@@ -276,7 +276,7 @@ Present asset results as a **numbered markdown list directly in your reply** —
 
 (`<_render.*>` are the precomputed values on each result — see "Thumbnail URLs". Show a URL row only when its `_render` value is non-null.)
 
-- **Thumbnail**: a standalone markdown image `![<title>](<thumbnailUrl>)` on its own line (never inside a table), using the precomputed `_render` fields described in "Thumbnail URLs" below. **Do not construct any asset URL yourself** — read it from `_render`. If no thumbnail can be obtained, omit the image and note the type instead (`PDF`, `video`, `folder`).
+- **Thumbnail**: a standalone markdown image `![<title>](<thumbnailUrl>)` on its own line (never inside a table), using the precomputed `_render` fields described in "Thumbnail URLs" below. **Do not construct any asset URL yourself** — read it from `_render`. **Images, videos, and PDFs all get thumbnails** — videos and PDFs are NOT exempt; follow the same `_render` steps for every asset type. Only when neither `_render.thumbnailUrl` nor `_render.thumbnailFetch` yields an image (e.g. folders) omit the image and note the type word instead.
 - Number blocks `1…N` in result order.
 - **Title**: prefer `assetMetadata.dc:title`; otherwise use `repositoryMetadata.repo:name`; otherwise use the path filename.
 - **Metadata fields to show**: Render **every** default-set row whose value is present — do not trim the list for brevity. Only drop a row when its value is genuinely absent/empty in the response.
@@ -302,9 +302,9 @@ Present asset results as a **numbered markdown list directly in your reply** —
 To get the inline thumbnail for an asset, in order:
 
 1. **`_render.thumbnailUrl` is non-null** — embed it directly: `![<title>](<thumbnailUrl>)`. No API call (approved delivery images and approved video posters).
-2. **else `_render.thumbnailFetch` is non-null** — mint a SAS href with one authenticated call, then embed the returned `href`:
-   `api_request(service="aem", path="<_render.thumbnailFetch.path>", method="<_render.thumbnailFetch.method>")` — pass the path exactly as given (it is already complete and encoded). **Cap these fetches to the first 20 assets**; for assets beyond 20 with no `thumbnailUrl`, omit the image and note the type. This covers Content Hub, documents, unapproved, and non-delivery assets.
-3. **else** — no thumbnail; note the type word (`PDF`, `video`, `folder`).
+2. **else `_render.thumbnailFetch` is non-null** — mint a SAS href with one authenticated call, then embed the returned `href` (`![<title>](<href>)`):
+   `api_request(service="aem", path="<_render.thumbnailFetch.path>", method="<_render.thumbnailFetch.method>")` — pass the path exactly as given (it is already complete and encoded); the response is JSON `{ "href": "https://…blob…?<SAS>", … }`, embed that `href`. **This applies to every asset type — images, videos (`.mov`/`.mp4`), and PDFs all have a `cq5dam.thumbnail.319.319.png` rendition here. Do NOT skip the call because the asset is a video or a PDF.** The returned SAS renders inline in the chat (its `Content-Disposition: attachment` does not affect `<img>` embedding). **Cap these fetches to the first 20 assets**; for assets beyond 20 with no `thumbnailUrl`, omit the image and note the type. This covers Content Hub, documents, videos, unapproved, and non-delivery assets.
+3. **else** (both `thumbnailUrl` and `thumbnailFetch` are null — e.g. folders, or assets with no path) — no thumbnail; note the type word (`folder`, `document`).
 
 For a download link (e.g. follow-up "download #2"), mint it from `_render.originalRenditionFetch` the same way and render it as `download link`.
 
