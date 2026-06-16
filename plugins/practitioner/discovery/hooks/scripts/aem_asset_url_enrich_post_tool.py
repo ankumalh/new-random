@@ -19,17 +19,16 @@ Per-asset `_render` fields:
   originalRenditionFetch  {kind, method, path} to fetch the original-rendition
                           SAS (download link), or null
 
-The whole logic is a port of AO v1's `response_converter.py` +
-`thumbnailrenderer.py`, with these fixes baked in:
-  1. Content Hub / preview assets are no longer dropped — they fall back to the
-     author block_download thumbnail like any other author asset.
-  2. Approved videos get a poster (`/as/<name>.avif`) instead of nothing.
+The URL-construction logic covers:
+  1. Content Hub / preview assets fall back to the author block_download
+     thumbnail like any other author asset.
+  2. Approved videos get a poster (`/as/<name>.avif`).
   3. Scene7 / DM Classic URL is constructed (`is/image` vs `is/content`).
   4. Approved non-image/non-video assets get an original delivery URL.
   5. An original-rendition download (block_download) path is exposed.
   6. A block_download fallback is always available when no avif can be built.
-  7. Delivery eligibility is gated on author approval (`dam:status`), matching
-     v1, not on the delivery-tier `dam:assetStatus`.
+  7. Delivery eligibility is gated on author approval (`dam:status`), not on the
+     delivery-tier `dam:assetStatus`.
 
 On any parsing/shape error the hook emits nothing, leaving the original tool
 output untouched (hooks.json `on_failure` is `warn`).
@@ -70,7 +69,7 @@ def _with_scheme(host: str) -> str:
 
 
 def _delivery_host(repository_id: str) -> str:
-    """author-... -> delivery-..., scheme stripped (matches v1 delivery base)."""
+    """author-... -> delivery-..., scheme stripped (the delivery host)."""
     host = _strip_scheme(repository_id)
     if host.startswith("author-"):
         host = "delivery-" + host[len("author-"):]
