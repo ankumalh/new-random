@@ -16,13 +16,14 @@ description: >
   Not for local repo search, web research, or generic non-AEM OpenAPI work.
 apis:
   - aem
+  - aem_discovery
 metadata:
   version: "1.0.0"
 ---
 
 # AEM Discovery
 
-> **Tools:** `api_request` (`service="aem"`), `read`, `glob`
+> **Tools:** `api_request` (`service="aem"` and `service="aem_discovery"`), `bash`, `read`, `glob`
 
 ## Runtime File Paths
 
@@ -50,6 +51,33 @@ Pick one or more APIs based on the user's intent. Before calling an API, read it
 | `models_list` | List/paginate all content fragment models | n/a | `/.ao/skills/discovery/references/api_specs/models_list.yaml` |
 | `models_get` | Get a single content fragment model by Base64URL ID | n/a | `/.ao/skills/discovery/references/api_specs/models_get.yaml` |
 
+## Resolving the AEM author repository
+
+Requires `bash`, code execution, and the `aem_discovery` API service.
+
+When the user asks for AEM content but does not provide an AEM author URL, find
+which author repositories the user can access before any AEM author API call:
+
+1. Read the IMS Org ID from the runtime context, specifically the `IMS Org ID:`
+   line.
+2. Run the discovery script with `bash`, passing that org id:
+
+   `python3 /.ao/skills/discovery/scripts/discovery_script.py <IMS_ORG_ID>`
+
+3. The script prints a JSON list of `{id, title}` author repositories. Then:
+   - 0 results: tell the user no AEM author repositories are available for their org.
+   - 1 result: use its `id` as the AEM author URL.
+   - More than 1 result: ask the user to pick one with `ask_user_question`.
+   - An object with `error`: report the discovery service error and status.
+
+The command must stay a simple Python invocation. Do not add shell operators
+such as `|`, `&&`, `;`, `>`, or `<`, because those prevent `bash` from routing
+the command through Programmatic Tool Calling. The discovery script uses the
+configured `aem_discovery` service and applies the same repository filtering as
+the AEM Experience Advisory discovery implementation: current IMS org, author
+tier, primary `dma_aem_cloud` repositories with target AEM solutions first, then
+secondary author repositories if no primary match exists.
+
 ## Workflow
 
 **IMPORTANT: Execute all steps inline in this conversation. Do NOT use TaskCreate or dispatch subagents. All work must be done by the main agent directly.**
@@ -63,7 +91,9 @@ Classify the user's request before making AEM calls:
 - **Content Fragments**: content fragment search, listing, or retrieval. Use `fragments_search`, `fragments_list`, or `fragments_get`.
 - **Models**: content fragment model search, listing, or retrieval. Use `models_search`, `models_list`, or `models_get`.
 
-If an AEM author URL is missing, ask for it before any AEM API call. Do not guess or use a default host.
+If an AEM author URL is missing, resolve it using the "Resolving the AEM author
+repository" section before any AEM author API call. Do not guess or use a
+default host.
 
 Do not ask for clarification merely because the user's wording sounds like a conversational follow-up ("yes", "yeah", "let's go with", "that one") when the turn itself includes an AEM author URL and enough asset-search terms to build a query. Treat the explicit terms in the current turn as the search request and proceed.
 
