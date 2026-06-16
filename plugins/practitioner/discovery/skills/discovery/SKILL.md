@@ -262,7 +262,7 @@ Present asset results as a **numbered markdown list directly in your reply** —
 
 ![cup of coffee](<_render.thumbnailUrl>)
 
-- **Path:** […/stock/AdobeStock_228417926.jpeg](https://experience.adobe.com/?repoId=<encoded-author-host>#/assets/detail/content/dam/stock/AdobeStock_228417926.jpeg)
+- **Path:** [/content/dam/stock/AdobeStock_228417926.jpeg](https://experience.adobe.com/?repoId=<encoded-author-host>#/assets/detail/content/dam/stock/AdobeStock_228417926.jpeg)
 - **Format:** image/jpeg
 - **Size:** 5.3 MB, 1920 x 1080 px
 - **Created:** 2026-03-20 by user@example.com
@@ -284,7 +284,7 @@ Present asset results as a **numbered markdown list directly in your reply** —
 - **URL fields** (read straight from each result's `_render`; do not build them): render `_render.deliveryUrl` as **Dynamic Media with OpenAPI URL** (`[link](…)`), `_render.scene7DeliveryUrl` as **Dynamic Media URL** (`[link](…)`), and `_render.originalDeliveryUrl` as **Original Delivery URL (DM OpenAPI)** (`[link](…)`). Show each only when non-null.
 - **Conditional custom metadata fields**: show a resolved custom field when it was used in a positive filter (`term` or `exists`), when the user explicitly asked to show/include/report/compare that field, or when it came from a non-empty check. Do not show a custom field that was only used in a missing/empty check unless it is one of the default fields.
 - **Ordering**: show `Path` first when available. After that, keep the common fields in a stable readable order (`Format`, `Size`, `Created`, `Modified`, `Description`, status/expiration, URLs), then show conditional custom fields by their resolved `fieldLabel`.
-- **Path**: render as a markdown link to the AEM asset details page, matching AO v1 behavior. Build the target as `https://experience-stage.adobe.com/?repoId=<encoded-author-host>#/assets/detail<repo:path>` when the AEM author host contains `cmstg.adobeaemcloud.com`; otherwise use `https://experience.adobe.com/?repoId=<encoded-author-host>#/assets/detail<repo:path>`. The `<encoded-author-host>` is the AEM author host from the request or `repo:repositoryId` without `https://`/`http://`, URL-encoded. URL-encode path characters but preserve `/`. The visible link text may be the full path or a shortened tail with leading `…/`, but it must be clickable.
+- **Path**: render as a markdown link to the AEM asset details page, matching AO v1 behavior. Build the target as `https://experience-stage.adobe.com/?repoId=<encoded-author-host>#/assets/detail<repo:path>` when the AEM author host contains `cmstg.adobeaemcloud.com`; otherwise use `https://experience.adobe.com/?repoId=<encoded-author-host>#/assets/detail<repo:path>`. The `<encoded-author-host>` is the AEM author host from the request or `repo:repositoryId` without `https://`/`http://`, URL-encoded. URL-encode path characters but preserve `/`. The visible link text must be the **full** `repo:path` (e.g. `/content/dam/stock/AdobeStock_228417926.jpeg`) — do not shorten, truncate, or replace any leading segments with `…/`. It must be clickable.
 - Don't restate rows as extra prose. After the list, if a cursor/pagination signal is present, offer to fetch more.
 - Markdown images render at natural size capped to the container (no fixed-box control), so the renditions are already capped small (`?width=240` / the 319 thumbnail) and expect minor size variation between assets.
 
