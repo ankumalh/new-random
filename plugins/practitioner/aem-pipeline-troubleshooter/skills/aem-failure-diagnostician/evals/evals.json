@@ -8,7 +8,7 @@
       "files": [],
       "expectations": [
         "The skill calls api_request with path 'api/program/146553/repository/154355' to fetch repositoryUrl — uses the numeric ID directly, does NOT list repositories",
-        "The skill calls api_request to /api/tenants to get the tenant ID, then exactly ONE POST to personalAccessTokensWithPrefix — does NOT create multiple PATs",
+        "The skill calls api_request with service='cm' to /api/tenants to get the tenant ID, then exactly ONE POST to personalAccessTokensWithPrefix using service='cm_pat' — does NOT create multiple PATs and does NOT use service='cm' for the PAT create",
         "The skill saves credentials to /workspace/git_credentials.json inside an execute_code block; the PAT token never appears in tool output or the final response",
         "The skill runs the clone script at /.ao/skills/aem-pipeline-troubleshooter/scripts/clone_failing_commit.py via bash (NOT execute_code) to populate /workspace/.repo",
         "The skill runs search_build_log.py via bash to scan /workspace/.logs/step_logs.txt rather than reading the file in full",

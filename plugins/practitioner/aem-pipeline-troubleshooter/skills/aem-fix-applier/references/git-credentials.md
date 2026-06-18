@@ -31,12 +31,12 @@ The fixer reuses credentials that the diagnostician already created. This file d
 ## Lifecycle
 
 ```
-1. Diagnostician creates the PAT (POST .../personalAccessTokensWithPrefix?prefix=<uuid>)
+1. Diagnostician creates the PAT (POST .../personalAccessTokensWithPrefix?prefix=<uuid> via the cm_pat service)
 2. Diagnostician writes the credentials file
 3. Diagnostician clones the repo (Mode 1 in your terms — clone is owned by the diagnostician)
 4. Fixer Mode 1: Apply reads files and edits — does NOT touch the credentials file
 5. Fixer Mode 2: Push reads git_url from the file, pushes via execute_code
-6. Fixer Mode 3: Cleanup deletes the PAT (DELETE .../personalAccessTokensWithPrefix?prefix=<uuid>)
+6. Fixer Mode 3: Cleanup deletes the PAT (DELETE .../personalAccessTokensWithPrefix?prefix=<uuid> via the cm_pat service)
    and overwrites the credentials file with {}
 ```
 
