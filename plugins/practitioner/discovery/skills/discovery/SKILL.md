@@ -308,7 +308,7 @@ To get the inline thumbnail for an asset, in order:
 
 For a download link (e.g. follow-up "download #2"), mint it from `_render.originalRenditionFetch` the same way and render it as `download link`.
 
-Project, in addition to the mandatory default set, the fields the hook needs to build `_render` plus the fields you display: `repositoryMetadata.repo:repositoryId`, `assetMetadata.dam:status`, `assetMetadata.dam:activationTarget`, `assetMetadata.dc:description`, `assetMetadata.prism:expirationDate`, `assetMetadata.tiff:ImageWidth`, `assetMetadata.tiff:ImageLength`, `assetMetadata.dam:numPages`, `assetMetadata.dam:pages`, `assetMetadata.dam:scene7FileStatus`, `assetMetadata.dam:scene7Domain`, and `assetMetadata.dam:scene7File`. (`repositoryMetadata.repo:path`, `repositoryMetadata.repo:name`, and `repositoryMetadata.dc:format` are already in the default set.) Also project any conditional custom metadata fields selected by the rules above.
+Project, in addition to the mandatory default set, the fields the hook needs to build `_render` plus the fields you display: `repositoryMetadata.repo:repositoryId`, `assetMetadata.dam:assetStatus`, `assetMetadata.dam:activationTarget`, `assetMetadata.dc:description`, `assetMetadata.prism:expirationDate`, `repositoryMetadata.tiff:imageWidth`, `repositoryMetadata.tiff:imageLength`, `assetMetadata.dam:numPages`, `assetMetadata.dam:pages`, `assetMetadata.dam:scene7FileStatus`, `assetMetadata.dam:scene7Domain`, and `assetMetadata.dam:scene7File`. (`repositoryMetadata.repo:path`, `repositoryMetadata.repo:name`, and `repositoryMetadata.dc:format` are already in the default set.) Also project any conditional custom metadata fields selected by the rules above.
 
 #### Follow-ups (conversational)
 
