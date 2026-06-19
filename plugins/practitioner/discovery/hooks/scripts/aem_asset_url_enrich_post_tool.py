@@ -27,8 +27,8 @@ The URL-construction logic covers:
   4. Approved non-image/non-video assets get an original delivery URL.
   5. An original-rendition download (block_download) path is exposed.
   6. A block_download fallback is always available when no avif can be built.
-  7. Delivery eligibility is gated on author approval (`dam:status`), not on the
-     delivery-tier `dam:assetStatus`.
+  7. Delivery eligibility is gated on approval (`dam:assetStatus`), the status
+     field the Assets search API actually returns.
 
 On any parsing/shape error the hook emits nothing, leaving the original tool
 output untouched (hooks.json `on_failure` is `warn`).
@@ -106,7 +106,7 @@ def compute_render(asset: dict[str, Any]) -> Optional[dict[str, Any]]:
     name = str(repo.get("repo:name") or (path.rsplit("/", 1)[-1] if path else ""))
     fmt = str(repo.get("dc:format") or meta.get("dc:format") or "")
 
-    status = meta.get("dam:status")
+    status = meta.get("dam:assetStatus")
     activation = meta.get("dam:activationTarget")
     expiration = meta.get("prism:expirationDate")
     s7_status = meta.get("dam:scene7FileStatus")

@@ -54,7 +54,7 @@ def event_for(results, path="https://author-p1-e2.adobeaemcloud.com/adobe/assets
 class ComputeRenderTests(unittest.TestCase):
     def test_approved_delivery_image_builds_avif_thumbnail_no_double_scheme(self):
         r = mod.compute_render(
-            asset(meta={"dam:status": "approved", "dam:activationTarget": "delivery"})
+            asset(meta={"dam:assetStatus": "approved", "dam:activationTarget": "delivery"})
         )
         self.assertEqual(
             r["thumbnailUrl"],
@@ -68,7 +68,7 @@ class ComputeRenderTests(unittest.TestCase):
         r = mod.compute_render(
             asset(
                 repo={"repo:repositoryId": "author-p1-e2.adobeaemcloud.com"},
-                meta={"dam:status": "approved", "dam:activationTarget": "delivery"},
+                meta={"dam:assetStatus": "approved", "dam:activationTarget": "delivery"},
             )
         )
         self.assertTrue(
@@ -79,7 +79,7 @@ class ComputeRenderTests(unittest.TestCase):
         r = mod.compute_render(
             asset(
                 repo={"dc:format": "video/mp4", "repo:name": "promo clip.mp4"},
-                meta={"dam:status": "approved", "dam:activationTarget": "delivery"},
+                meta={"dam:assetStatus": "approved", "dam:activationTarget": "delivery"},
             )
         )
         self.assertTrue(r["deliveryUrl"].endswith("/play"))
@@ -89,7 +89,7 @@ class ComputeRenderTests(unittest.TestCase):
         r = mod.compute_render(
             asset(
                 repo={"dc:format": "application/pdf", "repo:name": "spec.pdf"},
-                meta={"dam:status": "approved", "dam:activationTarget": "delivery"},
+                meta={"dam:assetStatus": "approved", "dam:activationTarget": "delivery"},
             )
         )
         self.assertIsNone(r["thumbnailUrl"])
@@ -113,7 +113,7 @@ class ComputeRenderTests(unittest.TestCase):
     def test_content_hub_and_unapproved_fall_back_to_block_download(self):
         # Content Hub activation target is no longer dropped: it gets a block_download thumb.
         r = mod.compute_render(
-            asset(meta={"dam:status": "approved", "dam:activationTarget": "contenthub"})
+            asset(meta={"dam:assetStatus": "approved", "dam:activationTarget": "contenthub"})
         )
         self.assertIsNone(r["thumbnailUrl"])
         self.assertEqual(r["thumbnailFetch"]["kind"], "block_download")
@@ -127,7 +127,7 @@ class ComputeRenderTests(unittest.TestCase):
         r = mod.compute_render(
             asset(
                 meta={
-                    "dam:status": "approved",
+                    "dam:assetStatus": "approved",
                     "dam:activationTarget": "delivery",
                     "prism:expirationDate": "2000-01-01T00:00:00.000Z",
                 }
@@ -144,7 +144,7 @@ class HookEndToEndTests(unittest.TestCase):
     def test_hook_enriches_results_in_place(self):
         proc = run_hook(
             event_for(
-                [asset(meta={"dam:status": "approved", "dam:activationTarget": "delivery"})]
+                [asset(meta={"dam:assetStatus": "approved", "dam:activationTarget": "delivery"})]
             )
         )
         self.assertEqual(proc.returncode, 0)
