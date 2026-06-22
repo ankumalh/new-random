@@ -86,6 +86,7 @@ secondary author repositories if no primary match exists.
 
 Classify the user's request before making AEM calls:
 
+- **Post-processing previously shown results**: use this when the user references results already returned or shown, including "in this", "from those", "of the above", "these assets", "filter/group/sort these", "only the X ones", or "which of these are X". Classify the turn as post-processing, skip Phases 2-4 entirely, and answer from the preserved result set. Do not make AEM API calls unless the user explicitly asks to search again, changes repository scope/query constraints, asks for more/next results, or confirms a new search for unavailable fields.
 - **Assets**: DAM assets, images, photos, videos, audio, PDFs, documents, files, folders, formats, asset metadata, analytics, similar assets, or `/content/dam` paths. Use `assets_search`.
 - **Asset reports and audits**: requests to count, inventory, summarize, rank, export, review, shortlist, compare, validate, monitor, or report on DAM assets, asset metadata, approval, publishing, Dynamic Media, usage, freshness, completeness, readiness, compliance, taxonomy, naming, lifecycle, provenance, or folder health are asset searches. Use `assets_search` and construct a final OpenAPI search body; do not look for a separate asset-reporting, asset-admin, asset-browse, or asset-search skill.
 - **Content Fragments**: content fragment search, listing, or retrieval. Use `fragments_search`, `fragments_list`, or `fragments_get`.
@@ -112,6 +113,10 @@ Keep everything else: themes, named campaigns/products/policies, business or met
 
 Before encoding the Phase 2 tag/custom-field lookup queries, derive a cleaned matching query string from the resolver query string by removing generic asset/media/reporting container nouns that do not identify a specific concept, field, or title: `asset`, `assets`, `file`, `files`, `folder`, `folders`, `content`, `item`, `items`, `image`, `images`, `photo`, `photos`, `picture`, `pictures`, `shot`, `shots`, `video`, `videos`, `document`, `documents`, `metadata`, `report`, `audit`, `summary`, `inventory`. Always strip both singular and plural container nouns such as `asset` and `assets`. Keep them only when they are part of a named title or a concrete metadata field/dimension label the user named.
 
+Also preserve a phrase ledger from the cleaned matching query before building the fuzzy `fulltext` form: split into meaningful user concepts, not arbitrary individual words.
+Keep visual scenes, product/theme names, campaign/report/policy titles, and business labels as intact phrases unless the user clearly separates independent concepts with commas, "and", "or", or separate clauses.
+The fuzzy `fulltext` tag lookup still uses word-level `term~ OR term~` so QueryBuilder can find candidates, but final tag use in `assets.md` must be decided against phrase-level concepts. Do not consume one word from a phrase as a tag and leave the rest as text when the phrase itself is the user's concept.
+
 Send the cleaned matching query string in two different forms:
 
 - **Tag search (`fulltext`)**: split the cleaned matching query string on whitespace, append `~` to every term, and join the terms with ` OR `. A single term becomes `term~`. URL-encode the result. Example: `landscape holiday` → `fulltext=landscape~%20OR%20holiday~`. The fuzzy OR form is required: without a `fulltext` predicate the tag query scans the whole taxonomy and can time out on systems with many tags.
@@ -129,6 +134,8 @@ Examples:
 | "find landscape holiday photos" | `landscape holiday` |
 | "show approved product images for summer campaign" | `approved product summer campaign` |
 | "event banners with red background" | `event banners red background` |
+| "find approved images of Acme outdoor signage" | phrases: `Acme outdoor signage`; matching query: `approved Acme outdoor signage` |
+| "find workers installing equipment in a warehouse" | phrases: `workers installing equipment in warehouse`; matching query: `workers installing equipment in warehouse` |
 
 For every asset request, Phase 2 starts with exactly three setup calls: tag search, custom schema metadata, and searchable properties. These three calls are mandatory even for structural-only, generic count/list/report, known OpenAPI-field, and empty-final-text requests. Do not skip them because the final asset search looks buildable from path/status/MIME/date filters. Structural-only only means the final body uses structured clauses and omits unfielded `match` text when no real semantic theme remains.
 
@@ -157,6 +164,8 @@ The discovery plugin's PostToolUse hook fuzzy-ranks the returned tags against th
 ```json
 [["Title", "namespace:path"]]
 ```
+
+This hook output is only a candidate list. A returned tag becomes a final `assetMetadata.cq:tags` filter only when `assets.md` phrase-coverage rules say the tag covers an entire phrase-level concept from the user request.
 
 For asset requests, also call both custom-field metadata APIs in the same mandatory parallel Phase 2 batch. Use the cleaned matching query string, URL-encoded, as `match_query`.
 
@@ -224,13 +233,13 @@ exploration, or skill probing are never terminal outcomes for an asset request.
 Before making the final asset call, check the body:
 
 - `query` is a non-empty list of accumulated clauses; folder/path, status, MIME, date, metadata, sort, and display intents do not replace each other.
-- `limit` defaults to `20` unless the user explicitly asks for a different page size or clearly asks for one concrete asset/file/result.
+- `limit` defaults to `10` unless the user explicitly asks for a different page size or clearly asks for one concrete asset/file/result.
 - `projectedFields.includes` starts with the mandatory default asset fields from `assets.md`.
 - Unfielded `match` appears only when non-empty semantic/theme text remains, and `match.text` contains only phrases left after routing tags, custom fields, and structured filters.
 - `sort` and `facets`, when needed, are top-level request fields, not query clauses.
 - Resolver/discovery/sample request bodies are not final search bodies. Before the final asset call and before every retry, rebuild from the user's constraints, keep the default projection and limit rules from `assets.md`, and preserve every explicit structural constraint unless `retry_strategies.md` explicitly permits relaxing an inferred tag or custom-field filter.
 - Compare the final body to the current user request before every final asset call: explicit path, status, MIME/media, date, missing/exists, resolved custom metadata, Dynamic Media, semantic theme, requested display fields, default projection, and default limit must still be represented.
-- Reject and rebuild a final body before sending it if an explicit `/content/dam/...` path was not copied byte-for-byte, a `repositoryMetadata.repo:ancestors` value came from probe/discovery results instead of the user request, an empty unfielded `match.text` remains, `match.text` still contains a phrase already consumed by a tag/custom-field/structured filter, a requested known status or resolved custom metadata/missing filter appears only in projection, a tag filter was built from a title that does not fully cover the original user phrase, or a status overview uses an unsupported facet or substitutes delivery-tier status for author approval status.
+- Reject and rebuild a final body before sending it if an explicit `/content/dam/...` path was not copied byte-for-byte, a `repositoryMetadata.repo:ancestors` value came from probe/discovery results instead of the user request, an empty unfielded `match.text` remains, `match.text` still contains a phrase already consumed by a tag/custom-field/structured filter, a requested known status or resolved custom metadata/missing filter appears only in projection, a tag filter was built from title/path evidence that does not fully cover the original user phrase, a partial tag is combined with leftover text from the same phrase, or a status overview uses an unsupported facet or substitutes delivery-tier status for author approval status.
 - Once a valid final body contains explicit path, status, MIME/media, date, missing/exists, resolved custom metadata, Dynamic Media, filename, sort, facet, or projection constraints, do not replace it after 0 results with a broader parent path, localized child path, path fulltext, dropped filter, changed limit, or thinner projection. Only retry changes explicitly allowed for inferred Phase 2 tag/custom-field filters.
 - If a final asset search returns 401 or 403, report the permission or token-scope problem and stop. Do not retry by dropping fields, changing projections, broadening paths, or relaxing user constraints.
 
@@ -245,7 +254,7 @@ api_request(
             {"term": {"assetMetadata.cq:tags": ["<resolved-tag-id>"]}},
             {"term": {"repositoryMetadata.dc:format": ["<requested-mime-type>"]}}
         ],
-        "limit": 20,
+        "limit": 10,
         "projectedFields": {
             "includes": [
                 "repositoryMetadata.repo:name",
@@ -279,6 +288,10 @@ For non-asset requests, use only the selected API spec and the resolved tag data
 
 **STRICT RULE — Terminal response after final search:** Once the final selected search request returns results, present a concise answer and stop. Do not continue browsing files, loading other skills, fetching unrelated APIs, executing code, invoking visual artifacts, retrying with alternate bodies, or chasing more pages unless the user explicitly asks for more.
 
+**STRICT RULE — Follow-ups about shown results:** If a later user turn clearly targets the results already returned or shown, answer by post-processing the preserved result set from the previous response.
+Examples include "from the above results", "these assets", "filter these", "group those by format", "which of these are JPEGs", or "summarize the current results". Do not rerun the search or fetch the next cursor page merely to improve or complete an answer scoped to shown results.
+Fetch the next cursor page only when the user explicitly asks for more/next results. Run a new search only when the user clearly changes the repository query/scope, asks to search again, or asks for information unavailable in the shown results and confirms that a new search is acceptable.
+
 Before showing results, briefly summarize what ran:
 
 - For assets: terms resolved as tags, custom fields and values, HYBRID matches, structured filters, and any post-processing.
@@ -299,7 +312,8 @@ Before any retry, make a constraint inventory from the current user request:
 | inferred Phase 2 tag/custom-field filters | relax or replace only as allowed by `retry_strategies.md` |
 | resolver/sample request projection or limit | treat as diagnostic only; rebuild the final result query from the default projection and default limit rules |
 
-If no retry gate applies without changing explicit constraints, stop with no matches under the requested constraints. Otherwise read `/.ao/skills/discovery/references/retry_strategies.md` and follow the retry cascade exactly as written, in order, with a temporary maximum of four total retry requests.
+If no retry gate applies without changing explicit constraints, stop with no matches under the requested constraints. Otherwise read `/.ao/skills/discovery/references/retry_strategies.md` and execute the retry cascade exactly as written, in order, with a temporary maximum of four total retry requests.
+Asset-search retries are read-only continuations of the user's search request; do not ask the user for permission before running a retry level. Announce what changed, run the retry, and stop as soon as a retry returns results.
 
 For other content types, use the selected API spec and ask a clarification question when filters are ambiguous or no useful retry is defined.
 

@@ -3,6 +3,7 @@
 When an OpenAPI asset search returns 0 results, work through the levels below **in order**. Each level has a gate; skip it if the gate is false. Stop as soon as a level returns results > 0.
 
 **Golden rules:**
+- Retry levels are read-only continuations of the user's original asset search. Do not ask the user for permission before executing an eligible retry. Announce the retry as a status update, run it, and continue until a retry returns results, no gate applies, or the retry cap is reached.
 - Temporary latency cap: make at most four total retry requests across all levels. Count each changed `POST /adobe/assets/search?allowUnsafeSearch=true` retry body as one retry. If the fourth retry still returns 0 results, stop and report no matching assets instead of trying more variants.
 - Final asset retries use `POST /adobe/assets/search?allowUnsafeSearch=true` with a JSON body.
 - Before the first retry, inventory the original user constraints and classify whether the final request is structural-only. If it is structural-only, do not retry. If it is not structural-only, freeze every explicit path, media/MIME, status, date, missing/exists, Dynamic Media, semantic theme, projection, sort, facet, and limit constraint before changing any inferred resolver filters.
@@ -141,7 +142,7 @@ api_request(
             {"match": {"text": "<original user theme>", "mode": "HYBRID"}},
             {"term": {"repositoryMetadata.dc:format": ["<requested-mime-type>"]}},
         ],
-        "limit": 20,
+        "limit": 10,
     },
 )
 ```
@@ -171,7 +172,7 @@ api_request(
 2. Build the replacement `HYBRID` match from the original user theme phrase that produced those inferred filters.
 3. Preserve all structural filters from the original intent in structured clauses.
 4. Only inferred tag filters and inferred custom-property filters are replaced by this hybrid clause; all other query parts stay in their existing structured clauses.
-5. Set `limit` to 20 unless the user requested a smaller limit.
+5. Set `limit` to 10 unless the user requested a different limit.
 
 Example — inferred filters replaced by the original theme while explicit path/status stay fixed:
 
@@ -186,17 +187,13 @@ api_request(
             {"term": {"repositoryMetadata.repo:ancestors": ["<explicit DAM path>"]}},
             {"term": {"assetMetadata.dam:status": ["approved"]}},
         ],
-        "limit": 20,
+        "limit": 10,
     },
 )
 ```
 
-6. If this returns results, rank them by relevance before presenting:
-   - Scan each hit's `assetMetadata.dc:title`, `assetMetadata.dc:description`, `assetMetadata.cq:tags`, `repositoryMetadata.repo:name`, and `repositoryMetadata.repo:path`.
-   - Score each against the user's original theme phrase and preserved structured filters; more matching terms means higher relevance.
-   - Present the top 3-5 most relevant results first, with a brief note on why each seems like a match.
-   - If there are additional results beyond the top 3-5, summarize: "N more results available — would you like to see them?"
-   - Caveat: "No structured filters matched, so these are semantically ranked. Showing closest matches."
+6. If this returns results, present the full returned page. You may order the displayed page by the API's returned order or by explicit API sort, but do not silently drop returned assets or show only the top 3-5.
+   Add this caveat: "No structured filters matched, so these are semantic matches for the original theme."
 
 7. If this still returns 0, stop and report:
    > No assets found matching "[original theme]" after trying value correction, tag relaxation, alternative filters, and semantic search. This may mean the content doesn't exist in the DAM, or uses different terminology. Would you like to try different search terms?
