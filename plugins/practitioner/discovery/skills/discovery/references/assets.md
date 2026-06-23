@@ -72,7 +72,7 @@ Do not create a `match` clause when the remaining text is empty after routing pa
 Structural-only examples include:
 
 - "count assets in this folder" -> ancestor `term`, no text `match`.
-- "approved assets" -> `assetMetadata.dam:status=approved`, no text `match`.
+- "approved assets" -> `assetMetadata.dam:assetStatus=approved`, no text `match`.
 - "recent uploads" or "latest assets" -> created-date sort, no text `match` unless another real theme remains.
 - "metadata completeness report" -> known metadata `exists` or `not` clauses plus projection, no text `match`.
 
@@ -138,7 +138,7 @@ Use `assets_search.yaml` for the current schema. Common request fields are:
 
 Decide count requests by what the answer looks like, not by keywords. Use the count-only shape — `limit: 1`, `projectedFields.includes` = `["repositoryMetadata.repo:path"]`, total from `search_metadata.totalCount` — only when the user wants a single bare number and nothing else. If the user wants to see, find, or list assets — even worded as a question ("any X?") or with the word "count" — it is a list: keep the matching filter, DEFAULT-9, and `limit: 10`.
 
-- The answer is a count split across the values of a label → breakdown report: `limit: 10`, DEFAULT-9 plus that field in projection. For category breakdowns such as file format, also add a CATEGORY facet on that field when the schema supports it. Approval-status groupings are the exception — project `assetMetadata.dam:status` and list the results, no facet.
+- The answer is a count split across the values of a label → breakdown report: `limit: 10`, DEFAULT-9 plus that field in projection. For category breakdowns such as file format, also add a CATEGORY facet on that field when the schema supports it. Approval-status groupings are the exception — project `assetMetadata.dam:assetStatus` and list the results, no facet.
 
 Use `limit: 10` by default for reports, inventories, audits, dashboards, exports, summaries, listings, and breakdowns that need visible result fields. Words such as "all" or "all matching" describe the match intent, not a larger first page; keep `limit: 10` and use cursor pagination unless the user gives a number. Do not increase the limit unless the user explicitly asks for more results.
 
@@ -150,7 +150,7 @@ Final body preflight checklist:
 - `limit` is `1` for simple count-only requests and `10` by default for report/audit/list/breakdown requests.
 - `projectedFields.includes` is `["repositoryMetadata.repo:path"]` for simple count-only requests; otherwise it starts with DEFAULT-9 (see Projection Rules below).
 - `sort` appears only for explicit ordering intent; `facets` appears for requested breakdowns by a named category such as file format, not for approval status.
-- Status or approval overview/report/breakdown requests project `assetMetadata.dam:status` and list the matching results (`limit: 10`, DEFAULT-9 plus the status field); do not add a status facet. If the user asks only for a single total under an explicit status filter, keep the simple count-only shape and do not project the status field. Do not substitute `assetMetadata.dam:assetStatus` for author approval status unless the user asks for delivery-tier status.
+- Status or approval overview/report/breakdown requests project `assetMetadata.dam:assetStatus` and list the matching results (`limit: 10`, DEFAULT-9 plus the status field); do not add a status facet. If the user asks only for a single total under an explicit status filter, keep the simple count-only shape and do not project the status field.
 - Generic summaries, inventories, readiness reports, compliance reports, and metadata audits do not imply file-format, status, tag, or compliance facets. Add a facet only when the user asks for a breakdown/counts by that category.
 - Before the final body and before each retry, inventory the user's explicit constraints. Path, status, MIME/media, date, size, dimensions, missing/exists, resolved custom metadata, Dynamic Media, filename, analytics, and display requirements must all survive unless the user asked only to display that property or retry policy explicitly permits relaxing an inferred tag/custom-field filter.
 - If the final body is structural-only, do not broaden it on 0 results. Path plus status, path plus missing/exists, path plus MIME/date/sort, resolved custom metadata, Dynamic Media, filename, sort, projection, and exact metadata checks are terminal structural searches.
@@ -240,11 +240,10 @@ Label-to-field precedence: if the user's label has a row in the Core Fields tabl
 | created by                         | `repositoryMetadata.repo:createdBy`                         |
 | modified by                        | `repositoryMetadata.repo:modifiedBy`                        |
 | file size                          | `repositoryMetadata.repo:size`                              |
-| width                              | `assetMetadata.tiff:ImageWidth`                             |
-| height                             | `assetMetadata.tiff:ImageLength`                            |
+| width                              | `repositoryMetadata.tiff:imageWidth`                        |
+| height                             | `repositoryMetadata.tiff:imageLength`                       |
 | expiration date                    | `assetMetadata.prism:expirationDate`                        |
-| approval status on author          | `assetMetadata.dam:status`                                  |
-| approval status on delivery        | `assetMetadata.dam:assetStatus`                             |
+| approval status                    | `assetMetadata.dam:assetStatus`                             |
 | PDF pages                          | `assetMetadata.dam:numPages`                                |
 | Word pages                         | `assetMetadata.dam:pages`                                   |
 | property exists / is non-empty     | `{"exists": {"field": "assetMetadata.<field>"}}`            |
@@ -319,20 +318,20 @@ For page-count filters, apply both `assetMetadata.dam:numPages` and `assetMetada
 
 | Intent                                    | Mapping                                                                                                                                                                     |
 | ----------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| approved                                  | `assetMetadata.dam:status=approved` on author; `assetMetadata.dam:assetStatus=approved` on delivery                                                                         |
-| rejected                                  | `assetMetadata.dam:status=rejected`                                                                                                                                         |
+| approved                                  | `assetMetadata.dam:assetStatus=approved`                                                                                                                                    |
+| rejected                                  | `assetMetadata.dam:assetStatus=rejected`                                                                                                                                    |
 | unapproved                                | not approved or missing status                                                                                                                                              |
-| no status                                 | missing `assetMetadata.dam:status`                                                                                                                                          |
+| no status                                 | missing `assetMetadata.dam:assetStatus`                                                                                                                                     |
 | AEM published/replicated                  | `repositoryMetadata.aem:published` date range when available; legacy source fields are `jcr:content/cq:lastReplicated` plus `jcr:content/cq:lastReplicationAction=Activate` |
 | Scene7/Dynamic Media Classic published    | `assetMetadata.dam:scene7PublishTimeStamp` date range plus `assetMetadata.dam:scene7FileStatus=PublishComplete`                                                             |
 | Dynamic Media sync status/readiness       | `assetMetadata.dam:scene7FileStatus=PublishComplete`; this is separate from Dynamic Media with OpenAPI approval                                                             |
-| Dynamic Media with OpenAPI approved       | `assetMetadata.dam:status=approved` plus `repositoryMetadata.repo:modifyDate` as approval-date proxy; legacy source proxy is `jcr:content/jcr:lastModified`                 |
+| Dynamic Media with OpenAPI approved       | `assetMetadata.dam:assetStatus=approved` plus `repositoryMetadata.repo:modifyDate` as approval-date proxy; legacy source proxy is `jcr:content/jcr:lastModified`            |
 | Dynamic Media published, unspecified type | OR the Scene7/Dynamic Media Classic published group with the Dynamic Media with OpenAPI approved group                                                                      |
 
 
 If the user says only "published", ask whether they mean AEM publish/replication or Dynamic Media publish unless prior context resolves it. If the user says "Dynamic Media published" without specifying Scene7 or Dynamic Media with OpenAPI, use the combined Dynamic Media OR mapping.
 
-For approval wording, use `assetMetadata.dam:status` by default, including phrases such as "approved for delivery", unless the user explicitly asks for delivery-tier asset status. Questions such as "is this approved?", "are these approved?", "approved X?", "approval for X", or requests for only approved assets on the author tier should add `assetMetadata.dam:status=approved`; do not treat explicit approval questions as display-only status requests. If the approval wording is tied to a tenant-specific business label, resolve the corresponding custom field before adding a custom metadata filter.
+For approval wording, use `assetMetadata.dam:assetStatus`, including phrases such as "approved for delivery". Questions such as "is this approved?", "are these approved?", "approved X?", "approval for X", or requests for only approved assets should add `assetMetadata.dam:assetStatus=approved`; do not treat explicit approval questions as display-only status requests. If the approval wording is tied to a tenant-specific business label, resolve the corresponding custom field before adding a custom metadata filter.
 
 For publication-status displays or published/unpublished breakdowns, query the requested scope and project `repositoryMetadata.aem:published`; do not filter to either side unless the user asks only for published or only unpublished assets. "Published and unpublished" means show both categories, so do not add either an `exists` or `not exists` publication filter. For "published assets" where the user clearly means AEM publish/replication, use `exists` on `repositoryMetadata.aem:published`; for published-date requests use a `range` on `repositoryMetadata.aem:published`, include that field in projection, and sort on it only when the user asks for newest/latest/oldest published assets.
 
@@ -340,7 +339,7 @@ Keep publish mappings grouped. Scene7/Dynamic Media Classic published is one `an
 
 For Dynamic Media sync status, up-to-date status, Scene7 readiness, Scene7 delivery readiness, or explicit publish-state checks, add a query `term` with `assetMetadata.dam:scene7FileStatus=PublishComplete` — this is a required filter in the query, not just a projected field — and also project that field. Sync-status or up-to-date wording alone does not ask for publish time: project `assetMetadata.dam:scene7PublishTimeStamp` only when the user asks for publish time/date, recency, or ordering by publish time. Do not treat unrelated smart-imaging or generic readiness wording as Dynamic Media sync unless the user says Dynamic Media, Scene7, sync, publish state, or delivery readiness.
 
-**Functioning / available / readiness / delivery-readiness wording about Dynamic Media or Scene7 URLs is a filter, not a display:** add `term(assetMetadata.dam:scene7FileStatus=PublishComplete)` to the query and project that field — do not satisfy it by projecting the field alone. For Dynamic Media URL checks, do not invent or depend on custom URL-status metadata. Dynamic Media with OpenAPI URLs are output as `deliveryUrl` for approved assets, so plain requests to list or retrieve Dynamic Media URLs should keep `assetMetadata.dam:status=approved` and let response formatting/post-processing surface `deliveryUrl`. Scene7 URLs are output as `scene7DeliveryUrl` only when `assetMetadata.dam:scene7FileStatus=PublishComplete`; use that Scene7 status when the user asks for Scene7 URL availability, functioning/available Scene7 URLs, sync status, publish state, or Scene7 delivery readiness. Broken/missing/functioning URL health cannot be proven as a native OpenAPI query clause unless a tenant-specific field is discovered safely at runtime.
+**Functioning / available / readiness / delivery-readiness wording about Dynamic Media or Scene7 URLs is a filter, not a display:** add `term(assetMetadata.dam:scene7FileStatus=PublishComplete)` to the query and project that field — do not satisfy it by projecting the field alone. For Dynamic Media URL checks, do not invent or depend on custom URL-status metadata. Dynamic Media with OpenAPI URLs are output as `deliveryUrl` for approved assets, so plain requests to list or retrieve Dynamic Media URLs should keep `assetMetadata.dam:assetStatus=approved` and let response formatting/post-processing surface `deliveryUrl`. Scene7 URLs are output as `scene7DeliveryUrl` only when `assetMetadata.dam:scene7FileStatus=PublishComplete`; use that Scene7 status when the user asks for Scene7 URL availability, functioning/available Scene7 URLs, sync status, publish state, or Scene7 delivery readiness. Broken/missing/functioning URL health cannot be proven as a native OpenAPI query clause unless a tenant-specific field is discovered safely at runtime.
 
 ### Analytics
 
@@ -370,8 +369,8 @@ When the user asks to see usage, popularity, performance, view count, reuse, dow
 | name      | `repositoryMetadata.repo:name`       |
 | title     | `assetMetadata.dc:title`             |
 | file size | `repositoryMetadata.repo:size`       |
-| width     | `assetMetadata.tiff:ImageWidth`      |
-| height    | `assetMetadata.tiff:ImageLength`     |
+| width     | `repositoryMetadata.tiff:imageWidth`  |
+| height    | `repositoryMetadata.tiff:imageLength` |
 
 
 Normalize order to `ASC` or `DESC`. Default to `DESC` for latest, newest, recent, new asset-type requests, recently uploaded, recently modified, largest, file size, popular, or analytics popularity. Use `repositoryMetadata.repo:createDate DESC` for latest/newest/recent/new asset-type/recently uploaded; use `repositoryMetadata.repo:modifyDate DESC` only when the user says modified, updated, edited, changed, recent changes, recent status changes, or change history and no dedicated change timestamp is available. Latest/newest wording stays on `createDate DESC` even when paired with approval or status terms; approval or status context alone does not switch the sort to `modifyDate`. Use `limit: 1` only when the user clearly asks for one concrete latest/newest asset, file, or result. For latest/newest wording over a category, campaign, package/type, report, or plural result set, keep the default list limit and sort by the matching date. For unqualified "sorted by file size", use `repositoryMetadata.repo:size DESC` so larger assets appear first; use `ASC` only when the user asks for smallest, ascending, or low-to-high size.

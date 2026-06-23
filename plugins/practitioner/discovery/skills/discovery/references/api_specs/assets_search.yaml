@@ -2,13 +2,20 @@ openapi: 3.0.3
 info:
   title: AEM Assets Search API
   description: Standalone extract for POST /adobe/assets/search generated from Experience Manager Assets Author API.
-  version: 0.0.126-3s-experimental
+  version: 0.0.144
 servers:
-- url: https://{bucket}.adobeaemcloud.com
-  variables:
-    bucket:
-      default: ''
-      description: The bucket to use for this request, e.g. author-p12345-e123456
+- url: https://aem-assets-management-api-dev.adobe.io
+  x-adobe-routing:
+    stage: dev
+    trimPath: true
+- url: https://aem-assets-management-api-stage.adobe.io
+  x-adobe-routing:
+    stage: stage
+    trimPath: true
+- url: https://aem-assets-management-api.adobe.io
+  x-adobe-routing:
+    stage: prod
+    trimPath: true
 paths:
   /adobe/assets/search:
     post:
@@ -16,36 +23,24 @@ paths:
       operationId: searchAssets
       security:
       - Bearer: []
-      - basicAuth: []
       tags:
       - Assets
       description: Search Assets in author environment
       parameters:
       - in: query
         name: allowUnsafeSearch
-        required: true
         description: |
-          Enables searching against properties that are not indexed.
+          Enables searching against properties that are not indexed. This parameter is currently required
+          and must be set to `true` for all search requests, as we have not yet implemented validating that
+          properties passed in search request are indexed.  Not doing so will make the server reply with a 400
+          response.
 
-          ALWAYS set this parameter to `true` on every search request. Omitting it or setting it to `false`
-          causes 400 errors when any query clause references a property that is not indexed (e.g. custom fields,
-          tags, or metadata properties discovered at runtime).
-
-          Append `?allowUnsafeSearch=true` to the request path.
+          In the future, if we implement such a feature, this parameter will become optional and will default to
+          `false`.  This property being present and set to `true` will allow existing requests to continue to be
+          processed in a backward-compatible manner at that time.
+        required: true
         schema:
           type: boolean
-          default: true
-      - name: x-adobe-routing
-        in: header
-        description: The routing identifier for the request, which is in turn used to map to a single-tenant repository.
-        required: true
-        schema:
-          type: string
-        examples:
-          cloud:
-            value: cluster=ethos15-stage-va7,bucket=author-p74252-e169554-cmstg,tenant=cm-p74252-e169554,namespace=ns-team-aem-cm-stg-n82152,hipaa=0
-          local:
-            value: bucket=localhost:4502
       requestBody:
         required: true
         description: |
@@ -113,6 +108,8 @@ paths:
                       repo:modifyDate: '2023-05-11T14:12:09.304Z'
                       repo:size: 434292
                       repo:repositoryId: author-p12345-e123456.adobeaemcloud.com
+                      tiff:imageLength: 1800
+                      tiff:imageWidth: 2400
                     assetMetadata:
                       xcm:machineKeywords:
                       - localeCode: en-US
@@ -121,8 +118,6 @@ paths:
                       - localeCode: en-US
                         confidence: 0.7185167074203491
                         value: wearable
-                      tiff:ImageLength: 1800
-                      tiff:ImageWidth: 2400
                   - assetId: urn:aaid:aem:4e72f5bc-198a-4f92-a7d1-95f3ab428c61
                     repositoryMetadata:
                       repo:name: red-shoe.jpg
@@ -131,6 +126,8 @@ paths:
                       repo:modifyDate: '2023-06-16T11:08:42.115Z'
                       repo:size: 1258764
                       repo:repositoryId: author-p12345-e123456.adobeaemcloud.com
+                      tiff:imageLength: 3000
+                      tiff:imageWidth: 4500
                     assetMetadata:
                       xcm:machineKeywords:
                       - localeCode: en-US
@@ -142,8 +139,6 @@ paths:
                       - localeCode: en-US
                         confidence: 0.7392815674392018
                         value: nature
-                      tiff:ImageLength: 3000
-                      tiff:ImageWidth: 4500
                   - assetId: urn:aaid:aem:2b39c41d-8954-401e-b7a3-72e5f9c26ab2
                     repositoryMetadata:
                       repo:name: green-shoe.png
@@ -152,6 +147,8 @@ paths:
                       repo:modifyDate: '2023-07-10T08:45:29.831Z'
                       repo:size: 3842156
                       repo:repositoryId: author-p12345-e123456.adobeaemcloud.com
+                      tiff:imageLength: 1900
+                      tiff:imageWidth: 2500
                     assetMetadata:
                       xcm:machineKeywords:
                       - localeCode: en-US
@@ -160,8 +157,6 @@ paths:
                       - localeCode: en-US
                         confidence: 0.8156347289106783
                         value: brochure
-                      tiff:ImageLength: 1900
-                      tiff:ImageWidth: 2500
                 cursor: opaque-string
                 facets:
                 - type: CATEGORY
@@ -207,9 +202,6 @@ components:
       type: http
       scheme: bearer
       bearerFormat: JWT
-    basicAuth:
-      type: http
-      scheme: basic
   schemas:
     AssetSearchRequest:
       type: object
@@ -217,15 +209,13 @@ components:
       allOf:
       - $ref: '#/components/schemas/SearchOperation'
       - type: object
-        required:
-          - projectedFields
         properties:
           projectedFields:
             $ref: '#/components/schemas/ProjectedFields'
           facets:
             type: array
             maxItems: 2
-            description: Facet requests for dc:format and status metadata fields. Use assetMetadata.dam:status for author approval status, and assetMetadata.dam:assetStatus for delivery status.
+            description: Facet requests for dc:format and dam:assetStatus metadata fields
             example:
             - type: CATEGORY
               field: repositoryMetadata.dc:format
@@ -371,6 +361,9 @@ components:
             repositoryMetadata.repo:size:
               gte: 3000000
               lte: 9000000
+        - term:
+            assetMetadata.xcm:keywords.tagId:
+            - f47ac10b-58cc-4372-a567-0e02b2c3d479
         sort:
         - field: repositoryMetadata.repo:size
           order: DESC
@@ -383,7 +376,7 @@ components:
           id: file_format
           size: 120
         - type: CATEGORY
-          field: assetMetadata.dam:status
+          field: assetMetadata.dam:assetStatus
           id: dam_status
           size: 25
     ProjectedFields:
@@ -391,33 +384,42 @@ components:
       description: "Specifies which fields to include or exclude in the search results.\nUse 'includes' to return only specific\
         \ fields, or 'excludes' to omit specific fields.\nIf both are specified, 'includes' takes precedence.\n\nNote: The\
         \ asset ID is always included in the response regardless of the projected fields configuration, \nto ensure results\
-        \ can be properly differentiated.\n\nIMPORTANT: Field paths in the request body must start with 'repositoryMetadata.'\
-        \ or 'assetMetadata.' directly. Do NOT prefix with 'metadata.' — that prefix only appears in the response envelope.\n"
+        \ can be properly differentiated.\n"
       additionalProperties: false
       properties:
         includes:
           type: array
-          description: List of field paths to include in the response. Paths must start with 'repositoryMetadata.' or 'assetMetadata.'
-            directly — never prefix with 'metadata.'.
+          description: List of field paths to include in the response
           items:
             type: string
             maxLength: 256
           minItems: 1
           maxItems: 20
           example:
-          - assetMetadata.dc:title
-          - assetMetadata.dc:creator
+          - metadata.assetMetadata.dc:title
+          - metadata.assetMetadata.dc:creator
+        excludes:
+          type: array
+          description: List of field paths to exclude from the response. Ignored when 'includes' is specified.
+          items:
+            type: string
+            maxLength: 256
+          minItems: 1
+          maxItems: 20
+          example:
+          - repositoryMetadata.repo:ancestors
+          - assetMetadata.dc:description
       example:
         includes:
-        - assetMetadata.dc:title
-        - assetMetadata.dc:creator
-        - repositoryMetadata.repo:createDate
+        - metadata.assetMetadata.dc:title
+        - metadata.assetMetadata.dc:creator
+        - metadata.repositoryMetadata.repo:createDate
     FacetRequest:
       type: object
       description: Unified facet request combining category and stat aggregations
       properties:
         type:
-          $ref: '#/components/schemas/FacetType'
+          $ref: '#/components/schemas/AuthorFacetType'
         field:
           description: The metadata field on which to compute the aggregation. This is typically a field in the document that
             you want to either filter on (facet aggregation) or get the stats for.
@@ -452,7 +454,11 @@ components:
           assetId: urn:aaid:aem:abcd1234-ab12-ab12-ab12-abcdef123456
           assetMetadata:
             xcm:keywords:
-            - value: 'Asset Properties : Orientation / Square'
+            - tagId: f47ac10b-58cc-4372-a567-0e02b2c3d479
+              ancestorIds:
+              - 6ba7b810-9dad-11d1-80b4-00c04fd430c8
+              - 3fa85f64-5717-4562-b3fc-2c963f66afa6
+              value: 'Asset Properties : Orientation / Square'
               '@lang': ENGLISH
               repo:ancestors:
               - properties
@@ -475,8 +481,6 @@ components:
             - 8
             - 8
             tiff:Orientation: 1
-            tiff:ImageLength: 780
-            tiff:ImageWidth: 1000
             xmp:CreateDate: '2016-08-09T00:00:00.000Z'
             xmp:CreatorTool: Adobe Photoshop CC 2019 (Macintosh)
             xmp:ModifyDate: '2019-11-21T22:02:22.000Z'
@@ -493,6 +497,8 @@ components:
             repo:path: /content/dam/city.jpeg
             repo:size: 338049
             repo:version: oak:1.0::ci:y7ngaf96th56jt62awk8xkoa37c572fe
+            tiff:imageLength: 780
+            tiff:imageWidth: 1000
             repo:repositoryId: author-p12345-e123456.adobeaemcloud.com
             repo:ancestors:
             - urn:aaid:aem:abcd1234-ab12-ab12-ab12-abcdef123456
@@ -511,7 +517,7 @@ components:
         Each result contains the tag, field, and type from the request, along with the corresponding values.
       properties:
         type:
-          $ref: '#/components/schemas/FacetType-2'
+          $ref: '#/components/schemas/FacetType'
         field:
           type: string
           minLength: 1
@@ -583,7 +589,7 @@ components:
       format: int32
       minimum: 1
       maximum: 50
-    FacetType:
+    AuthorFacetType:
       type: string
       description: |
         The type of aggregation required on the specified field. Currently, only CATEGORY type is supported.
@@ -652,18 +658,24 @@ components:
           type: string
           description: A UUID that refers to the current repository version of the asset
           readOnly: true
+        tiff:imageLength:
+          type: integer
+          description: The number of rows of pixels in the image.
+          readOnly: true
+        tiff:imageWidth:
+          type: integer
+          description: The number of columns in the image, i.e., the number of pixels per row.
+          readOnly: true
         repo:repositoryId:
           $ref: '#/components/schemas/RepositoryId'
         repo:ancestors:
           type: array
-          description: |
-            Ancestor list for the asset. In search request `term` clauses, filter this field with absolute DAM folder path
-            strings to search descendants under a folder, for example `/content/dam/campaigns`.
+          description: Absolute Ancestor Asset ID List that starts with id of the root directory of the Repository and ends
+            with id of the immediate parent of the Asset.
           uniqueItems: true
           readOnly: true
           items:
             type: string
-            example: /content/dam/campaigns
         repo:state:
           type: string
           description: Indicates the state change of an asset. This property is an enumeration that can have values - ACTIVE,
@@ -682,68 +694,6 @@ components:
           - directory
           - collection
           readOnly: true
-        dam:avScanStatus:
-          x-internal: true
-          type: string
-          description: Status of the Malware scan for the Asset. This is an optional field and will be available only when
-            Malware scanning is enabled on an environment.
-          enum:
-          - INFECTED
-          - OK
-          - UNQUARANTINED
-          readOnly: true
-        dam:avInfectedReason:
-          x-internal: true
-          type: string
-          description: |
-            When an asset is infected, this field provides the reason for the Malware scan status. This property is only applicable when the dam:avScanStatus is `INFECTED`.
-            This is an optional field and will be available only when Malware scan is enabled on an environment.
-          readOnly: true
-        dam:avScanner:
-          x-internal: true
-          type: string
-          description: The scanner used for the Malware scan.  This is an optional field and will be available only when Malware
-            scanning is enabled on an environment.
-          readOnly: true
-        dam:avEngineVersion:
-          x-internal: true
-          type: string
-          description: Scanner version used for the Malware scan.  This is an optional field and will be available only when
-            Malware scanning is enabled on an environment.
-          readOnly: true
-        dam:avScanStartDate:
-          x-internal: true
-          type: string
-          format: date-time
-          description: The start time of the Malware scan.  This is an optional field and will be available only when Malware
-            scanning is enabled on an environment.
-          readOnly: true
-        dam:avScanEndDate:
-          x-internal: true
-          type: string
-          format: date-time
-          description: The end time of the Malware scan.  This is an optional field and will be available only when Malware
-            scanning is enabled on an environment.
-          readOnly: true
-        dam:avScanDuration:
-          x-internal: true
-          type: number
-          format: double
-          description: The duration of the Malware scan in seconds.  This is an optional field and will be available only
-            when Malware scan is enabled on an environment.
-          readOnly: true
-        dam:avOriginalAssetPath:
-          x-internal: true
-          type: string
-          description: |
-            The original path of the asset before being quarantined. This is an optional field and will be available only when Malware scanning is enabled on an environment.
-          readOnly: true
-        dam:originalQuarantinedPath:
-          x-internal: true
-          type: string
-          description: |
-            The original quarantined path of the asset before being unquarantined. This is an optional field and will be available only when Malware scanning is enabled on an environment.
-          readOnly: true
       additionalProperties: true
       example:
         aem:assetState: processed
@@ -758,6 +708,8 @@ components:
         repo:path: /content/dam/city.jpeg
         repo:size: 338049
         repo:version: oak:1.0::ci:y7ngaf96th56jt62awk8xkoa37c572fe
+        tiff:imageLength: 780
+        tiff:imageWidth: 1000
         repo:repositoryId: author-p12345-e123456.adobeaemcloud.com
         repo:ancestors:
         - urn:aaid:aem:abcd1234-ab12-ab12-ab12-abcdef123456
@@ -775,6 +727,17 @@ components:
           items:
             type: object
             properties:
+              tagId:
+                type: string
+                description: unique identifier of the tag in the taxonomy
+                minLength: 1
+              ancestorIds:
+                type: array
+                uniqueItems: true
+                description: unique identifiers of ancestor tags, from root toward the applied tag
+                items:
+                  type: string
+                  minLength: 1
               value:
                 type: string
                 description: the tag for the asset
@@ -846,14 +809,6 @@ components:
         tiff:Orientation:
           type: number
           description: The orientation of the image with respect to the rows and columns.
-        tiff:ImageLength:
-          type: integer
-          description: The number of rows of pixels in the image.
-          readOnly: true
-        tiff:ImageWidth:
-          type: integer
-          description: The number of columns in the image, i.e., the number of pixels per row.
-          readOnly: true
         xmp:CreateDate:
           type: string
           format: date-time
@@ -866,7 +821,7 @@ components:
           format: date-time
           description: The date and time the resource was last modified.
       additionalProperties: true
-    FacetType-2:
+    FacetType:
       type: string
       description: |
         The type of aggregation required on the specified field.
@@ -930,7 +885,7 @@ components:
       example:
         not:
         - term:
-            repositoryMetadata.dc:format:
+            metadata.repositoryMetadata.dc:format:
             - video/mp4
     MatchQuery:
       type: object
@@ -965,14 +920,14 @@ components:
                 format: date-time
               - type: number
           example:
-            repositoryMetadata.dc:format:
+            metadata.repositoryMetadata.dc:format:
             - image/png
             - image/jpeg
       required:
       - term
       example:
         term:
-          repositoryMetadata.dc:format:
+          metadata.repositoryMetadata.dc:format:
           - image/png
           - image/jpeg
     RangeQuery:
@@ -988,38 +943,26 @@ components:
             type: object
             properties:
               gt:
-                oneOf:
-                - type: number
-                - type: string
-                  format: date-time
+                type: string
                 description: Greater-than
               gte:
-                oneOf:
-                - type: number
-                - type: string
-                  format: date-time
+                type: string
                 description: Greater-than or equal-to
               lt:
-                oneOf:
-                - type: number
-                - type: string
-                  format: date-time
+                type: string
                 description: Less-than
               lte:
-                oneOf:
-                - type: number
-                - type: string
-                  format: date-time
+                type: string
                 description: Less-than or equal-to
           example:
-            repositoryMetadata.repo:size:
-              lt: 20000000
-              gte: 50
+            metadata.repositoryMetadata.repo:size:
+              lt: '20000000'
+              gte: '50'
       required:
       - range
       example:
         range:
-          repositoryMetadata.repo:createDate:
+          metadata.repositoryMetadata.repo:createDate:
             lt: '2023-01-04T13:49:00.00Z'
             gte: '2023-02-07T00:00:00.00Z'
     ExistsQuery:
@@ -1040,12 +983,12 @@ components:
           required:
           - field
           example:
-            field: assetMetadata.dc:title
+            field: metadata.assetMetadata.dc:title
       required:
       - exists
       example:
         exists:
-          field: assetMetadata.dc:title
+          field: metadata.assetMetadata.dc:title
     RepositoryId:
       description: The ID of the repository that contains the asset, folder or collection
       type: string
@@ -1067,19 +1010,6 @@ components:
           type: string
           maxLength: 256
           minLength: 0
-        fields:
-          description: Optional fields to restrict the match to.
-          type: array
-          items:
-            type: string
-            maxLength: 256
-          minItems: 1
-          maxItems: 5
-        operator:
-          description: Optional text operator. Use `startsWith` for prefix matches such as broad MIME categories.
-          type: string
-          enum:
-          - startsWith
       required:
       - text
       discriminator:

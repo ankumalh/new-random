@@ -235,6 +235,7 @@ Before making the final asset call, check the body:
 - `query` is a non-empty list of accumulated clauses; folder/path, status, MIME, date, metadata, sort, and display intents do not replace each other.
 - `limit` defaults to `10` unless the user explicitly asks for a different page size or clearly asks for one concrete asset/file/result.
 - `projectedFields.includes` starts with the mandatory default asset fields from `assets.md`.
+- For any non-count asset search whose results will be shown, append the markdown-presentation support fields from Phase 5 before the final call so the response can show full asset metadata and thumbnails. Do not fetch a second result page only to repair a thin projection.
 - Unfielded `match` appears only when non-empty semantic/theme text remains, and `match.text` contains only phrases left after routing tags, custom fields, and structured filters.
 - `sort` and `facets`, when needed, are top-level request fields, not query clauses.
 - Resolver/discovery/sample request bodies are not final search bodies. Before the final asset call and before every retry, rebuild from the user's constraints, keep the default projection and limit rules from `assets.md`, and preserve every explicit structural constraint unless `retry_strategies.md` explicitly permits relaxing an inferred tag or custom-field filter.
@@ -284,20 +285,81 @@ For non-asset requests, use only the selected API spec and the resolved tag data
 
 ### Phase 5: Present Results
 
-**STRICT RULE — No downstream skill invocation:** After presenting results, do NOT invoke, load, or trigger any other skill (e.g., visualization, visual artifacts, rendering, charting, or any non-discovery skill). The discovery skill is terminal — once results are presented, the task is complete. Do not interpret the results as input for another skill. Do not offer to visualize, render, chart, or graphically display the results unless the user explicitly asks for it in a separate request.
-
-**STRICT RULE — Terminal response after final search:** Once the final selected search request returns results, present a concise answer and stop. Do not continue browsing files, loading other skills, fetching unrelated APIs, executing code, invoking visual artifacts, retrying with alternate bodies, or chasing more pages unless the user explicitly asks for more.
+**Scope rule:** Do not invoke any *other* skill (visualization, charting, etc.). Rendering results as markdown — including embedded thumbnail images — is part of *this* skill and is expected. Do not chase more pages or run new searches unless asked; you MAY answer follow-up questions about the results already shown (see Follow-ups).
 
 **STRICT RULE — Follow-ups about shown results:** If a later user turn clearly targets the results already returned or shown, answer by post-processing the preserved result set from the previous response.
 Examples include "from the above results", "these assets", "filter these", "group those by format", "which of these are JPEGs", or "summarize the current results". Do not rerun the search or fetch the next cursor page merely to improve or complete an answer scoped to shown results.
 Fetch the next cursor page only when the user explicitly asks for more/next results. Run a new search only when the user clearly changes the repository query/scope, asks to search again, or asks for information unavailable in the shown results and confirms that a new search is acceptable.
 
-Before showing results, briefly summarize what ran:
+Before showing results, briefly summarize what ran (1–2 sentences):
 
-- For assets: terms resolved as tags, custom fields and values, HYBRID matches, structured filters, and any post-processing.
+- For assets: terms resolved as tags, custom fields and values, HYBRID/text matches, structured filters, and any post-processing.
 - For other content types: the API, key filters, and relevant resolved tags.
 
-Present results as plain markdown. If the response includes a cursor or pagination signal, offer to fetch more.
+#### Asset results — markdown list with thumbnails
+
+Present asset results as a **numbered markdown list directly in your reply** — one block per asset, **all** results. **Do not use a markdown table** — markdown images do NOT render inside table cells. Render each thumbnail as a **standalone image on its own line** (that renders). Per asset:
+
+```text
+**1. cup of coffee**
+
+![cup of coffee](<_render.thumbnailUrl>)
+
+- **Asset Id:** urn:aaid:aem:9d68909d-378b-4c18-8b9d-0ep0g826e984
+- **Path:** [/content/dam/stock/AdobeStock_228417926.jpeg](https://experience.adobe.com/?repoId=<encoded-author-host>#/assets/detail/content/dam/stock/AdobeStock_228417926.jpeg)
+- **Format:** image/jpeg
+- **Title:** Cup of coffee
+- **Size:** 5.3 MB, 1920 x 1080 px
+- **Created:** 2026-03-20 by user@example.com
+- **Modified:** 2026-04-01 by user@example.com
+- **Description:** A cup of coffee on a desk
+- **Dynamic Media with OpenAPI URL:** [link](<_render.deliveryUrl>)
+- **Dynamic Media URL:** [link](<_render.scene7DeliveryUrl>)
+```
+
+(`<_render.*>` are the precomputed values on each result — see "Thumbnail URLs". Show a URL row only when its `_render` value is non-null.)
+
+- **Thumbnail**: a standalone markdown image `![<title>](<thumbnailUrl>)` on its own line (never inside a table), using the precomputed `_render` fields described in "Thumbnail URLs" below. **Do not construct any asset URL yourself** — read it from `_render`. **Images, videos, and PDFs all get thumbnails** — videos and PDFs are NOT exempt; follow the same `_render` steps for every asset type. Only when neither `_render.thumbnailUrl` nor `_render.thumbnailFetch` yields an image (e.g. folders) omit the image and note the type word instead.
+- Number blocks `1…N` in result order.
+- **Title**: prefer `assetMetadata.dc:title`; otherwise use `repositoryMetadata.repo:name`; otherwise use the path filename.
+- **Metadata fields to show**: Render **every** default-set row whose value is present — do not trim the list for brevity. Only drop a row when its value is genuinely absent/empty in the response.
+- **Always-present rows (render on every asset)**: `Asset Id` (`assetId` is always returned), `Path`, `Format`, `Title` (`dc:title`, else the filename), `Size`, `Created`, `Modified`. These have a value on essentially every asset, so they must always appear. `Description` whenever `dc:description` is present.
+- **Conditional rows (render only when the value exists)** — absence here is normal, not a bug:
+  - `Expiration Date` — only when `assetMetadata.prism:expirationDate` is set.
+  - `Page Count` — `assetMetadata.dam:numPages` (else `assetMetadata.dam:pages`); only for paged docs (PDF/Word).
+  - **Dynamic Media with OpenAPI URL** / **Dynamic Media URL** / **Original Delivery URL (DM OpenAPI)** — only when the matching `_render` field is non-null (approved + delivery-activated, or Scene7-published). A plain unapproved author asset has none of these.
+  - Analytics (`Page Views`, `Asset Views`, `Asset Clicks`, `Click-Through Rate`, `Sites`) — only when present in the response (analytics gate on).
+- **Created / Modified**: if both date and user are available, combine them as `<date> by <user>`. If only one is available, show that one. Use concise dates.
+- **Size**: format bytes as KB/MB/GB. If width and height are available, combine with size as `<size>, <width> x <height> px`.
+- **URL fields** (read straight from each result's `_render`; do not build them): render `_render.deliveryUrl` as **Dynamic Media with OpenAPI URL** (`[link](…)`), `_render.scene7DeliveryUrl` as **Dynamic Media URL** (`[link](…)`), and `_render.originalDeliveryUrl` as **Original Delivery URL (DM OpenAPI)** (`[link](…)`). Show each only when non-null.
+- **Conditional custom metadata fields**: show a resolved custom field when it was used in a positive filter (`term` or `exists`), when the user explicitly asked to show/include/report/compare that field, or when it came from a non-empty check. Do not show a custom field that was only used in a missing/empty check unless it is one of the default fields.
+- **Ordering**: show `Path` first when available. After that, keep the common fields in a stable readable order (`Format`, `Size`, `Created`, `Modified`, `Description`, status/expiration, URLs), then show conditional custom fields by their resolved `fieldLabel`.
+- **Path**: render as a markdown link to the AEM asset details page. Build the target as `https://experience-stage.adobe.com/?repoId=<encoded-author-host>#/assets/detail<repo:path>` when the AEM author host contains `cmstg.adobeaemcloud.com`; otherwise use `https://experience.adobe.com/?repoId=<encoded-author-host>#/assets/detail<repo:path>`. The `<encoded-author-host>` is the AEM author host from the request or `repo:repositoryId` without `https://`/`http://`, URL-encoded. URL-encode path characters but preserve `/`. The visible link text must be the **full** `repo:path` (e.g. `/content/dam/stock/AdobeStock_228417926.jpeg`) — do not shorten, truncate, or replace any leading segments with `…/`. It must be clickable.
+- Don't restate rows as extra prose. After the list, if a cursor/pagination signal is present, offer to fetch more.
+- Markdown images render at natural size capped to the container (no fixed-box control), so the renditions are already capped small (`?width=240` / the 319 thumbnail) and expect minor size variation between assets.
+
+#### Thumbnail URLs
+
+**All asset URLs are precomputed deterministically by the `aem_asset_url_enrich` PostToolUse hook and attached to every result as a `_render` object.** Never assemble delivery hosts, `urn:aaid:aem:` URLs, Scene7 URLs, or block_download paths in prose — reading them wrong is the main cause of broken thumbnails. Each result's `_render` has: `thumbnailUrl`, `thumbnailFetch`, `deliveryUrl`, `scene7DeliveryUrl`, `originalDeliveryUrl`, `originalRenditionFetch` (any may be `null`).
+
+To get the inline thumbnail for an asset, in order:
+
+1. **`_render.thumbnailUrl` is non-null** — embed it directly: `![<title>](<thumbnailUrl>)`. No API call (approved delivery images and approved video posters).
+2. **else `_render.thumbnailFetch` is non-null** — mint a SAS href with one authenticated call, then embed the returned `href` (`![<title>](<href>)`):
+   `api_request(service="aem", path="<_render.thumbnailFetch.path>", method="<_render.thumbnailFetch.method>")` — pass the path exactly as given (it is already complete and encoded); the response is JSON `{ "href": "https://…blob…?<SAS>", … }`, embed that `href`. **This applies to every asset type — images, videos (`.mov`/`.mp4`), and PDFs all have a `cq5dam.thumbnail.319.319.png` rendition here. Do NOT skip the call because the asset is a video or a PDF.** The returned SAS renders inline in the chat (its `Content-Disposition: attachment` does not affect `<img>` embedding). **Cap these fetches to the first 20 assets**; for assets beyond 20 with no `thumbnailUrl`, omit the image and note the type. This covers Content Hub, documents, videos, unapproved, and non-delivery assets.
+3. **else** (both `thumbnailUrl` and `thumbnailFetch` are null — e.g. folders, or assets with no path) — no thumbnail; note the type word (`folder`, `document`).
+
+For a download link (e.g. follow-up "download #2"), mint it from `_render.originalRenditionFetch` the same way and render it as `download link`.
+
+Project, in addition to the mandatory default set, the fields the hook needs to build `_render` plus the fields you display: `repositoryMetadata.repo:repositoryId`, `assetMetadata.dam:assetStatus`, `assetMetadata.dam:activationTarget`, `assetMetadata.dc:description`, `assetMetadata.prism:expirationDate`, `repositoryMetadata.tiff:imageWidth`, `repositoryMetadata.tiff:imageLength`, `assetMetadata.dam:numPages`, `assetMetadata.dam:pages`, `assetMetadata.dam:scene7FileStatus`, `assetMetadata.dam:scene7Domain`, and `assetMetadata.dam:scene7File`. (`repositoryMetadata.repo:path`, `repositoryMetadata.repo:name`, and `repositoryMetadata.dc:format` are already in the default set.) Also project any conditional custom metadata fields selected by the rules above.
+
+#### Follow-ups (conversational)
+
+After the list you MAY answer follow-up questions about the assets shown ("tell me more about #2", "which is largest"). Resolve references from the numbered list; do not re-run a search unless asked. For a single asset or a small set, give a deeper answer with fuller metadata.
+
+#### Other content types
+
+For content fragments and models, present concise plain markdown (a table when useful). If the response includes a cursor or pagination signal, offer to fetch more.
 
 ### Phase 6: Retry
 
