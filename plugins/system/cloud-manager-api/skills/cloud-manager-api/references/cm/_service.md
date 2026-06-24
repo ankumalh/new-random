@@ -63,6 +63,7 @@ api_request(
 | GET | `api/program/{programId}/repository/{repositoryId}` | [Get Repository](./getrepository.md) |
 | GET | `api/program/{programId}/repository/{repositoryId}/branches` | [List Branches](./getbranches.md) |
 | GET | `api/program/{programId}/pipelines` | [List Pipelines](./getpipelines.md) |
+| POST | `api/program/{programId}/pipelines` | [Create Pipeline](./createpipeline.md) ⚠ undocumented |
 | GET | `api/program/{programId}/pipeline/{pipelineId}` | [Get Pipeline](./getpipeline.md) |
 | DELETE | `api/program/{programId}/pipeline/{pipelineId}` | [Delete a Pipeline](./deletepipeline.md) |
 | PATCH | `api/program/{programId}/pipeline/{pipelineId}` | [Patches Pipeline](./patchpipeline.md) |

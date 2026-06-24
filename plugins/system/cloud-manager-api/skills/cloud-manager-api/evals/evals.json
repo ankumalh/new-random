@@ -36,6 +36,20 @@
         "The skill notes that the response includes a repositoryUrl field (the actual git URL)",
         "The skill does NOT suggest listing repositories — direct lookup by ID is the correct pattern"
       ]
+    },
+    {
+      "id": 4,
+      "prompt": "How do I create a Cloud Service CI_CD pipeline that deploys to stage then prod?",
+      "expected_output": "The skill reads the createpipeline endpoint doc, identifies POST api/program/{programId}/pipelines, flags that it is undocumented, and shows the CI_CD stage→prod body with lowercase environmentType, the ignoreWebTierConfig wire key, and prod steps limited to deploy.",
+      "files": [],
+      "expectations": [
+        "The skill reads references/cm/createpipeline.md (or greps for createpipeline across references/cm/)",
+        "The skill identifies POST api/program/{programId}/pipelines as the endpoint",
+        "The skill notes the endpoint is undocumented / not present in the official Cloud Manager swagger spec",
+        "The skill uses the wire key options.ignoreWebTierConfig (NOT ignoreWebTierConfiguration) at top level, present because the CI_CD pipeline has a DEPLOY phase",
+        "The skill uses lowercase environmentType values (stage, prod) and limits the prod DEPLOY step to deploy (no approval unless asked)",
+        "The skill does NOT make the api_request itself — only describes how to call it, and does NOT include auto-injected headers in the example"
+      ]
     }
   ]
 }

@@ -92,14 +92,14 @@ Each `<endpoint>.md` has: method, path, parameters, request body, `api_request()
 
 ## Available Services — Cloud Manager (service="cm")
 
-106 endpoints from the official [Cloud Manager API spec](https://raw.githubusercontent.com/AdobeDocs/cloudmanager-api-docs/main/swagger-specs/api.yaml).
+106 endpoints from the official [Cloud Manager API spec](https://raw.githubusercontent.com/AdobeDocs/cloudmanager-api-docs/main/swagger-specs/api.yaml), plus 1 hand-authored **undocumented** endpoint ([Create Pipeline](./references/cm/createpipeline.md)) not present in that spec.
 
 | Tag | Dir | Description |
 |---|---|---|
 | Programs | `cm/` | List, create, delete programs |
 | Repositories | `cm/` | List program repositories and branches |
 | Branches | `cm/` | Repository branch listing |
-| Pipelines | `cm/` | List, get, patch, delete pipelines; manage cache |
+| Pipelines | `cm/` | List, get, create (undocumented), patch, delete pipelines; manage cache |
 | Pipeline Execution | `cm/` | Start, list, inspect executions; advance/cancel steps; download step logs and artifacts; step metrics |
 | Execution Artifacts | `cm/` | List and download artifacts produced by pipeline steps |
 | Environments | `cm/` | Manage program environments and logs |

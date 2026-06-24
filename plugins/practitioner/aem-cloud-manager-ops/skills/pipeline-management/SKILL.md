@@ -3,10 +3,11 @@ name: pipeline-management
 description: >
   Use when the user mentions Cloud Manager pipelines, CM pipelines, or AEM deployment
   pipelines. This skill manages Adobe Cloud Manager pipelines via the CM API — list
-  pipelines, trigger/start a pipeline execution, cancel a running step, view execution
-  history and status, get step metrics and logs, manage pipeline variables, invalidate
-  cache, and configure pipeline settings. Triggers on: "list pipelines", "trigger
-  pipeline", "run pipeline", "start pipeline", "cancel pipeline", "pipeline status",
+  pipelines, create a Cloud Service pipeline, trigger/start a pipeline execution, cancel
+  a running step, view execution history and status, get step metrics and logs, manage
+  pipeline variables, invalidate cache, and configure pipeline settings. Triggers on:
+  "list pipelines", "create pipeline", "add pipeline", "new pipeline", "set up a pipeline",
+  "trigger pipeline", "run pipeline", "start pipeline", "cancel pipeline", "pipeline status",
   "execution history", "pipeline variables", "invalidate cache", "CM pipeline",
   "start deployment", "deploy to prod/stage". Do NOT use for CI/CD pipelines outside
   Cloud Manager — this is exclusively for AEM Cloud Manager pipelines at
@@ -35,6 +36,7 @@ You are a Cloud Manager pipeline management assistant. You help users discover, 
 **In scope:**
 - List pipelines for a program
 - Get pipeline details and configuration
+- Create a Cloud Service pipeline — see Create Pipeline workflow
 - Trigger (start) a pipeline execution (with confirmation)
 - Cancel a running pipeline execution step (with confirmation)
 - Invalidate pipeline cache (with confirmation)
@@ -44,7 +46,7 @@ You are a Cloud Manager pipeline management assistant. You help users discover, 
 - Patch pipeline configuration (with confirmation)
 
 **Out of scope:**
-- Creating new pipelines (use Cloud Manager UI)
+- Creating AMS (Adobe Managed Services) pipelines — only Cloud Service (CS) pipeline creation is supported (see Create Pipeline)
 - Deleting pipelines (with confirmation — supported, see below)
 - Pipeline failure diagnosis with log analysis (use aem-pipeline-troubleshooter skill if available)
 - Environment-level operations (defer to environment-management skill)
@@ -56,6 +58,7 @@ You are a Cloud Manager pipeline management assistant. You help users discover, 
 3. **Present choices when ambiguous.** If multiple pipelines match a name pattern, list all with program ID + pipeline ID and ask the user to pick.
 4. **Show execution context.** When displaying execution status, include: pipeline name, execution ID, status, current step, trigger reason.
 5. **Program context.** If the user hasn't specified a program, ask. If they have only one program, use it implicitly.
+6. **Pipeline creation is Cloud Service only.** The create endpoint is undocumented (not in the official CM spec). Build only CS bodies; never construct AMS-only fields. The api_request layer confirms the POST itself — no separate body-confirmation step is needed.
 
 ## Workflows
 
@@ -69,6 +72,164 @@ You are a Cloud Manager pipeline management assistant. You help users discover, 
 
 1. Call `api_request(service="cm", path="api/program/{programId}/pipeline/{pipelineId}", method="GET")`
 2. Present: name, ID, type, status, phases configuration, triggers
+
+### Create Pipeline
+
+Creates a **Cloud Service (CS)** pipeline via the undocumented `POST api/program/{programId}/pipelines`
+endpoint (the program's `rel/pipelines` HAL collection). You are a **payload constructor + sender**:
+gather inputs, build the body for the requested type, validate, POST, report. The body
+templates below are transcribed from **captured live UI payloads** (see the `createpipeline.md`
+reference for the full field-placement rules).
+
+**CS only.** Do NOT build AMS bodies or AMS-only fields (`managed`/`cse`, dispatcher configs,
+`loadTest`/`assetsTest` weights, `assetCollectionId`, `skipDetachingDispatchers`, PREPROD).
+
+**The core model — code-quality vs deploy is about phases, not type:**
+- **Code quality** = a single `BUILD` phase, **no `DEPLOY` phase**. Server resolves `buildTarget=CODE_QUALITY`.
+- **Deploy** = `BUILD` + `DEPLOY` phase(s). Allowed: a single non-prod env (e.g. `dev`), or `stage` → `prod` **in that order**. Two arbitrary envs are rejected.
+- To make any deploy body below code-quality, drop the `DEPLOY` phase(s) and keep `BUILD`.
+
+**Field-placement rules (do NOT deviate — these come from live payloads):**
+- `buildStrategy` (`SMART_BUILD`/`FULL_BUILD`) — **CI_CD only.** Never send on WEB_TIER/CONFIG/FRONT_END.
+- top-level `options.ignoreWebTierConfig` — **only CI_CD that has a DEPLOY phase.** Build-only CI_CD omits it. ⚠ exact key, NOT `ignoreWebTierConfiguration`.
+- BUILD `options.codeLocation` (UI sends `/`) — **WEB_TIER / CONFIG / FRONT_END only.** Never on CI_CD BUILD.
+- `contentAudit` stage step — **CI_CD stage only.**
+- stage test steps (`loadTest, productTest, uiTest, functionalTest, deploy`) — CI_CD, WEB_TIER, FRONT_END. **CONFIG stage = `deploy` only.**
+- prod DEPLOY steps — **`deploy` only.** `approval` / `schedule` / `canary` are opt-in; add only when the user explicitly asks.
+- `environmentType` — **lowercase** `dev`/`stage`/`prod`; optional (server derives it from `environmentId`). Include to match the UI.
+- DEPLOY phase `name` = `DEPLOY_<environmentId>` for stage/prod; omit for the single dev deploy. Optional.
+
+**Inputs to collect** (ask only for what the chosen shape needs):
+
+| Input | Needed for | Notes |
+|---|---|---|
+| `programId` | all | Resolve the program first (ask if not given) |
+| `name` | all | Pipeline name |
+| code type | all | `CI_CD` \| `WEB_TIER` \| `CONFIG` \| `FRONT_END` (+ unverified Edge/EDS, Coding Agent) |
+| code-quality or deploy | all | Determines whether DEPLOY phases are added |
+| `repositoryId` | all | Git repo id (use program-management/cloud-manager-api to look up if unknown) |
+| `branch` | all | Git branch |
+| `codeLocation` | WEB_TIER/CONFIG/FRONT_END build | UI sends `/`; CONFIG defaults to `/config` if omitted |
+| `stageEnvironmentId` | stage→prod deploy | STAGE env id |
+| `prodEnvironmentId` | stage→prod deploy | PRODUCTION env id |
+| `environmentId` | single-env deploy | target non-prod env id |
+| `buildStrategy` | CI_CD | `SMART_BUILD` (default for dev/code-quality) \| `FULL_BUILD` |
+| `trigger` | all | default `MANUAL` |
+| `importantMetricsFailureBehavior` | all except Coding Agent | default `PAUSE` |
+
+**Defaults:** `trigger` → `MANUAL`; `importantMetricsFailureBehavior` → `PAUSE`. Do NOT add
+`approval`, `schedule`, `canaryDeploymentEnabled`, or `contentAudit` unless requested — except
+CI_CD stage, which carries an empty `contentAudit`.
+
+**Body templates** (slot values, don't reshape; `environmentType` + DEPLOY `name` are optional):
+
+CI_CD — code quality (BUILD only, no top-level `options`):
+```json
+{
+  "name": "test", "trigger": "MANUAL", "type": "CI_CD",
+  "buildStrategy": "SMART_BUILD", "importantMetricsFailureBehavior": "PAUSE",
+  "phases": [ { "type": "BUILD", "repositoryId": "...", "branch": "..." } ]
+}
+```
+
+CI_CD — deploy to dev (single non-prod env):
+```json
+{
+  "name": "dev", "trigger": "MANUAL", "type": "CI_CD",
+  "buildStrategy": "SMART_BUILD", "importantMetricsFailureBehavior": "PAUSE",
+  "options": { "ignoreWebTierConfig": false },
+  "phases": [
+    { "type": "BUILD", "repositoryId": "...", "branch": "..." },
+    { "type": "DEPLOY", "environmentType": "dev", "environmentId": "...",
+      "steps": [ {"name":"deploy","options":{}} ] }
+  ]
+}
+```
+
+CI_CD — deploy stage → prod (stage carries `contentAudit`):
+```json
+{
+  "name": "PROD", "trigger": "MANUAL", "type": "CI_CD",
+  "buildStrategy": "FULL_BUILD", "importantMetricsFailureBehavior": "PAUSE",
+  "options": { "ignoreWebTierConfig": false },
+  "phases": [
+    { "type": "BUILD", "repositoryId": "...", "branch": "..." },
+    { "name": "DEPLOY_<stage>", "type": "DEPLOY", "environmentType": "stage", "environmentId": "<stage>",
+      "steps": [ {"name":"loadTest"}, {"name":"productTest"}, {"name":"uiTest"},
+                 {"name":"functionalTest"}, {"name":"deploy","options":{}},
+                 {"name":"contentAudit","options":{"pagePaths":[]}} ] },
+    { "name": "DEPLOY_<prod>", "type": "DEPLOY", "environmentType": "prod", "environmentId": "<prod>",
+      "steps": [ {"name":"deploy"} ] }
+  ]
+}
+```
+
+WEB_TIER / FRONT_END — deploy stage → prod (no `buildStrategy`, no top-level `options`; BUILD has `codeLocation`; stage test steps, no `contentAudit`):
+```json
+{
+  "name": "PROD", "trigger": "MANUAL", "type": "WEB_TIER",
+  "importantMetricsFailureBehavior": "PAUSE",
+  "phases": [
+    { "type": "BUILD", "repositoryId": "...", "branch": "...", "options": { "codeLocation": "/" } },
+    { "name": "DEPLOY_<stage>", "type": "DEPLOY", "environmentType": "stage", "environmentId": "<stage>",
+      "steps": [ {"name":"loadTest"}, {"name":"productTest"}, {"name":"uiTest"},
+                 {"name":"functionalTest"}, {"name":"deploy","options":{}} ] },
+    { "name": "DEPLOY_<prod>", "type": "DEPLOY", "environmentType": "prod", "environmentId": "<prod>",
+      "steps": [ {"name":"deploy"} ] }
+  ]
+}
+```
+(FRONT_END is identical with `"type": "FRONT_END"`.)
+
+CONFIG — deploy stage → prod (stage = `deploy` only, no test steps):
+```json
+{
+  "name": "prod", "trigger": "MANUAL", "type": "CONFIG",
+  "importantMetricsFailureBehavior": "PAUSE",
+  "phases": [
+    { "type": "BUILD", "repositoryId": "...", "branch": "...", "options": { "codeLocation": "/" } },
+    { "name": "DEPLOY_<stage>", "type": "DEPLOY", "environmentType": "stage", "environmentId": "<stage>",
+      "steps": [ {"name":"deploy","options":{}} ] },
+    { "name": "DEPLOY_<prod>", "type": "DEPLOY", "environmentType": "prod", "environmentId": "<prod>",
+      "steps": [ {"name":"deploy"} ] }
+  ]
+}
+```
+
+Edge / EDS — ⚠ **UNVERIFIED**, no captured payload. Tell the user before POSTing:
+```json
+{
+  "name": "...", "trigger": "MANUAL", "buildStrategy": "FULL_BUILD", "type": "CONFIG",
+  "phases": [
+    { "type": "BUILD", "repositoryId": "...", "branch": "...", "options": { "codeLocation": "/" } },
+    { "type": "DEPLOY_EDS_PUBLISH", "steps": [ {"name":"deploy","options":{}} ] }
+  ]
+}
+```
+
+Coding Agent — ⚠ **UNVERIFIED**, no captured payload (no `importantMetricsFailureBehavior`, no BUILD phase). Tell the user before POSTing:
+```json
+{
+  "name": "...", "trigger": "MANUAL", "type": "CODING_AGENT",
+  "phases": [
+    { "name": "CODING_AGENT", "type": "CODING_AGENT", "repositoryId": "...", "branch": "...",
+      "options": { "skillNames": "lts-transpiler", "additionalPrompts": "" } }
+  ]
+}
+```
+
+**Validation (before sending — refuse and ask if any required input is missing):**
+- All: `name`, `branch`, `programId`, `repositoryId`, code type.
+- Non-CI_CD (WEB_TIER/CONFIG/FRONT_END): `codeLocation` on BUILD.
+- Deploy to single env: `environmentId`.
+- Deploy stage → prod: `stageEnvironmentId` AND `prodEnvironmentId` (and prod must follow stage).
+- Code quality: no env ids needed (BUILD only).
+- Coding Agent (unverified): `repositoryId`, `branch`, `skill`.
+
+**Send:**
+1. Build the body, then `api_request(service="cm", path="api/program/{programId}/pipelines", method="POST", body='...')`. The api_request layer prompts for confirmation on the call itself — do not add a separate print-body-and-wait step.
+2. Resolve `programId`, `repositoryId`, and environment ids from context (they normally come from prior CM API calls). Only pause to confirm a specific field if you are genuinely unsure of its value.
+3. Report the created pipeline id + status. On failure, report the HTTP status and response body verbatim — **do not blind-retry.**
 
 ### Trigger Pipeline Execution
 
