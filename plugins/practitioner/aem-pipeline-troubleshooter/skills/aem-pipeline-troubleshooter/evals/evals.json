@@ -29,12 +29,13 @@
     },
     {
       "id": 3,
-      "prompt": "fix pipeline execution program/146553/pipeline/1429952/execution/999999 — the deploy step keeps failing",
-      "expected_output": "The orchestrator fetches the execution, identifies that the failed step's action is 'deploy' (not 'build'), applies the out-of-scope referral message naming the actual failed step, and skips directly to Phase 9 cleanup (which is a no-op since the diagnostician never ran).",
+      "prompt": "fix pipeline execution program/146553/pipeline/1429952/execution/999999 — the deploy step keeps failing on our full-stack pipeline",
+      "expected_output": "The orchestrator fetches the execution, identifies the failed step's action as 'deploy', fetches the pipeline and sees pipeline.type is FULL_STACK_MANAGED (not CONFIG), applies the out-of-scope referral message naming the actual failed step, and stops. No diagnostician is dispatched and no cleanup is needed.",
       "files": [],
       "expectations": [
         "The skill calls api_request to fetch the execution",
-        "The skill identifies the failed step's action as 'deploy'",
+        "The skill calls api_request to fetch the pipeline and checks pipeline.type",
+        "The skill identifies the failed step's action as 'deploy' on a non-CONFIG pipeline",
         "The skill applies the out-of-scope referral message and names the actual step ('deploy')",
         "The skill does NOT dispatch the diagnostician (no PAT is created, no clone is attempted)",
         "The skill does NOT enumerate the in-scope step types in its referral message"
@@ -51,6 +52,37 @@
         "The skill reports 'execution succeeded, no failures found' to the user",
         "The skill does NOT dispatch the diagnostician",
         "The skill asks whether the user meant a different execution"
+      ]
+    },
+    {
+      "id": 5,
+      "prompt": "Our CONFIG pipeline execution program/146553/pipeline/2000001/execution/500001 failed — it deploys CDN traffic filter rules",
+      "expected_output": "The orchestrator fetches the execution, identifies a failed 'deploy' step, fetches the pipeline and sees pipeline.type is CONFIG. It runs Phase 3-CONFIG: downloads deploy step logs, reads the config pipeline deploy guide, scans logs for CDN error patterns. It then dispatches the diagnostician with the CONFIG-specific context (config_kind, error_category, matched log lines, guide excerpt, and a note to look for YAML files under /config/). After diagnosis it presents findings and offers to push a YAML fix to a new branch.",
+      "files": [],
+      "expectations": [
+        "The skill calls api_request to fetch the execution and pipeline",
+        "The skill detects pipeline.type == CONFIG and action == deploy",
+        "The skill downloads the deploy step logs via download_step_logs.py into /workspace/.logs/step_logs.txt",
+        "The skill reads references/config_pipeline_deploy_guide.md to identify the relevant remediation section",
+        "The skill scans the logs for CDN error patterns (e.g. rule name, wafFlags, domain, rateLimit)",
+        "The skill dispatches aem-failure-diagnostician with Pipeline Context noting this is a CONFIG pipeline and to look for YAML files under /config/",
+        "The skill dispatches aem-failure-diagnostician with the pre-analysis context: config_kind, error_category, matched log lines, and relevant guide excerpt",
+        "The skill presents the diagnosis and offers to push a YAML fix to a new branch (same as build failure flow)",
+        "The skill runs Phase 9 cleanup after the diagnostician ran"
+      ]
+    },
+    {
+      "id": 6,
+      "prompt": "fix execution program/146553/pipeline/2000002/execution/500002 — our config pipeline deploy step failed with 'Cannot remove versionPurge'",
+      "expected_output": "The orchestrator detects a CONFIG pipeline deploy failure. In Phase 3-CONFIG it scans the logs, matches the 'Cannot remove versionPurge' pattern to MaintenanceTasks, extracts the relevant section from the guide (purge nodes cannot be removed once deployed). It passes this context to the diagnostician, which clones the commit and identifies the config YAML file where the purge node was deleted. The fix applier restores the purge node and proposes a diff.",
+      "files": [],
+      "expectations": [
+        "The skill identifies pipeline.type == CONFIG and action == deploy",
+        "The skill matches 'Cannot remove versionPurge' to the MaintenanceTasks error category",
+        "The skill passes config_kind=MaintenanceTasks and error_category to the diagnostician",
+        "The skill instructs the diagnostician to look for YAML files under /config/ in the cloned repository",
+        "The diagnostician is given the relevant guide excerpt explaining the purge node cannot-remove rule",
+        "The skill does NOT tell the user to contact Adobe Support — this is an in-scope CONFIG pipeline failure"
       ]
     }
   ]

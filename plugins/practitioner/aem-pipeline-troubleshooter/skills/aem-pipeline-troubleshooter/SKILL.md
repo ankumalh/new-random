@@ -4,14 +4,16 @@ description: >
   Diagnose AEM Cloud Manager pipeline failures end-to-end. Verifies failure state from
   the CM API, downloads the failing step's logs, and orchestrates source-code-aware
   diagnosis against the failing commit. Proposes a code fix as a reviewable diff and,
-  on user approval, pushes it to a new branch. Triggers: AEM pipeline failed,
+  on user approval, pushes it to a new branch. Also handles CONFIG pipeline deploy
+  failures (CDN, LogForwarding, MaintenanceTasks, API kinds) with targeted remediation
+  from the embedded troubleshooting guide. Triggers: AEM pipeline failed,
   Cloud Manager pipeline error, CM pipeline broken, build failure, code quality gate,
-  dispatcher config failed, fix my AEM pipeline.
+  dispatcher config failed, config pipeline deploy failed, fix my AEM pipeline.
 apis:
   - cm
   - cm_logs
 metadata:
-  version: "0.1.0"
+  version: "0.2.0"
   lifecycle: experimental
   dependencies:
     skills:
@@ -33,16 +35,18 @@ You talk to the user. You do not investigate code yourself — that is the diagn
 
 **In scope** — diagnosis + optional remediation:
 
-| Step Type | Domain |
-|---|---|
-| `build` | Maven/Gradle compilation, tests, dependencies |
+| Step Type | Pipeline Type | Domain |
+|---|---|---|
+| `build` | Any | Maven/Gradle compilation, tests, dependencies |
+| `deploy` | CONFIG only | CDN, LogForwarding, MaintenanceTasks, API YAML config failures |
 
 **Out of scope** — refer to Adobe Support:
 
 | Step Type | Response |
 |---|---|
-| `codeQuality`, `buildWebTier`, `deploy`, `deployWebTier`, `prodPerformance`, `buildImage`, `validate` | "This pipeline failed at {action}. I can't analyze this step type — please contact Adobe Support." |
-| Non-pipeline questions | "I specialize in Cloud Manager pipeline build-step troubleshooting. For other AEM topics, try another skill." |
+| `codeQuality`, `buildWebTier`, `deployWebTier`, `prodPerformance`, `buildImage`, `validate` | "This pipeline failed at {action}. I can't analyze this step type — please contact Adobe Support." |
+| `deploy` on non-CONFIG pipelines | "This pipeline failed at {action}. I can't analyze this step type — please contact Adobe Support." |
+| Non-pipeline questions | "I specialize in Cloud Manager pipeline troubleshooting. For other AEM topics, try another skill." |
 
 Do NOT list the supported step types in your referral. Just name the actual failed step.
 
@@ -119,9 +123,16 @@ api_request(service="cm", path="api/program/{programId}/pipeline/{pipelineId}", 
 
 - If no such step exists → report "execution succeeded, no failures found" and stop. Do not proceed.
 - If found → save: `phaseId`, `stepId`, `action`, and `commitId` (from execution).
-- **If `action != "build"`** → apply the out-of-scope referral message (see Scope table) and skip directly to Phase 9 (Cleanup). The only in-scope step type is `build`.
 
-From the **pipeline** response, find the phase where `type == "BUILD"`. Extract that phase's numeric `repositoryId` and `branch` (default `master` if `branch` is missing). These two values — together with `programId` — are the only repository coordinates the diagnostician needs.
+From the **pipeline** response, extract:
+- `pipeline.type` — values include `FULL_STACK_MANAGED`, `FRONTEND`, `CONFIG`.
+- The phase where `type == "BUILD"`. Extract that phase's numeric `repositoryId` and `branch` (default `master` if `branch` is missing). These two values — together with `programId` — are the only repository coordinates the diagnostician needs.
+
+**Route based on failed step:**
+
+- **`action == "build"`** → proceed to Phase 3 (Download Step Logs) → standard build failure flow.
+- **`action == "deploy"` AND `pipeline.type == "CONFIG"`** → proceed to Phase 3-CONFIG (CONFIG Pipeline Deploy pre-analysis), then continue through Phases 4–9 with CONFIG-specific context.
+- **Any other `action`** (including `deploy` on non-CONFIG pipelines) → apply the out-of-scope referral message (see Scope table) and stop. No cleanup needed.
 
 ### Phase 3: Download Step Logs (you handle)
 
@@ -150,7 +161,52 @@ The script writes to `/workspace/.logs/step_logs.txt` (dot-prefix path → file_
 - Use `web_fetch` to download (crashes on large text).
 - `read` `/workspace/.logs/step_logs.txt` without `offset`/`limit` (too large).
 
+### Phase 3-CONFIG: CONFIG Pipeline Deploy — Pre-Analysis (you handle)
+
+This phase runs **only** when `action == "deploy"` AND `pipeline.type == "CONFIG"`. It performs log scanning and pattern matching before delegating to the diagnostician (Phase 4). After this phase, continue through Phases 4–9 exactly as for a build failure — the diagnostician clones the commit, finds the YAML config files, and the fixer proposes edits to them.
+
+**Step 1 — Download step logs** using the same script as Phase 3:
+
+```python
+import sys
+sys.path.insert(0, "${AGENT_SKILL_DIR}/scripts")
+from download_step_logs import run as download_step_logs
+
+result = download_step_logs(
+    api_request,
+    program_id=program_id,
+    pipeline_id=pipeline_id,
+    execution_id=execution_id,
+    phase_id=phase_id,
+    step_id=step_id,
+)
+print(result)
+```
+
+**Step 2 — Read the config pipeline troubleshooting guide:**
+
+Via `read` tool: `references/config_pipeline_deploy_guide.md` (relative to the skill directory).
+
+**Step 3 — Scan the logs for error patterns.** Read `/workspace/.logs/step_logs.txt` in chunks (use `offset`/`limit`). Look for:
+
+| Pattern in logs | Config kind likely affected |
+|---|---|
+| `kind is required`, `version is required`, `Invalid kind value`, `yaml: line`, `YAML parse error` | Any — YAML structure |
+| `rule name contains invalid characters`, `exceeds 100KB`, `.adobeaemcloud.com`, `wafFlags`, `WAF-DDOS`, `rateLimit` | CDN |
+| `secret variable not found`, `environment variable not found`, `${{`, `not interpolated inside strings` | Any — secrets |
+| `Cannot remove versionPurge`, `Cannot remove auditLogPurge`, `all properties must be defined`, `minimumVersions`, `retainLabelledVersions` | MaintenanceTasks |
+| `LogForwarding`, `splunk`, `datadog`, `azureBlob`, `SAS token`, `fastly logging challenge` | LogForwarding |
+| `allowedClientIDs`, `kind: API`, `Invalid tier` | API |
+
+**Step 4 — Save for Phase 4:** Record the matched `config_kind` (CDN / LogForwarding / MaintenanceTasks / API / unknown), `error_category` (YAML syntax, CDN rule, secret, etc.), the specific matched log lines, and the relevant excerpt from the guide. These are passed to the diagnostician so it knows what to look for in the cloned YAML files.
+
+Then proceed to Phase 4.
+
+---
+
 ### Phase 4: Diagnose (delegate to aem-failure-diagnostician)
+
+**For build failures**, invoke with:
 
 ```
 agent_task(
@@ -172,6 +228,47 @@ agent_task(
 - Step logs: /workspace/.logs/step_logs.txt
     """,
     description=f"Diagnose build failure for execution {execution_id}",
+)
+```
+
+**For CONFIG pipeline deploy failures**, invoke with the additional pre-analysis context from Phase 3-CONFIG:
+
+```
+agent_task(
+    agent_name="aem-failure-diagnostician",
+    prompt=f"""
+## Investigation Target
+
+- Program ID: {program_id}
+- Pipeline ID: {pipeline_id}
+- Execution ID: {execution_id}
+- Failed phase ID: {phase_id}
+- Failed step ID: {step_id}
+- Commit SHA: {commit_sha}
+- Repository ID (numeric, from pipeline CONFIG phase): {repository_id}
+- Branch: {branch}
+
+## Pipeline Context
+
+This is a CONFIG pipeline deploy failure (pipeline type: CONFIG), not a build failure.
+The repository contains YAML configuration files (kind: {config_kind}) deployed to AEM as a Cloud Service.
+Look for files under /config/ in the cloned repository — these are the YAML files being deployed.
+
+## Pre-Analysis from Logs
+
+- Config kind identified: {config_kind}
+- Error category: {error_category}
+- Matched log lines: {matched_log_lines}
+
+## Remediation Context (from guide)
+
+{relevant_guide_excerpt}
+
+## Inputs Already On Disk
+
+- Step logs: /workspace/.logs/step_logs.txt
+    """,
+    description=f"Diagnose CONFIG pipeline deploy failure for execution {execution_id}",
 )
 ```
 
@@ -290,7 +387,7 @@ Validate the fixer returns a branch name and a push confirmation. If push fails,
 
 Run cleanup **whenever the diagnostician was invoked** — including the fix-was-pushed path, the user-declined path, the no-affected-files path, and any error path.
 
-Skip cleanup only when the diagnostician never ran (no failed step, out-of-scope step type). In those cases no PAT was created and there is nothing to revoke.
+Skip cleanup only when the diagnostician never ran: no failed step found, or an out-of-scope step type. In those cases no PAT was created and there is nothing to revoke.
 
 ```
 agent_task(
@@ -331,3 +428,4 @@ If no fix was applied, end with:
 - `guidelines/secret-handling.md` — rules around `/workspace/git_credentials.json`
 - `guidelines/scope-boundaries.md` — out-of-scope step types and referral wording
 - `references/workflow.md` — full phase sequence diagram and decision points
+- `references/config_pipeline_deploy_guide.md` — comprehensive CONFIG pipeline deploy troubleshooting guide (CDN, LogForwarding, MaintenanceTasks, API kinds); read selectively by matched error pattern in Phase 3-CONFIG

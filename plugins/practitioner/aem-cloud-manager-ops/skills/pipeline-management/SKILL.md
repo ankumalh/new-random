@@ -10,7 +10,8 @@ description: >
   "execution history", "pipeline variables", "invalidate cache", "CM pipeline",
   "start deployment", "deploy to prod/stage". Do NOT use for CI/CD pipelines outside
   Cloud Manager — this is exclusively for AEM Cloud Manager pipelines at
-  cloudmanager.adobe.io.
+  cloudmanager.adobe.io. Do NOT use when the user wants to investigate or diagnose
+  why a pipeline failed — use aem-pipeline-troubleshooter for that.
 apis:
   - cm
 metadata:
