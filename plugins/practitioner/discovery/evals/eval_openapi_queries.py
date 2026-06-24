@@ -27,7 +27,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import refresh_ims_token  # noqa: E402
 
 
-DEFAULT_BENCHMARK = Path(__file__).with_name("benchmark.openapi_queries.v1.json")
+EVAL_CASES_DIR = Path(__file__).resolve().parent / "cases"
+DEFAULT_BENCHMARK = EVAL_CASES_DIR / "benchmark.openapi_queries.v1.json"
 DEFAULT_OUTPUT = Path(__file__).with_name("output.json")
 DEFAULT_FAILED_OUTPUT = Path(__file__).with_name("failed_tests.json")
 DEFAULT_MAX_PARALLEL = 10
@@ -35,6 +36,7 @@ DEFAULT_STALE_SANDBOX_AGE_S = 300
 SANDBOX_LABEL = "agent-platform.component=sandbox"
 SEARCH_PATH = "/adobe/assets/search"
 ASSETS_SEARCH_SPEC_PATH = "references/api_specs/assets_search.yaml"
+METADATA_RESOLVER_SCRIPT_PATH = "scripts/metadata_resolver.py"
 TERMINAL_TASK_STATES = {"completed", "failed", "canceled", "cancelled", "rejected", "input-required", "auth-required"}
 
 
@@ -320,6 +322,16 @@ def tool_call_path(call: dict[str, Any]) -> str:
     return str(arguments.get("path") or "")
 
 
+def tool_call_text(call: dict[str, Any]) -> str:
+    parts = [tool_call_path(call)]
+    arguments = call.get("input") if isinstance(call.get("input"), dict) else {}
+    for key in ("cmd", "command", "script", "path"):
+        value = arguments.get(key)
+        if value:
+            parts.append(str(value))
+    return " ".join(parts)
+
+
 def tool_call_method(call: dict[str, Any]) -> str:
     method = call.get("method")
     if method:
@@ -355,22 +367,34 @@ def validate_required_reference_reads(tool_calls: list[dict[str, Any]]) -> dict[
             "read_before_search": [],
         }
 
+    calls_before_search = tool_calls[:search_call_index]
     read_before_search = [
         tool_call_path(call)
-        for call in tool_calls[:search_call_index]
+        for call in calls_before_search
         if call.get("tool") == "read" and is_passed_tool_call(call)
     ]
-    required = [ASSETS_SEARCH_SPEC_PATH]
-    missing = [
-        required_path
-        for required_path in required
-        if not any(required_path in read_path for read_path in read_before_search)
+    resolver_before_search = [
+        tool_call_text(call)
+        for call in calls_before_search
+        if is_passed_tool_call(call)
+        and METADATA_RESOLVER_SCRIPT_PATH in tool_call_text(call)
     ]
+    required = [ASSETS_SEARCH_SPEC_PATH, METADATA_RESOLVER_SCRIPT_PATH]
+    missing = [
+        ASSETS_SEARCH_SPEC_PATH
+        if not any(ASSETS_SEARCH_SPEC_PATH in read_path for read_path in read_before_search)
+        else None,
+        METADATA_RESOLVER_SCRIPT_PATH
+        if not resolver_before_search
+        else None,
+    ]
+    missing = [path for path in missing if path]
     return {
         "passed": not missing,
         "required": required,
         "missing": missing,
         "read_before_search": read_before_search,
+        "resolver_before_search": resolver_before_search,
     }
 
 

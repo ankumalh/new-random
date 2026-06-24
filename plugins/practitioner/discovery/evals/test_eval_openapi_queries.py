@@ -10,6 +10,7 @@ from pathlib import Path
 
 
 SCRIPT = Path(__file__).resolve().with_name("eval_openapi_queries.py")
+EVAL_CASES_DIR = SCRIPT.parent / "cases"
 
 
 def load_eval_module():
@@ -1572,7 +1573,7 @@ class EvalOpenApiQueriesTests(unittest.TestCase):
         self.assertEqual(self.eval_module.extract_task_state(frames), "failed")
 
     def test_benchmark_keeps_agent_test_folder_expectations_at_named_folder(self):
-        benchmark_path = SCRIPT.with_name("benchmark.openapi_queries.v1.json")
+        benchmark_path = EVAL_CASES_DIR / "benchmark.openapi_queries.v1.json"
         benchmark_cases = json.loads(benchmark_path.read_text(encoding="utf-8"))
         forbidden_paths = []
         for case in benchmark_cases:
@@ -1588,7 +1589,7 @@ class EvalOpenApiQueriesTests(unittest.TestCase):
         self.assertEqual(forbidden_paths, [])
 
     def test_benchmark_uses_half_open_date_ranges(self):
-        benchmark_path = SCRIPT.with_name("benchmark.openapi_queries.v1.json")
+        benchmark_path = EVAL_CASES_DIR / "benchmark.openapi_queries.v1.json"
         benchmark_cases = json.loads(benchmark_path.read_text(encoding="utf-8"))
         end_of_day_cases = [
             case["id"]
@@ -1599,14 +1600,14 @@ class EvalOpenApiQueriesTests(unittest.TestCase):
         self.assertEqual(end_of_day_cases, [])
 
     def test_published_benchmark_prompt_is_not_ambiguous(self):
-        benchmark_path = SCRIPT.with_name("benchmark.openapi_queries.v1.json")
+        benchmark_path = EVAL_CASES_DIR / "benchmark.openapi_queries.v1.json"
         benchmark_cases = json.loads(benchmark_path.read_text(encoding="utf-8"))
         case = next(case for case in benchmark_cases if case["id"] == "ADV-G-019")
 
         self.assertIn("published to AEM", case["user_prompt"])
 
     def test_expired_assets_benchmark_prompt_anchors_reference_date(self):
-        benchmark_path = SCRIPT.with_name("benchmark.openapi_queries.v1.json")
+        benchmark_path = EVAL_CASES_DIR / "benchmark.openapi_queries.v1.json"
         benchmark_cases = json.loads(benchmark_path.read_text(encoding="utf-8"))
         case = next(case for case in benchmark_cases if case["id"] == "ADV-J-036")
         expected = json.dumps(case["expected"])
@@ -1676,15 +1677,28 @@ class EvalOpenApiQueriesTests(unittest.TestCase):
         check = self.eval_module.validate_required_reference_reads(tool_calls)
 
         self.assertFalse(check["passed"])
-        self.assertEqual(check["missing"], ["references/api_specs/assets_search.yaml"])
+        self.assertEqual(
+            check["missing"],
+            [
+                "references/api_specs/assets_search.yaml",
+                "scripts/metadata_resolver.py",
+            ],
+        )
 
-    def test_reference_check_passes_when_assets_search_spec_is_read_first(self):
+    def test_reference_check_passes_when_assets_search_spec_and_resolver_run_first(self):
         tool_calls = [
             {
                 "tool": "read",
                 "status": "passed",
                 "path": "/.ao/skills/discovery/references/api_specs/assets_search.yaml",
                 "input": {"path": "/.ao/skills/discovery/references/api_specs/assets_search.yaml"},
+            },
+            {
+                "tool": "bash",
+                "status": "passed",
+                "input": {
+                    "command": "python3 /.ao/skills/discovery/scripts/metadata_resolver.py https://author.example.com --query 'approved assets'"
+                },
             },
             {
                 "tool": "api_request",
@@ -1699,6 +1713,7 @@ class EvalOpenApiQueriesTests(unittest.TestCase):
 
         self.assertTrue(check["passed"])
         self.assertEqual(check["missing"], [])
+        self.assertEqual(len(check["resolver_before_search"]), 1)
 
     def test_sse_parser_consumes_stream_to_eof_after_terminal_task_event(self):
         class FakeResponse:
@@ -1853,6 +1868,26 @@ class EvalOpenApiQueriesTests(unittest.TestCase):
                                     "success": True,
                                     "arguments": {
                                         "path": "/.ao/skills/discovery/references/api_specs/assets_search.yaml"
+                                    },
+                                }
+                            }
+                        ]
+                    }
+                }
+            },
+            {
+                "result": {
+                    "artifact": {
+                        "parts": [
+                            {
+                                "data": {
+                                    "type": "tool-call",
+                                    "toolCallId": "resolver-1",
+                                    "toolName": "bash",
+                                    "status": "completed",
+                                    "success": True,
+                                    "arguments": {
+                                        "command": "python3 /.ao/skills/discovery/scripts/metadata_resolver.py https://author.example.com --query 'find assets'"
                                     },
                                 }
                             }

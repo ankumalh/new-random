@@ -8,7 +8,7 @@ Improve the score on the asset OpenAPI query benchmark by making only generic, r
 
 ## Benchmark And AO Startup
 
-Before starting AO or running the benchmark, read and follow `plugins/practitioner/discovery/skills/evals/autoresearch/multi_port_ao_eval.md`.
+Before starting AO or running the benchmark, read and follow `plugins/practitioner/discovery/evals/autoresearch/multi_port_ao_eval.md`.
 
 That file is the only source of truth for:
 
@@ -45,7 +45,7 @@ Do not use any other AO startup or benchmark command.
 - Do not use `agent_type="explorer"` because the subagent must be able to edit files.
 - If `agent_type="worker"` is unavailable, stop and report the blocker instead of using explorer agents.
 - Do not set a model override; the subagent must inherit the main agent's model.
-- Give the subagent instruction to read `plugins/practitioner/discovery/skills/evals/autoresearch/subagent_prompt.md`, analyze all failures from `failed_tests.json`, inspect any relevant AO/eval logs or traces needed for those failures, apply only allowed generic edits, and return its classifications, changed files, rationale, risks, and verification focus.
+- Give the subagent instruction to read `plugins/practitioner/discovery/evals/autoresearch/subagent_prompt.md`, analyze all failures from `failed_tests.json`, inspect any relevant AO/eval logs or traces needed for those failures, apply only allowed generic edits, and return its classifications, changed files, rationale, risks, and verification focus.
 - The main agent should read the subagent's returned summary and inspect its diff for policy compliance. Do not duplicate the subagent's log-heavy failure investigation in the main thread.
 - If there is exactly one failure, still spawn the single editing subagent. Skip the subagent only when `failed_tests.json` has no failures.
 
@@ -53,12 +53,12 @@ Do not use any other AO startup or benchmark command.
 
 - Asset search only.
 - Optimize DAM asset discovery behavior only.
-- Non-asset failures are out of scope and must be recorded in `plugins/practitioner/discovery/skills/evals/autoresearch/contested_tests.md`.
+- Non-asset failures are out of scope and must be recorded in `plugins/practitioner/discovery/evals/autoresearch/contested_tests.md`.
 
 ## Edit Responsibility
 
 - The failure-analysis editing subagent owns all failure-driven skill/reference edits and `contested_tests.md` updates.
-- The main agent may update local generated run state in `plugins/practitioner/discovery/skills/evals/autoresearch/run_history.md`.
+- The main agent may update local generated run state in `plugins/practitioner/discovery/evals/autoresearch/run_history.md`.
 - The main agent must not make fallback skill/reference edits after the subagent returns. If the subagent cannot produce a compliant generic edit, record the blocker or contested issue and continue according to the loop.
 - The subagent prompt is the source of truth for allowed edits, forbidden edits, hard anti-overfit rules, and contested-test entry format.
 
@@ -68,13 +68,13 @@ Do not use any other AO startup or benchmark command.
 - Commit locally only when a new best score is achieved.
 - Do not push commits.
 - Commit only allowed files.
-- Never stage or commit `plugins/practitioner/discovery/skills/evals/autoresearch/run_history.md`.
+- Never stage or commit `plugins/practitioner/discovery/evals/autoresearch/run_history.md`.
 - Commit message must include the score, for example: `discovery: improve asset eval score to 83.2%`.
 - Do not commit setup work, analysis-only work, failed iterations, or non-improving changes.
 
 ## Local Run History
 
-Use `plugins/practitioner/discovery/skills/evals/autoresearch/run_history.md` as local generated state. If it does not exist, create it with the heading `# Autoresearch Run History`. After every benchmark run, append a short entry with:
+Use `plugins/practitioner/discovery/evals/autoresearch/run_history.md` as local generated state. If it does not exist, create it with the heading `# Autoresearch Run History`. After every benchmark run, append a short entry with:
 
 - timestamp
 - score and pass/fail count
@@ -138,7 +138,7 @@ After the browser handoff is ready, notify the user in Codex to update the curre
 
 ## Hardcoding And Genericity Audit
 
-Before every rerun and before any commit, audit the subagent's diff against the hard anti-overfit rules in `plugins/practitioner/discovery/skills/evals/autoresearch/subagent_prompt.md`.
+Before every rerun and before any commit, audit the subagent's diff against the hard anti-overfit rules in `plugins/practitioner/discovery/evals/autoresearch/subagent_prompt.md`.
 
 ## Pre-Commit Audit Checklist
 
@@ -154,4 +154,4 @@ Before every rerun and before any commit, audit the subagent's diff against the 
 
 ## contested_tests.md Entry Format
 
-Use the entry format defined in `plugins/practitioner/discovery/skills/evals/autoresearch/subagent_prompt.md`.
+Use the entry format defined in `plugins/practitioner/discovery/evals/autoresearch/subagent_prompt.md`.

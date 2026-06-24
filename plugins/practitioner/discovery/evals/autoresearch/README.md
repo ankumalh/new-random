@@ -5,21 +5,17 @@ This folder contains prompts and operating notes for the asset-only autoresearch
 ## Benchmark Command
 
 ```sh
-python3 plugins/practitioner/discovery/skills/evals/eval_openapi_queries.py \
-  --benchmark plugins/practitioner/discovery/skills/evals/query_corpus.openapi.json \
-  --output plugins/practitioner/discovery/skills/evals/eval_results.json \
-  --failed-output plugins/practitioner/discovery/skills/evals/failed_tests.json
+python3 plugins/practitioner/discovery/evals/eval_openapi_queries.py \
+  --benchmark plugins/practitioner/discovery/evals/cases/query_corpus.openapi.json \
+  --output plugins/practitioner/discovery/evals/eval_results.json \
+  --failed-output plugins/practitioner/discovery/evals/failed_tests.json
 ```
 
 ## AO Startup Command
 
-Start AO for autoresearch sessions with a bounded tool-call budget:
+Use `multi_port_ao_eval.md` for AO startup and benchmark execution. It is the source of truth for isolated AO homes, ports, and the benchmark command.
 
-```sh
-(cd ../ao && AGENT_TOKEN_VALIDATION_ENABLED=false AGENT_MANIFEST=aem-aia AGENT_MAX_TOOL_CALLS=30 make server)
-```
-
-`AGENT_MAX_TOOL_CALLS=30` is intentional. It keeps sessions within 30 tool calls, which should cover the expected tool-call budget for most eval cases while forcing bounded loop iterations.
+`AGENT_MAX_TOOL_CALLS=30` is intentional in that flow. It keeps sessions within 30 tool calls, which should cover the expected tool-call budget for most eval cases while forcing bounded loop iterations.
 
 ## Files
 
@@ -42,5 +38,5 @@ Start AO for autoresearch sessions with a bounded tool-call budget:
 - Every skill/reference change must be generic, reusable asset-search guidance.
 - New asset reference files are allowed only as generic Markdown files under `plugins/practitioner/discovery/skills/discovery/references/`, outside `api_specs/`, and must be linked from existing asset guidance.
 - Existing asset reference files may be split into multiple generic Markdown reference files when that makes the guidance easier to read, reuse, or load selectively. Preserve clear links from the original or another already-read asset reference.
-- Failure-analysis subagents should use `agent_type="explorer"` with no model override, so they inherit the main agent's model.
+- Failure-analysis subagents should use `agent_type="worker"` with no model override, so they can edit files while inheriting the main agent's model.
 - If a failure cannot be fixed generically, record it in `contested_tests.md`.

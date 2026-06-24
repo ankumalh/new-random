@@ -81,10 +81,10 @@ rm -f /tmp/ao-home-8080/memory/memory.local.json /tmp/ao-home-8088/memory/memory
 Run from `/Users/thirumalaivm/Documents/eds/aem-agents/aem-aia-extensions`:
 
 ```sh
-python3 plugins/practitioner/discovery/skills/evals/eval_openapi_queries.py \
-  --benchmark plugins/practitioner/discovery/skills/evals/query_corpus.openapi.json \
-  --output plugins/practitioner/discovery/skills/evals/eval_results.json \
-  --failed-output plugins/practitioner/discovery/skills/evals/failed_tests.json \
+python3 plugins/practitioner/discovery/evals/eval_openapi_queries.py \
+  --benchmark plugins/practitioner/discovery/evals/cases/query_corpus.openapi.json \
+  --output plugins/practitioner/discovery/evals/eval_results.json \
+  --failed-output plugins/practitioner/discovery/evals/failed_tests.json \
   --ports 8080,8088 \
   --max-parallel 10
 ```
