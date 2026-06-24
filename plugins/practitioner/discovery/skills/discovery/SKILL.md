@@ -41,6 +41,8 @@ asset endpoint and runtime files are fixed in the API catalog below.
 
 Pick one or more APIs based on the user's intent. Before calling an API, read its reference spec using the `read` tool to understand parameters, request format, and response schema.
 
+> **Follow-up suggestions reference:** `/.ao/skills/discovery/references/followup_suggestions.md` — read and apply after every response (see Phase 7).
+
 | API Name | Description | Runtime guide | Reference |
 |----------|-------------|---------------|-----------|
 | `assets_search` | Broad DAM asset search via OpenAPI: metadata, tags, paths, dates, MIME types, dimensions, status, analytics, similarity, pagination | `/.ao/skills/discovery/references/assets.md` | `/.ao/skills/discovery/references/api_specs/assets_search.yaml` |
@@ -353,7 +355,7 @@ For a download link (e.g. follow-up "download #2"), mint it from `_render.origin
 
 Project, in addition to the mandatory default set, the fields the hook needs to build `_render` plus the fields you display: `repositoryMetadata.repo:repositoryId`, `assetMetadata.dam:assetStatus`, `assetMetadata.dam:activationTarget`, `assetMetadata.dc:description`, `assetMetadata.prism:expirationDate`, `repositoryMetadata.tiff:imageWidth`, `repositoryMetadata.tiff:imageLength`, `assetMetadata.dam:numPages`, `assetMetadata.dam:pages`, `assetMetadata.dam:scene7FileStatus`, `assetMetadata.dam:scene7Domain`, and `assetMetadata.dam:scene7File`. (`repositoryMetadata.repo:path`, `repositoryMetadata.repo:name`, and `repositoryMetadata.dc:format` are already in the default set.) Also project any conditional custom metadata fields selected by the rules above.
 
-#### Follow-ups (conversational)
+#### Answering follow-on questions
 
 After the list you MAY answer follow-up questions about the assets shown ("tell me more about #2", "which is largest"). Resolve references from the numbered list; do not re-run a search unless asked. For a single asset or a small set, give a deeper answer with fuller metadata.
 
@@ -378,6 +380,22 @@ If no retry gate applies without changing explicit constraints, stop with no mat
 Asset-search retries are read-only continuations of the user's search request; do not ask the user for permission before running a retry level. Announce what changed, run the retry, and stop as soon as a retry returns results.
 
 For other content types, use the selected API spec and ask a clarification question when filters are ambiguous or no useful retry is defined.
+
+## Phase 7: Follow-Up Suggestions
+
+**After every response in this skill** — regardless of phase reached or response type — read `/.ao/skills/discovery/references/followup_suggestions.md` and apply it to generate and append follow-up suggestions.
+
+Reading the file is mandatory and must not be skipped, even when:
+- The response is a clarification question or a repository picker (Phase 1 ambiguity).
+- The search returned 0 results.
+- The response is a Phase 6 retry announcement.
+- The response answers a post-processing question from previously shown results.
+
+Use `read` with the exact path `/.ao/skills/discovery/references/followup_suggestions.md`. Do not skip the read — the file contains the full scoring rubric, persona table, and output format rules required to produce valid suggestions.
+
+The *output block* may be omitted only when the reference file's rule 7 applies: if the conversation contains no grounded entities at all (no paths, asset names, campaign names, or scope the user specified), do not invent entity names — omit the block instead.
+
+---
 
 ## Runtime AEM Server Selection
 
