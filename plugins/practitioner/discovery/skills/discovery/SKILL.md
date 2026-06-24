@@ -41,7 +41,7 @@ asset endpoint and runtime files are fixed in the API catalog below.
 
 Before the final asset API call, read the reference spec using the `read` tool to understand parameters, request format, and response schema.
 
-> **Follow-up suggestions reference:** `/.ao/skills/discovery/references/followup_suggestions.md` — read and apply after every response (see Phase 7).
+> **Follow-up suggestions reference:** `/.ao/skills/discovery/references/followup_suggestions.md` — read and apply for terminal discovery responses (see Phase 7).
 
 | API Name | Description | Runtime guide | Reference |
 |----------|-------------|---------------|-----------|
@@ -235,14 +235,13 @@ Present asset results as a **numbered markdown list directly in your reply** —
 
 (`<_render.*>` are the precomputed values on each result — see "Thumbnail URLs". Show a URL row only when its `_render` value is non-null.)
 
-- **Thumbnail**: a standalone markdown image `![<title>](<thumbnailUrl>)` on its own line (never inside a table), using the precomputed `_render` fields described in "Thumbnail URLs" below. **Do not construct any asset URL yourself** — read it from `_render`. **Images, videos, and PDFs all get thumbnails** — videos and PDFs are NOT exempt; follow the same `_render` steps for every asset type. Only when neither `_render.thumbnailUrl` nor `_render.thumbnailFetch` yields an image (e.g. folders) omit the image and note the type word instead.
+- **Thumbnail**: a standalone markdown image `![<title>](<thumbnailUrl>)` on its own line (never inside a table), using `_render.thumbnailUrl` or the thumbnail resolver described in "Thumbnail URLs" below. **Do not construct any asset URL yourself.** **Images, videos, and PDFs all get thumbnails** — videos and PDFs are NOT exempt; follow the same thumbnail resolution steps for every asset type. Only when neither `_render.thumbnailUrl` nor the path-based resolver yields an image (e.g. folders) omit the image and note the type word instead.
 - Number blocks `1…N` in result order.
 - **Title**: prefer `assetMetadata.dc:title`; otherwise use `repositoryMetadata.repo:name`; otherwise use the path filename.
 - **Metadata fields to show**: Render **every** default-set row whose value is present — do not trim the list for brevity. Only drop a row when its value is genuinely absent/empty in the response.
 - **Always-present rows (render on every asset)**: `Asset Id` (`assetId` is always returned), `Path`, `Format`, `Title` (`dc:title`, else the filename), `Size`, `Created`, `Modified`. These have a value on essentially every asset, so they must always appear. `Description` whenever `dc:description` is present.
 - **Conditional rows (render only when the value exists)** — absence here is normal, not a bug:
   - `Expiration Date` — only when `assetMetadata.prism:expirationDate` is set.
-  - `Page Count` — `assetMetadata.dam:numPages` (else `assetMetadata.dam:pages`); only for paged docs (PDF/Word).
   - **Dynamic Media with OpenAPI URL** / **Dynamic Media URL** / **Original Delivery URL (DM OpenAPI)** — only when the matching `_render` field is non-null (approved + delivery-activated, or Scene7-published). A plain unapproved author asset has none of these.
   - Analytics (`Page Views`, `Asset Views`, `Asset Clicks`, `Click-Through Rate`, `Sites`) — only when present in the response (analytics gate on).
 - **Created / Modified**: if both date and user are available, combine them as `<date> by <user>`. If only one is available, show that one. Use concise dates.
@@ -261,13 +260,13 @@ Present asset results as a **numbered markdown list directly in your reply** —
 To get the inline thumbnail for an asset, in order:
 
 1. **`_render.thumbnailUrl` is non-null** — embed it directly: `![<title>](<thumbnailUrl>)`. No API call (approved delivery images and approved video posters).
-2. **else `_render.thumbnailFetch` is non-null** — mint a SAS href with one authenticated call, then embed the returned `href` (`![<title>](<href>)`):
-   `api_request(service="aem", path="<_render.thumbnailFetch.path>", method="<_render.thumbnailFetch.method>")` — pass the path exactly as given (it is already complete and encoded); the response is JSON `{ "href": "https://…blob…?<SAS>", … }`, embed that `href`. **This applies to every asset type — images, videos (`.mov`/`.mp4`), and PDFs all have a `cq5dam.thumbnail.319.319.png` rendition here. Do NOT skip the call because the asset is a video or a PDF.** The returned SAS renders inline in the chat (its `Content-Disposition: attachment` does not affect `<img>` embedding). **Cap these fetches to the first 20 assets**; for assets beyond 20 with no `thumbnailUrl`, omit the image and note the type. This covers Content Hub, documents, videos, unapproved, and non-delivery assets.
-3. **else** (both `thumbnailUrl` and `thumbnailFetch` are null — e.g. folders, or assets with no path) — no thumbnail; note the type word (`folder`, `document`).
+2. **else `repositoryMetadata.repo:path` is present** — collect up to 10 displayed asset paths that need fallback thumbnails and call the thumbnail resolver once:
+   `python3 /.ao/skills/discovery/scripts/thumbnail_resolver.py <AEM author URL> --paths '<json array of repo:path values>'`. The command must stay a simple Python invocation. Do not add shell operators such as `|`, `&&`, `;`, `>`, or `<`, because those prevent `bash` from routing the command through Programmatic Tool Calling. The script returns JSON with `thumbnails` as `[path, href]` pairs and `errors` as `[path, message]` pairs. Embed the returned `href` matched by path: `![<title>](<href>)`. This applies to every asset type — images, videos (`.mov`/`.mp4`), and PDFs all have a `cq5dam.thumbnail.319.319.png` rendition here. Do NOT skip the script because the asset is a video or a PDF. For assets beyond 10 with no `thumbnailUrl`, omit the image and note the type.
+3. **else** (both `thumbnailUrl` and `repo:path` are unavailable — e.g. folders, or assets with no path) — no thumbnail; note the type word (`folder`, `document`).
 
 For a download link (e.g. follow-up "download #2"), mint it from `_render.originalRenditionFetch` the same way and render it as `download link`.
 
-Project, in addition to the mandatory default set, the fields the hook needs to build `_render` plus the fields you display: `repositoryMetadata.repo:repositoryId`, `assetMetadata.dam:assetStatus`, `assetMetadata.dam:activationTarget`, `assetMetadata.dc:description`, `assetMetadata.prism:expirationDate`, `repositoryMetadata.tiff:imageWidth`, `repositoryMetadata.tiff:imageLength`, `assetMetadata.dam:numPages`, `assetMetadata.dam:pages`, `assetMetadata.dam:scene7FileStatus`, `assetMetadata.dam:scene7Domain`, and `assetMetadata.dam:scene7File`. (`repositoryMetadata.repo:path`, `repositoryMetadata.repo:name`, and `repositoryMetadata.dc:format` are already in the default set.) Also project any conditional custom metadata fields selected by the rules above.
+Project, in addition to the mandatory default set, the fields the hook needs to build `_render` plus the fields you display: `repositoryMetadata.repo:repositoryId`, `assetMetadata.dam:assetStatus`, `assetMetadata.dam:activationTarget`, `assetMetadata.dc:description`, `assetMetadata.prism:expirationDate`, `repositoryMetadata.tiff:imageWidth`, `repositoryMetadata.tiff:imageLength`, `assetMetadata.dam:scene7FileStatus`, `assetMetadata.dam:scene7Domain`, and `assetMetadata.dam:scene7File`. (`repositoryMetadata.repo:path`, `repositoryMetadata.repo:name`, and `repositoryMetadata.dc:format` are already in the default set.) Also project any conditional custom metadata fields selected by the rules above.
 
 #### Answering follow-on questions
 
@@ -283,17 +282,18 @@ For 0-result asset searches, follow `/.ao/skills/discovery/references/assets.md`
 
 ## Phase 7: Follow-Up Suggestions
 
-**After every response in this skill** — regardless of phase reached or response type — read `/.ao/skills/discovery/references/followup_suggestions.md` and apply it to generate and append follow-up suggestions.
+After terminal discovery responses, read `/.ao/skills/discovery/references/followup_suggestions.md` and apply it before appending follow-up suggestions.
 
-Reading the file is mandatory and must not be skipped, even when:
-- The response is a clarification question or a repository picker (Phase 1 ambiguity).
-- The search returned 0 results.
-- The response is a Phase 6 retry announcement.
-- The response answers a post-processing question from previously shown results.
+Do this only when:
+- Final asset results are displayed.
+- The final search result is 0 matches after allowed retries are exhausted.
+- The response answers a follow-up or post-processing question using previously shown grounded results.
 
-Use `read` with the exact path `/.ao/skills/discovery/references/followup_suggestions.md`. Do not skip the read — the file contains the full scoring rubric, persona table, and output format rules required to produce valid suggestions.
+Do not append follow-up suggestions to intermediate workflow responses, including clarification questions, repository pickers, schema or field resolution questions, and Phase 6 retry announcements.
 
-The *output block* may be omitted only when the reference file's rule 7 applies: if the conversation contains no grounded entities at all (no paths, asset names, campaign names, or scope the user specified), do not invent entity names — omit the block instead.
+Use `read` with the exact path `/.ao/skills/discovery/references/followup_suggestions.md` whenever suggestions will be generated. Do not skip the read — the file contains the full scoring rubric, persona table, and output format rules required to produce valid suggestions.
+
+Omit the suggestions block when the reference file's no-grounded-entity rule applies: if the conversation contains no grounded entities at all (no paths, asset names, campaign names, or scope the user specified), do not invent entity names.
 
 ---
 
