@@ -5,9 +5,9 @@ description: >
   retrieve, browse, summarize, validate, or compare items inside Adobe
   Experience Manager (AEM) author, especially DAM assets under /content/dam,
   asset metadata, folders, tags, files, images, videos, audio, PDFs, documents,
-  Content Fragments, or Content Fragment Models. Trigger on AEM author URLs,
+  and media files. Trigger on AEM author URLs,
   DAM, assets, asset search, asset browse, asset admin, asset folders,
-  metadata reports, compliance/readiness dashboards, and content fragments.
+  metadata reports, and compliance/readiness dashboards.
   Prefer this skill for AEM DAM asset search/report/audit/browse/admin/folder,
   status, publishing, Dynamic Media, usage, and readiness requests; do not route
   those requests to generic dx-api work or nonexistent legacy asset skill names
@@ -39,17 +39,11 @@ asset endpoint and runtime files are fixed in the API catalog below.
 
 ## API Catalog
 
-Pick one or more APIs based on the user's intent. Before calling an API, read its reference spec using the `read` tool to understand parameters, request format, and response schema.
+Before the final asset API call, read the reference spec using the `read` tool to understand parameters, request format, and response schema.
 
 | API Name | Description | Runtime guide | Reference |
 |----------|-------------|---------------|-----------|
 | `assets_search` | Broad DAM asset search via OpenAPI: metadata, tags, paths, dates, MIME types, dimensions, status, analytics, similarity, pagination | `/.ao/skills/discovery/references/assets.md` | `/.ao/skills/discovery/references/api_specs/assets_search.yaml` |
-| `fragments_search` | Search content fragments by model, status, full-text, tags, locale, date ranges | n/a | `/.ao/skills/discovery/references/api_specs/fragments_search.yaml` |
-| `models_search` | Search content fragment models by name, config folder, status, replication status, tags | n/a | `/.ao/skills/discovery/references/api_specs/models_search.yaml` |
-| `fragments_list` | List/paginate all content fragments with cursor-based pagination | n/a | `/.ao/skills/discovery/references/api_specs/fragments_list.yaml` |
-| `fragments_get` | Get a single content fragment by UUID | n/a | `/.ao/skills/discovery/references/api_specs/fragments_get.yaml` |
-| `models_list` | List/paginate all content fragment models | n/a | `/.ao/skills/discovery/references/api_specs/models_list.yaml` |
-| `models_get` | Get a single content fragment model by Base64URL ID | n/a | `/.ao/skills/discovery/references/api_specs/models_get.yaml` |
 
 ## Resolving the AEM author repository
 
@@ -89,8 +83,6 @@ Classify the user's request before making AEM calls:
 - **Post-processing previously shown results**: use this when the user references results already returned or shown, including "in this", "from those", "of the above", "these assets", "filter/group/sort these", "only the X ones", or "which of these are X". Classify the turn as post-processing, skip Phases 2-4 entirely, and answer from the preserved result set. Do not make AEM API calls unless the user explicitly asks to search again, changes repository scope/query constraints, asks for more/next results, or confirms a new search for unavailable fields.
 - **Assets**: DAM assets, images, photos, videos, audio, PDFs, documents, files, folders, formats, asset metadata, analytics, similar assets, or `/content/dam` paths. Use `assets_search`.
 - **Asset reports and audits**: requests to count, inventory, summarize, rank, export, review, shortlist, compare, validate, monitor, or report on DAM assets, asset metadata, approval, publishing, Dynamic Media, usage, freshness, completeness, readiness, compliance, taxonomy, naming, lifecycle, provenance, or folder health are asset searches. Use `assets_search` and construct a final OpenAPI search body; do not look for a separate asset-reporting, asset-admin, asset-browse, or asset-search skill.
-- **Content Fragments**: content fragment search, listing, or retrieval. Use `fragments_search`, `fragments_list`, or `fragments_get`.
-- **Models**: content fragment model search, listing, or retrieval. Use `models_search`, `models_list`, or `models_get`.
 
 If an AEM author URL is missing, resolve it using the "Resolving the AEM author
 repository" section before any AEM author API call. Do not guess or use a
@@ -102,90 +94,22 @@ Also classify the query's **nature**: does it contain identifiers, SKUs, product
 
 ### Phase 2: Resolve Tags And Custom Fields
 
-Build the resolver query string from the user's request with minimal editing. Keep the user's words in their original order, spelling, hyphenation, punctuation, and singular/plural form; do not rewrite them with synonyms. Drop only:
-
-1. Stop words and conversational filler (a, the, of, for, with, please, can you, anything, got any).
-2. Generic request verbs when they only describe the action: find, show, get, list, search, count, report, audit, summarize, export, monitor. Keep them when they are part of a named title (for example "Q3 Compliance Report").
-3. The AEM author URL.
-4. Explicit path/folder scope: `/content/dam/...` paths and folder names from phrases such as "in folder X", "inside X", "under X", or "from X folder" are path constraints, not discovery terms.
-
-Keep everything else: themes, named campaigns/products/policies, business or metadata dimensions and their state words, media words, status words, and style/mood words. The resolver query string is intentionally broader than the final `HYBRID` text. Do not pre-trim it to the final semantic theme and do not reuse it as the final text; final-text cleanup rules are in `assets.md`.
-
-Before encoding the Phase 2 tag/custom-field lookup queries, derive a cleaned matching query string from the resolver query string by removing generic asset/media/reporting container nouns that do not identify a specific concept, field, or title: `asset`, `assets`, `file`, `files`, `folder`, `folders`, `content`, `item`, `items`, `image`, `images`, `photo`, `photos`, `picture`, `pictures`, `shot`, `shots`, `video`, `videos`, `document`, `documents`, `metadata`, `report`, `audit`, `summary`, `inventory`. Always strip both singular and plural container nouns such as `asset` and `assets`. Keep them only when they are part of a named title or a concrete metadata field/dimension label the user named.
-
-Also preserve a phrase ledger from the cleaned matching query before building the fuzzy `fulltext` form: split into meaningful user concepts, not arbitrary individual words.
-Keep visual scenes, product/theme names, campaign/report/policy titles, and business labels as intact phrases unless the user clearly separates independent concepts with commas, "and", "or", or separate clauses.
-The fuzzy `fulltext` tag lookup still uses word-level `term~ OR term~` so QueryBuilder can find candidates, but final tag use in `assets.md` must be decided against phrase-level concepts. Do not consume one word from a phrase as a tag and leave the rest as text when the phrase itself is the user's concept.
-
-Send the cleaned matching query string in two different forms:
-
-- **Tag search (`fulltext`)**: split the cleaned matching query string on whitespace, append `~` to every term, and join the terms with ` OR `. A single term becomes `term~`. URL-encode the result. Example: `landscape holiday` → `fulltext=landscape~%20OR%20holiday~`. The fuzzy OR form is required: without a `fulltext` predicate the tag query scans the whole taxonomy and can time out on systems with many tags.
-- **Custom-field search (`match_query`)**: URL-encode the cleaned matching query string unchanged.
-
-Never send `match_query` to the tag QueryBuilder call, and never send `fulltext` to the custom-field APIs.
-
-Both encoded forms use the same cleaned matching query string. They must not include stop words, generic request verbs, or generic asset/media/reporting nouns copied from the user query. The only allowed generic additions are the documented state-only append and the setup-only fallback probe.
-
-Examples:
-
-| User says | Cleaned matching query string |
-|-----------|--------------|
-| "find approved assets" | `approved` |
-| "find landscape holiday photos" | `landscape holiday` |
-| "show approved product images for summer campaign" | `approved product summer campaign` |
-| "event banners with red background" | `event banners red background` |
-| "find approved images of Acme outdoor signage" | phrases: `Acme outdoor signage`; matching query: `approved Acme outdoor signage` |
-| "find workers installing equipment in a warehouse" | phrases: `workers installing equipment in warehouse`; matching query: `workers installing equipment in warehouse` |
-
-For every asset request, Phase 2 starts with exactly three setup calls: tag search, custom schema metadata, and searchable properties. These three calls are mandatory even for structural-only, generic count/list/report, known OpenAPI-field, and empty-final-text requests. Do not skip them because the final asset search looks buildable from path/status/MIME/date filters. Structural-only only means the final body uses structured clauses and omits unfielded `match` text when no real semantic theme remains.
-
-The cleaned matching query string must not be empty for asset requests because the tag query needs a `fulltext` predicate and the custom-field hooks require `match_query` to return matched fields. If cleanup removes all specific terms, use the shortest safe setup-only probe from the request's remaining explicit state/dimension/display words, such as `status`, `lifecycle`, or the named display field. If nothing explicit survives, default the setup-only probe to `status`. Do not reuse generic asset container nouns from the user query such as `asset`, `assets`, `file`, `files`, `content`, or `items` as the probe unless they are part of an explicit field/title and no more specific term survives. This fallback is only for the three resolver calls; never turn a generic fallback probe into a final unfielded `HYBRID` or `FULLTEXT` clause.
-
-State-only requests: if the request constrains assets by a state word (a value the user wants some metadata dimension to have) but never names the dimension it belongs to, the resolver cannot match a field label from the value alone. Append the generic dimension nouns `status state lifecycle` to the cleaned matching query string. The appended nouns apply only to the three resolver calls; never copy them into the final search body or final `HYBRID` text.
-
-Do not mark an asset request structural-only if a named governance, policy, report, campaign, product, creative title, tenant business dimension, or other business concept remains after routing path/status/MIME/date filters, even when the same words also appear in the folder path. Resolve that remaining concept in Phase 2; if no safe full-cover tag or explicit custom-field mapping exists, keep it as concise `HYBRID` text instead of dropping it.
-
-If the remaining final semantic text is empty after removing routed filters and generic reporting words, still run the three mandatory asset resolver calls with the setup-only cleaned matching query string, but never create an empty `match` clause later. Use only the structured clauses in the final search body.
-
-Resolver calls are setup only. If a final asset search can be built from known structured fields, resolver failures, empty resolver results, or missing tag/custom-field candidates must not prevent the final `POST /adobe/assets/search?allowUnsafeSearch=true` call. Continue with the structured final body instead of ending on resolver output.
-
-For asset requests, call tag search as part of the mandatory three-call setup batch:
+Run the metadata resolver script before reading the asset references:
 
 ```text
-api_request(
-    service="aem",
-    path="<AEM author URL>/bin/querybuilder.json?type=cq:Tag&path=/content/cq:tags&p.hits=selective&p.properties=jcr:path+jcr:title&p.guessTotal=true&p.limit=500&fulltext=<url-encoded fuzzy OR form of the cleaned matching query string>",
-    method="GET",
-)
+python3 /.ao/skills/discovery/scripts/metadata_resolver.py <AEM author URL> --query "<current user request>"
 ```
 
-The discovery plugin's PostToolUse hook fuzzy-ranks the returned tags against the query terms and transforms the response into:
+The command must stay a simple Python invocation. Do not add shell operators such as `|`, `&&`, `;`, `>`, or `<`, because those prevent `bash` from routing the command through Programmatic Tool Calling.
 
-```json
-[["Title", "namespace:path"]]
-```
+The script performs the tag, custom schema metadata, and searchable properties setup calls internally. It returns JSON with:
 
-This hook output is only a candidate list. A returned tag becomes a final `assetMetadata.cq:tags` filter only when `assets.md` phrase-coverage rules say the tag covers an entire phrase-level concept from the user request.
+- `cleanedQuery`: the setup-only resolver query.
+- `tags`: candidate `["Title", "namespace:path"]` pairs.
+- `customFields`: candidate fields with `jcr_path`, `fieldLabel`, `metaType`, optional `fieldDescription`, and `searchIndexed`.
+- `errors`: setup failures from individual resolver sources.
 
-For asset requests, also call both custom-field metadata APIs in the same mandatory parallel Phase 2 batch. Use the cleaned matching query string, URL-encoded, as `match_query`.
-
-```text
-api_request(
-    service="aem",
-    path="<AEM author URL>/adobe/repository;resource=metadataschemas?doc=custom-schema&match_query=<url-encoded cleaned matching query string>",
-    method="GET",
-)
-
-api_request(
-    service="aem",
-    path="<AEM author URL>/adobe/repository;resource=searchableproperties?match_query=<url-encoded cleaned matching query string>",
-    method="GET",
-)
-```
-
-The custom-field PostToolUse hook returns matched fields with `jcr_path`, `fieldLabel`, `metaType`, optional `fieldDescription`, and `searchIndexed` when available. These outputs identify fields only; infer field values from the user's request before final search.
-
-For non-asset non-structural search flows across supported AEM content types, call tag search and any relevant resolver calls before the final content-type API.
+The resolver output is only candidate evidence. Use `assets.md` to decide whether a tag or custom field is safe for the final asset query, and infer field values from the user's request. If resolver output is empty or contains errors, continue to the final asset search when a valid search can still be built from known structured fields or remaining text.
 
 ### Path And Folder Constraints
 
@@ -211,9 +135,6 @@ If the user provides only a bare folder name as a folder/location constraint, tr
 Wait for Phase 2 to complete before reading references; Phase 2 results affect how final filters are built.
 
 - For assets, read `/.ao/skills/discovery/references/assets.md`, then read `/.ao/skills/discovery/references/api_specs/assets_search.yaml`. Both reads are mandatory for asset search; do not skip the YAML even if `assets.md` seems sufficient. Reading `assets_search.yaml` once per conversation is enough for subsequent asset searches in the same conversation.
-- For content fragments search, read `/.ao/skills/discovery/references/api_specs/fragments_search.yaml`.
-- For content fragments list/get, read `/.ao/skills/discovery/references/api_specs/fragments_list.yaml` or `/.ao/skills/discovery/references/api_specs/fragments_get.yaml`.
-- For models search/list/get, read the matching model spec under `/.ao/skills/discovery/references/api_specs/`.
 
 Use `assets.md` for asset interpretation, fallback, post-processing, examples, and presentation rules. Use `assets_search.yaml` as the current OpenAPI contract. Do not rely on examples or local behavior notes being present in the YAML.
 
@@ -221,9 +142,7 @@ Use `assets.md` for asset interpretation, fallback, post-processing, examples, a
 
 **Prerequisite for asset searches:** Do not proceed unless you have read `/.ao/skills/discovery/references/api_specs/assets_search.yaml` in this conversation. This file is the authoritative OpenAPI contract and must be consulted before constructing the first asset search request. If you already read it earlier in the same conversation, reuse that context for later asset search requests instead of reading it again.
 
-Construct the final `api_request` using the relevant OpenAPI spec.
-
-For assets, the final call is always OpenAPI `POST /adobe/assets/search?allowUnsafeSearch=true` with a JSON body. Always append `?allowUnsafeSearch=true` to the path. Phase 2 resolver calls are setup only. Count, report, audit, dashboard, export, review, readiness, and compliance requests still require this final asset search call; do not stop after reading references or resolver results.
+For assets, the final call is always OpenAPI `POST /adobe/assets/search?allowUnsafeSearch=true` with a JSON body. Always append `?allowUnsafeSearch=true` to the path. Phase 2 resolver output is setup only. Count, report, audit, dashboard, export, review, readiness, and compliance requests still require this final asset search call; do not stop after reading references or resolver results.
 
 Terminal invariant for asset classification: every successful asset route must
 execute the final `POST /adobe/assets/search?allowUnsafeSearch=true` call before
@@ -281,8 +200,6 @@ For asset requests, follow `/.ao/skills/discovery/references/assets.md` for:
 - Sorting, counts, facets, cursor pagination, per-type quotas, post-processing, and field projection.
 - Zero-result retries and clarifications.
 
-For non-asset requests, use only the selected API spec and the resolved tag data that applies to that content type.
-
 ### Phase 5: Present Results
 
 **Scope rule:** Do not invoke any *other* skill (visualization, charting, etc.). Rendering results as markdown — including embedded thumbnail images — is part of *this* skill and is expected. Do not chase more pages or run new searches unless asked; you MAY answer follow-up questions about the results already shown (see Follow-ups).
@@ -291,10 +208,7 @@ For non-asset requests, use only the selected API spec and the resolved tag data
 Examples include "from the above results", "these assets", "filter these", "group those by format", "which of these are JPEGs", or "summarize the current results". Do not rerun the search or fetch the next cursor page merely to improve or complete an answer scoped to shown results.
 Fetch the next cursor page only when the user explicitly asks for more/next results. Run a new search only when the user clearly changes the repository query/scope, asks to search again, or asks for information unavailable in the shown results and confirms that a new search is acceptable.
 
-Before showing results, briefly summarize what ran (1–2 sentences):
-
-- For assets: terms resolved as tags, custom fields and values, HYBRID/text matches, structured filters, and any post-processing.
-- For other content types: the API, key filters, and relevant resolved tags.
+Before showing results, briefly summarize what ran (1-2 sentences): tags, custom fields and values, text matches, structured filters, and any post-processing.
 
 #### Asset results — markdown list with thumbnails
 
@@ -363,21 +277,7 @@ For content fragments and models, present concise plain markdown (a table when u
 
 ### Phase 6: Retry
 
-For asset searches with 0 final results, first check whether the final body was structural-only: only explicit path/folder, status, media/MIME, date, size, dimensions, filename, missing/exists, Dynamic Media, resolved custom metadata, analytics, projection, sort, or facet constraints. If it was structural-only, do not retry, sample parent folders, validate by alternate final searches, or broaden; report that no matching assets were found under the explicit constraints. The same terminal rule applies to 401 or 403 responses: report the permission or token-scope issue and do not retry by changing the body.
-
-Before any retry, make a constraint inventory from the current user request:
-
-| Constraint type | Retry rule |
-|-----------------|------------|
-| explicit DAM path/folder, media/MIME, status/approval, date, size, dimensions, filename, missing/exists, resolved custom metadata, Dynamic Media, analytics, sort, facet, default limit, or requested display field | freeze it exactly except where retry guidance specifically permits custom-field value correction or inferred custom-field relaxation |
-| explicit semantic `HYBRID` theme from the user | preserve it unless retry guidance is specifically replacing an inferred resolver filter with the original theme phrase |
-| inferred Phase 2 tag/custom-field filters | relax or replace only as allowed by `retry_strategies.md` |
-| resolver/sample request projection or limit | treat as diagnostic only; rebuild the final result query from the default projection and default limit rules |
-
-If no retry gate applies without changing explicit constraints, stop with no matches under the requested constraints. Otherwise read `/.ao/skills/discovery/references/retry_strategies.md` and execute the retry cascade exactly as written, in order, with a temporary maximum of four total retry requests.
-Asset-search retries are read-only continuations of the user's search request; do not ask the user for permission before running a retry level. Announce what changed, run the retry, and stop as soon as a retry returns results.
-
-For other content types, use the selected API spec and ask a clarification question when filters are ambiguous or no useful retry is defined.
+For 0-result asset searches, follow `/.ao/skills/discovery/references/assets.md`. Structural-only searches and permission failures are terminal; otherwise `assets.md` points to `retry_strategies.md`.
 
 ## Runtime AEM Server Selection
 
