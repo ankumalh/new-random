@@ -226,6 +226,41 @@ class MetadataResolverTests(unittest.TestCase):
             ],
         )
 
+    def test_includes_default_schema_property_fields_in_custom_field_candidates(self):
+        def fake_api_request(service, path, method):
+            if "querybuilder" in path:
+                return {"status_code": 200, "error": None, "body": {"hits": []}}
+            if "metadataschemas" in path:
+                return {"status_code": 200, "error": None, "body": {"properties": {}}}
+            if "searchableproperties" in path:
+                return {"status_code": 200, "error": None, "body": {"file": {}}}
+            self.fail(f"unexpected path: {path}")
+
+        module = load_module(fake_api_request)
+        module.DEFAULT_SCHEMA_PROPERTY_FIELDS = (
+            {
+                "name": "example:campaignName",
+                "title": "Campaign Name",
+                "description": "Campaign label",
+            },
+        )
+
+        result = module.resolve_metadata("https://author.example.com", "campaign name")
+
+        self.assertEqual(result["errors"], [])
+        self.assertEqual(
+            result["customFields"],
+            [
+                {
+                    "jcr_path": "jcr:content/metadata/example:campaignName",
+                    "fieldLabel": "Campaign Name",
+                    "metaType": "text",
+                    "fieldDescription": "Campaign label",
+                    "searchIndexed": False,
+                }
+            ],
+        )
+
     def test_merges_schema_and_searchable_properties_with_search_index_status(self):
         def fake_api_request(service, path, method):
             if "querybuilder" in path:
