@@ -17,7 +17,8 @@ Creates a Cloud Service (CS) pipeline in a program.
 > reference is regenerated from `api.yaml`. Keep it out of any regenerate-and-overwrite step.
 >
 > **Bodies below are transcribed from captured live UI POST payloads** (CI_CD, WEB_TIER, CONFIG,
-> FRONT_END). Edge/EDS and Coding Agent have **no captured sample** and are flagged as unverified.
+> FRONT_END). Edge/EDS and Coding Agent pipelines are **not covered** pending a verified contract —
+> do not construct them from this reference.
 >
 > **Scope:** Cloud Service programs only. AMS programs and AMS-only fields
 > (`managed`/`cse`, dispatcher configs, `loadTest`/`assetsTest` weights, `assetCollectionId`,
@@ -48,16 +49,42 @@ hardcode the host.
   (e.g. `dev`), or a `stage` → `prod` pair **in that order**. Two arbitrary envs are rejected.
 
 This applies to every code type. To turn any deploy body below into code-quality, drop the
-`DEPLOY` phase(s) and keep only `BUILD`.
+`DEPLOY` phase(s) and keep only `BUILD`. **Production** specifically = a `stage` deploy phase
+**then** a `prod` deploy phase.
+
+**Server auto-injects — do NOT send:** a `VALIDATE` phase (prepended at index 0) and, for Skyline
+CI_CD, a `BUILD_IMAGE` phase, plus each phase's mandatory step actions. Send only the BUILD/DEPLOY
+phases shown below. Unknown or disallowed steps are dropped or rejected by the server.
+
+## Required fields — always vs conditional
+
+| Scope | Required | Notes |
+|---|---|---|
+| Always | `name` (1–64), `type`, ≥1 `phase`, each `phase.type` | — |
+| `BUILD` phase | `repositoryId`, `branch` | repo must be **in-program and READY**; `branch` defaults `master` |
+| `BUILD` for FRONT_END/WEB_TIER/CONFIG | `options.codeLocation` | starts `/`, ≤1000 chars; CONFIG defaults `/config` |
+| `DEPLOY` phase | `environmentId` | env must be **in-program, functional, and NOT an RDE** |
+| `trigger=SCHEDULE` | `triggerSchedule` (cron) | — |
+
+## Cross-field rules (server-enforced)
+
+- Deploy phases: **STAGE must precede PROD**; allowed env shapes are **≤1 deploy env** or exactly the **{stage, prod}** pair. Two arbitrary envs are rejected.
+- `ON_COMMIT` is rejected for prod/preprod targets; `ON_PR` is rejected for STANDARD (non-GitHub) repositories.
+- A deploy env already claimed by another pipeline of the same build target is rejected.
+
+Resolve `repositoryId` via [getRepositories](./getrepositories.md) (offer only `status==READY`),
+`branch` via [getBranches](./getbranches.md) (repo-scoped — fetch only after a repo is chosen), and
+`environmentId` via [getEnvironments](./getenvironments.md) (exclude RDE / non-functional).
 
 ## Request Body — top-level fields
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `name` | string | Yes | Pipeline name |
-| `type` | string | Yes | `CI_CD` \| `FRONT_END` \| `WEB_TIER` \| `CONFIG` \| `CODING_AGENT` |
-| `trigger` | string | No (default `MANUAL`) | `MANUAL` \| `ON_COMMIT` \| `SCHEDULE` \| `ON_PR` |
-| `importantMetricsFailureBehavior` | string | No (default `PAUSE`) | `PAUSE` \| `FAIL` \| `CONTINUE` \| `""`. Omit for `CODING_AGENT`. |
+| `name` | string | Yes | Pipeline name (1–64 chars) |
+| `type` | string | Yes | `CI_CD` \| `FRONT_END` \| `WEB_TIER` \| `CONFIG` |
+| `trigger` | string | No (default `MANUAL`) | `MANUAL` \| `ON_COMMIT` \| `ON_PR` \| `SCHEDULE` \| `PUSH_UPGRADES` \| `ROLLBACK` \| `RE_EXECUTE` |
+| `triggerSchedule` | string | trigger=SCHEDULE only | Cron expression |
+| `importantMetricsFailureBehavior` | string | No (default `PAUSE`) | `PAUSE` \| `FAIL` \| `CONTINUE` \| `""` |
 | `buildStrategy` | string | **CI_CD only** | `FULL_BUILD` \| `SMART_BUILD`. Never send on WEB_TIER/CONFIG/FRONT_END. |
 | `options` | object | **CI_CD with a DEPLOY phase only** | `{ "ignoreWebTierConfig": bool }`. Absent on CI_CD code-quality and on all non-CI_CD types. |
 | `phases` | array | Yes | `BUILD` (+ optional `DEPLOY` phases) |
@@ -87,8 +114,6 @@ This applies to every code type. To turn any deploy body below into code-quality
 | environment type | `environmentType` (on the DEPLOY phase; lowercase, optional) |
 | content audit | step `contentAudit` with `options.pagePaths` |
 | canary | `options.canaryDeploymentEnabled` |
-| coding agent skill | phase `options.skillNames` |
-| coding agent prompts | phase `options.additionalPrompts` |
 
 > ⚠ **`ignoreWebTierConfig`** is the transmitted key (confirmed in live payloads, and in source:
 > field factory `cloudModelFields.ts:203-204` sets `backendName: 'ignoreWebTierConfig'`; wire type
@@ -97,13 +122,12 @@ This applies to every code type. To turn any deploy body below into code-quality
 
 ### Enum wire values
 
-- `type`: `CI_CD`, `FRONT_END`, `WEB_TIER`, `CONFIG`, `CODING_AGENT`
-- `trigger`: `MANUAL`, `ON_COMMIT`, `SCHEDULE`, `ON_PR`
+- `type`: `CI_CD`, `FRONT_END`, `WEB_TIER`, `CONFIG`
+- `trigger`: `MANUAL`, `ON_COMMIT`, `ON_PR`, `SCHEDULE`, `PUSH_UPGRADES`, `ROLLBACK`, `RE_EXECUTE`
 - `buildStrategy`: `FULL_BUILD`, `SMART_BUILD`
 - `importantMetricsFailureBehavior`: `PAUSE`, `FAIL`, `CONTINUE`, `""`
-- phase `type`: `BUILD`, `DEPLOY`, `DEPLOY_EDS_PUBLISH`, `CODING_AGENT`
+- phase `type`: `BUILD`, `DEPLOY`
 - `environmentType` (lowercase): `dev`, `stage`, `prod`
-- coding agent skill: `lts-transpiler`, `code-coverage`, `code-transpiler`
 
 ## Body templates by type
 
@@ -225,33 +249,8 @@ No `buildStrategy`, no top-level `options`. BUILD has `options.codeLocation` (`/
 }
 ```
 
-### Edge / EDS  ⚠ UNVERIFIED — no captured UI payload
-
-Derived from `getEdgeValuesForPayload` (`utils.js:664-696`). Confirm against a live capture before relying on it.
-```json
-{
-  "name": "...", "trigger": "MANUAL", "buildStrategy": "FULL_BUILD", "type": "CONFIG",
-  "phases": [
-    { "type": "BUILD", "repositoryId": "...", "branch": "...",
-      "options": { "codeLocation": "/" } },
-    { "type": "DEPLOY_EDS_PUBLISH", "steps": [ { "name": "deploy", "options": {} } ] }
-  ]
-}
-```
-
-### Coding Agent  ⚠ UNVERIFIED — no captured UI payload
-
-From cm-hub test fixtures. No `importantMetricsFailureBehavior`, no BUILD phase. Confirm against a live capture before relying on it.
-```json
-{
-  "name": "...", "trigger": "MANUAL", "type": "CODING_AGENT",
-  "phases": [
-    { "name": "CODING_AGENT", "type": "CODING_AGENT",
-      "repositoryId": "...", "branch": "...",
-      "options": { "skillNames": "lts-transpiler", "additionalPrompts": "" } }
-  ]
-}
-```
+> **Edge Delivery (EDS) and Coding Agent pipelines are not covered** by this reference pending a
+> verified contract. Do not construct them from here.
 
 ## Usage
 

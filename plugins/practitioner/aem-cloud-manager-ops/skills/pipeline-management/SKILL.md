@@ -83,38 +83,83 @@ reference for the full field-placement rules).
 **CS only.** Do NOT build AMS bodies or AMS-only fields (`managed`/`cse`, dispatcher configs,
 `loadTest`/`assetsTest` weights, `assetCollectionId`, `skipDetachingDispatchers`, PREPROD).
 
-**The core model — code-quality vs deploy is about phases, not type:**
-- **Code quality** = a single `BUILD` phase, **no `DEPLOY` phase**. Server resolves `buildTarget=CODE_QUALITY`.
-- **Deploy** = `BUILD` + `DEPLOY` phase(s). Allowed: a single non-prod env (e.g. `dev`), or `stage` → `prod` **in that order**. Two arbitrary envs are rejected.
+**Supported pipeline types** (this skill covers these four CS types):
+
+| User intent | `type` to send | BUILD `codeLocation`? | `buildStrategy`? |
+|---|---|---|---|
+| Full-stack code | `CI_CD` | no | yes (`SMART_BUILD`/`FULL_BUILD`) |
+| Front-end code | `FRONT_END` | yes (required) | no |
+| Web-tier config | `WEB_TIER` | yes (required) | no |
+| Config pipeline | `CONFIG` | yes (defaults `/config`) | no |
+
+> **Not handled here:** Edge Delivery (EDS) and Coding Agent pipelines — excluded pending a verified
+> contract. If the user asks for one, say it isn't supported yet rather than guessing a body.
+> Never send the internal-only types `SCALE_UP`, `CODE_GENERATOR`, `SERVICE_PACK` — the server
+> creates those itself; they are not valid for this POST.
+
+**The core model — prod / non-prod / code-quality is structural, not a type. The server derives
+the `buildTarget` from the phases you send:**
+- **Code quality** = a single `BUILD` phase, **no `DEPLOY` phase**.
+- **Non-prod deploy** = `BUILD` + exactly **one** `DEPLOY` phase (a dev/stage env). Env type derives the target.
+- **Production** = `BUILD` + a `stage` `DEPLOY` **then** a `prod` `DEPLOY` (stage must precede prod).
 - To make any deploy body below code-quality, drop the `DEPLOY` phase(s) and keep `BUILD`.
+
+**Server auto-injects — do NOT send these:** the server prepends a `VALIDATE` phase and (for
+Skyline CI_CD) a `BUILD_IMAGE` phase, and fills in each phase's mandatory step actions. Send only
+the BUILD/DEPLOY phases below; the server completes the rest. Unknown/disallowed steps are dropped
+or rejected.
 
 **Field-placement rules (do NOT deviate — these come from live payloads):**
 - `buildStrategy` (`SMART_BUILD`/`FULL_BUILD`) — **CI_CD only.** Never send on WEB_TIER/CONFIG/FRONT_END.
 - top-level `options.ignoreWebTierConfig` — **only CI_CD that has a DEPLOY phase.** Build-only CI_CD omits it. ⚠ exact key, NOT `ignoreWebTierConfiguration`.
-- BUILD `options.codeLocation` (UI sends `/`) — **WEB_TIER / CONFIG / FRONT_END only.** Never on CI_CD BUILD.
+- BUILD `options.codeLocation` — **FRONT_END / WEB_TIER / CONFIG only** (must start with `/`, ≤1000 chars; UI sends `/`; CONFIG defaults to `/config`). Never on CI_CD BUILD.
 - `contentAudit` stage step — **CI_CD stage only.**
 - stage test steps (`loadTest, productTest, uiTest, functionalTest, deploy`) — CI_CD, WEB_TIER, FRONT_END. **CONFIG stage = `deploy` only.**
 - prod DEPLOY steps — **`deploy` only.** `approval` / `schedule` / `canary` are opt-in; add only when the user explicitly asks.
 - `environmentType` — **lowercase** `dev`/`stage`/`prod`; optional (server derives it from `environmentId`). Include to match the UI.
 - DEPLOY phase `name` = `DEPLOY_<environmentId>` for stage/prod; omit for the single dev deploy. Optional.
 
+**Required fields — always vs conditional:**
+
+| Scope | Required | Notes |
+|---|---|---|
+| Always | `name` (1–64 chars), `type`, ≥1 `phase`, each `phase.type` | `name` blank → server names prod CI_CD "Production Pipeline" |
+| `BUILD` phase | `repositoryId`, `branch` | repo must be **in-program and READY**; branch defaults `master` if omitted |
+| `BUILD` for FRONT_END/WEB_TIER/CONFIG | `options.codeLocation` | starts `/`; CONFIG defaults `/config` |
+| `DEPLOY` phase | `environmentId` | env must be **in-program, functional, and NOT an RDE** |
+| `trigger=SCHEDULE` | `triggerSchedule` (cron) | only when scheduling |
+
+**Trigger values:** `MANUAL` (default) | `ON_COMMIT` | `ON_PR` | `SCHEDULE` | `PUSH_UPGRADES` | `ROLLBACK` | `RE_EXECUTE`.
+
+**Cross-field rules (server-enforced — validate before sending to avoid a 400):**
+- Deploy phases: **STAGE must precede PROD**; allowed env shapes are **≤1 deploy env** *or* exactly the **{stage, prod}** pair. Two arbitrary envs are rejected.
+- `ON_COMMIT` is rejected for prod/preprod targets; `ON_PR` is rejected for STANDARD (non-GitHub) repositories.
+- A deploy env already claimed by another pipeline of the same build target is rejected.
+
+**Resolving input values** (use these endpoints / sibling skills — do not invent ids):
+- **Repositories:** `api_request(service="cm", path="api/program/{programId}/repositories", method="GET")` — offer only repos with `status === READY`.
+- **Branches (repo-scoped — fetch only after a repo is chosen):** `api_request(service="cm", path="api/program/{programId}/repository/{repositoryId}/branches", method="GET")`. The branch list is meaningless until `repositoryId` is known; this is the repo→branch dependency.
+- **Environments:** `api_request(service="cm", path="api/program/{programId}/environments", method="GET")` — pick eligible non-RDE envs; or defer to the environment-management skill. Use `dev`/`stage` envs for non-prod, the `prod` env for production.
+- **Program:** if `programId` is unknown, resolve via program-management first.
+
 **Inputs to collect** (ask only for what the chosen shape needs):
 
 | Input | Needed for | Notes |
 |---|---|---|
 | `programId` | all | Resolve the program first (ask if not given) |
-| `name` | all | Pipeline name |
-| code type | all | `CI_CD` \| `WEB_TIER` \| `CONFIG` \| `FRONT_END` (+ unverified Edge/EDS, Coding Agent) |
-| code-quality or deploy | all | Determines whether DEPLOY phases are added |
-| `repositoryId` | all | Git repo id (use program-management/cloud-manager-api to look up if unknown) |
-| `branch` | all | Git branch |
+| `name` | all | Pipeline name (1–64 chars) |
+| code type | all | `CI_CD` \| `WEB_TIER` \| `CONFIG` \| `FRONT_END` |
+| code-quality / non-prod deploy / production | all | Determines whether/which DEPLOY phases are added |
+| `repositoryId` | all | Must be in-program + READY (resolve via repositories endpoint) |
+| `branch` | all | Resolve from the repo's branches (defaults `master`) |
 | `codeLocation` | WEB_TIER/CONFIG/FRONT_END build | UI sends `/`; CONFIG defaults to `/config` if omitted |
-| `stageEnvironmentId` | stage→prod deploy | STAGE env id |
-| `prodEnvironmentId` | stage→prod deploy | PRODUCTION env id |
-| `environmentId` | single-env deploy | target non-prod env id |
+| `stageEnvironmentId` | production | STAGE env id (non-RDE, functional) |
+| `prodEnvironmentId` | production | PROD env id (non-RDE, functional) |
+| `environmentId` | single-env deploy | target non-prod env id (non-RDE, functional) |
 | `buildStrategy` | CI_CD | `SMART_BUILD` (default for dev/code-quality) \| `FULL_BUILD` |
 | `trigger` | all | default `MANUAL` |
-| `importantMetricsFailureBehavior` | all except Coding Agent | default `PAUSE` |
+| `triggerSchedule` | trigger=SCHEDULE | cron expression |
+| `importantMetricsFailureBehavior` | all | default `PAUSE` |
 
 **Defaults:** `trigger` → `MANUAL`; `importantMetricsFailureBehavior` → `PAUSE`. Do NOT add
 `approval`, `schedule`, `canaryDeploymentEnabled`, or `contentAudit` unless requested — except
@@ -195,35 +240,14 @@ CONFIG — deploy stage → prod (stage = `deploy` only, no test steps):
 }
 ```
 
-Edge / EDS — ⚠ **UNVERIFIED**, no captured payload. Tell the user before POSTing:
-```json
-{
-  "name": "...", "trigger": "MANUAL", "buildStrategy": "FULL_BUILD", "type": "CONFIG",
-  "phases": [
-    { "type": "BUILD", "repositoryId": "...", "branch": "...", "options": { "codeLocation": "/" } },
-    { "type": "DEPLOY_EDS_PUBLISH", "steps": [ {"name":"deploy","options":{}} ] }
-  ]
-}
-```
-
-Coding Agent — ⚠ **UNVERIFIED**, no captured payload (no `importantMetricsFailureBehavior`, no BUILD phase). Tell the user before POSTing:
-```json
-{
-  "name": "...", "trigger": "MANUAL", "type": "CODING_AGENT",
-  "phases": [
-    { "name": "CODING_AGENT", "type": "CODING_AGENT", "repositoryId": "...", "branch": "...",
-      "options": { "skillNames": "lts-transpiler", "additionalPrompts": "" } }
-  ]
-}
-```
-
 **Validation (before sending — refuse and ask if any required input is missing):**
-- All: `name`, `branch`, `programId`, `repositoryId`, code type.
-- Non-CI_CD (WEB_TIER/CONFIG/FRONT_END): `codeLocation` on BUILD.
-- Deploy to single env: `environmentId`.
-- Deploy stage → prod: `stageEnvironmentId` AND `prodEnvironmentId` (and prod must follow stage).
+- All: `name` (1–64 chars), `programId`, `repositoryId` (in-program + READY), `branch`, code type.
+- FRONT_END/WEB_TIER/CONFIG: `codeLocation` on BUILD.
+- Non-prod deploy (single env): `environmentId` (in-program, functional, not RDE).
+- Production: `stageEnvironmentId` AND `prodEnvironmentId` (both non-RDE/functional; stage precedes prod).
 - Code quality: no env ids needed (BUILD only).
-- Coding Agent (unverified): `repositoryId`, `branch`, `skill`.
+- `trigger=SCHEDULE`: `triggerSchedule` (cron).
+- Reject up front if the trigger/env combination violates a cross-field rule above (e.g. `ON_COMMIT` to prod).
 
 **Send:**
 1. Build the body, then `api_request(service="cm", path="api/program/{programId}/pipelines", method="POST", body='...')`.
