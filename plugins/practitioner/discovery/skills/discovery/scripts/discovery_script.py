@@ -1,5 +1,6 @@
 import json
 import sys
+from urllib.parse import urlparse
 
 
 TARGET_SOLUTIONS = {
@@ -10,10 +11,23 @@ TARGET_SOLUTIONS = {
 }
 
 
-def _repo_info(primary_resource):
-    repo_id = primary_resource.get("repo:repositoryId", "")
-    if repo_id and not repo_id.startswith("https://"):
+def _normalize_repo_id(repo_id):
+    repo_id = str(repo_id or "").strip().rstrip("/")
+    if repo_id and "://" not in repo_id:
         repo_id = f"https://{repo_id}"
+    return repo_id
+
+
+def _author_host(repo_id):
+    parsed = urlparse(repo_id)
+    if parsed.netloc:
+        return parsed.netloc
+    return repo_id.removeprefix("https://").removeprefix("http://").rstrip("/")
+
+
+def _repo_info(primary_resource):
+    repo_id = _normalize_repo_id(primary_resource.get("repo:repositoryId", ""))
+    author_host = _author_host(repo_id)
 
     title = (
         primary_resource.get("dc:title", {})
@@ -23,7 +37,8 @@ def _repo_info(primary_resource):
 
     return {
         "id": repo_id,
-        "title": title or repo_id,
+        "title": title or author_host,
+        "authorHost": author_host,
     }
 
 
@@ -69,5 +84,12 @@ def _discover_repositories(ims_org_id):
     return primary_repos or secondary_repos
 
 
-ims_org_id = sys.argv[1] if len(sys.argv) > 1 else ""
-print(json.dumps(_discover_repositories(ims_org_id)))
+def main(argv=None):
+    argv = sys.argv[1:] if argv is None else argv
+    ims_org_id = argv[0] if argv else ""
+    print(json.dumps(_discover_repositories(ims_org_id)))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

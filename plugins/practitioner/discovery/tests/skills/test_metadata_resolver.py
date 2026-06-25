@@ -124,6 +124,29 @@ class MetadataResolverTests(unittest.TestCase):
         self.assertNotIn("match_query", schema_params)
         self.assertEqual(searchable_params, {})
 
+    def test_normalizes_scheme_less_author_host_for_setup_requests(self):
+        calls = []
+
+        def fake_api_request(service, path, method):
+            calls.append(path)
+            if "querybuilder" in path:
+                return {"status_code": 200, "error": None, "body": {"hits": []}}
+            if "metadataschemas" in path:
+                return {"status_code": 200, "error": None, "body": {"properties": {}}}
+            if "searchableproperties" in path:
+                return {"status_code": 200, "error": None, "body": {"file": {}}}
+            self.fail(f"unexpected path: {path}")
+
+        module = load_module(fake_api_request)
+
+        result = module.resolve_metadata("author.example.com", "campaign assets")
+
+        self.assertTrue(result["success"])
+        self.assertTrue(calls)
+        self.assertTrue(
+            all(path.startswith("https://author.example.com/") for path in calls)
+        )
+
     def test_setup_requests_run_in_parallel(self):
         barrier = threading.Barrier(3)
 

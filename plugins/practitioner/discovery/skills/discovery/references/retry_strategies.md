@@ -50,7 +50,7 @@ Example — original had `{"term": {"assetMetadata.<resolvedCustomField>": ["<us
 ```text
 api_request(
     service="aem",
-    path="<AEM author URL>/adobe/assets/search?allowUnsafeSearch=true",
+    path="https://<author-host>/adobe/assets/search?allowUnsafeSearch=true",
     method="POST",
     body={
         "query": [
@@ -135,7 +135,7 @@ Example single-tag drop:
 ```text
 api_request(
     service="aem",
-    path="<AEM author URL>/adobe/assets/search?allowUnsafeSearch=true",
+    path="https://<author-host>/adobe/assets/search?allowUnsafeSearch=true",
     method="POST",
     body={
         "query": [
@@ -179,7 +179,7 @@ Example — inferred filters replaced by the original theme while explicit path/
 ```text
 api_request(
     service="aem",
-    path="<AEM author URL>/adobe/assets/search?allowUnsafeSearch=true",
+    path="https://<author-host>/adobe/assets/search?allowUnsafeSearch=true",
     method="POST",
     body={
         "query": [

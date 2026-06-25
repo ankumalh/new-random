@@ -41,6 +41,23 @@ class ThumbnailResolverTests(unittest.TestCase):
         )
         self.assertEqual(parsed.params, "api=block_download")
 
+    def test_builds_block_download_path_from_scheme_less_author_host(self):
+        module = load_module()
+
+        path = module.build_thumbnail_fetch_path(
+            "author.example.com",
+            "/content/dam/folder/file.jpg",
+        )
+
+        parsed = urlparse(path)
+        self.assertEqual(parsed.scheme, "https")
+        self.assertEqual(parsed.netloc, "author.example.com")
+        self.assertEqual(
+            parsed.path,
+            "/adobe/repository/content/dam/folder/file.jpg"
+            "/jcr:content/renditions/cq5dam.thumbnail.319.319.png",
+        )
+
     def test_fetches_multiple_paths_in_parallel(self):
         barrier = threading.Barrier(2)
 

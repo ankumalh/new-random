@@ -60,10 +60,13 @@ which author repositories the user can access before any AEM author API call:
 
    `python3 /.ao/skills/discovery/scripts/discovery_script.py <IMS_ORG_ID>`
 
-3. The script prints a JSON list of `{id, title}` author repositories. Then:
+3. The script prints a JSON list of `{id, title, authorHost}` author repositories. Then:
    - 0 results: tell the user no AEM author repositories are available for their org.
    - 1 result: use its `id` as the AEM author URL.
    - More than 1 result: ask the user to pick one with `ask_user_question`.
+     Build each choice with the repository `title` as the visible label and
+     `authorHost` as the description. When the user picks a repository, use
+     that repository's original `id` as the AEM author URL.
    - An object with `error`: report the discovery service error and status.
 
 The command must stay a simple Python invocation. Do not add shell operators
@@ -90,6 +93,12 @@ If an AEM author URL is missing, resolve it using the "Resolving the AEM author
 repository" section before any AEM author API call. Do not guess or use a
 default host.
 
+Normalize the selected author URL before every resolver command and every
+`api_request` path: if the user or discovery result provides only a host, prepend
+`https://`; remove only trailing `/` characters. Use that normalized HTTPS
+author origin consistently for Phase 2, the final asset search, retries, and
+thumbnail fallback.
+
 Do not ask for clarification merely because the user's wording sounds like a conversational follow-up ("yes", "yeah", "let's go with", "that one") when the turn itself includes an AEM author URL and enough asset-search terms to build a query. Treat the explicit terms in the current turn as the search request and proceed.
 
 Also classify the query's **nature**: does it contain identifiers, SKUs, product codes, or number-heavy strings with `-`, `_`, `:` delimiters (e.g., "asset ABC-12345", "SKU 789-XYZ")? If yes, flag the query as **identifier-heavy** — Phase 4 will use `FULLTEXT` mode instead of `HYBRID`, because semantic search tokenizes at those delimiters and produces poor results for ID/number lookups.
@@ -99,7 +108,7 @@ Also classify the query's **nature**: does it contain identifiers, SKUs, product
 Run the metadata resolver script before reading the asset references:
 
 ```text
-python3 /.ao/skills/discovery/scripts/metadata_resolver.py <AEM author URL> --query "<current user request>"
+python3 /.ao/skills/discovery/scripts/metadata_resolver.py https://<author-host> --query "<current user request>"
 ```
 
 The command must stay a simple Python invocation. Do not add shell operators such as `|`, `&&`, `;`, `>`, or `<`, because those prevent `bash` from routing the command through Programmatic Tool Calling.
@@ -168,7 +177,7 @@ Before making the final asset call, check the body:
 ```text
 api_request(
     service="aem",
-    path="<AEM author URL>/adobe/assets/search?allowUnsafeSearch=true",
+    path="https://<author-host>/adobe/assets/search?allowUnsafeSearch=true",
     method="POST",
     body={
         "query": [
@@ -261,7 +270,7 @@ To get the inline thumbnail for an asset, in order:
 
 1. **`_render.thumbnailUrl` is non-null** — embed it directly: `![<title>](<thumbnailUrl>)`. No API call (approved delivery images and approved video posters).
 2. **else `repositoryMetadata.repo:path` is present** — collect up to 10 displayed asset paths that need fallback thumbnails and call the thumbnail resolver once:
-   `python3 /.ao/skills/discovery/scripts/thumbnail_resolver.py <AEM author URL> --paths '<json array of repo:path values>'`. The command must stay a simple Python invocation. Do not add shell operators such as `|`, `&&`, `;`, `>`, or `<`, because those prevent `bash` from routing the command through Programmatic Tool Calling. The script returns JSON with `thumbnails` as `[path, href]` pairs and `errors` as `[path, message]` pairs. Embed the returned `href` matched by path: `![<title>](<href>)`. This applies to every asset type — images, videos (`.mov`/`.mp4`), and PDFs all have a `cq5dam.thumbnail.319.319.png` rendition here. Do NOT skip the script because the asset is a video or a PDF. For assets beyond 10 with no `thumbnailUrl`, omit the image and note the type.
+   `python3 /.ao/skills/discovery/scripts/thumbnail_resolver.py https://<author-host> --paths '<json array of repo:path values>'`. The command must stay a simple Python invocation. Do not add shell operators such as `|`, `&&`, `;`, `>`, or `<`, because those prevent `bash` from routing the command through Programmatic Tool Calling. The script returns JSON with `thumbnails` as `[path, href]` pairs and `errors` as `[path, message]` pairs. Embed the returned `href` matched by path: `![<title>](<href>)`. This applies to every asset type — images, videos (`.mov`/`.mp4`), and PDFs all have a `cq5dam.thumbnail.319.319.png` rendition here. Do NOT skip the script because the asset is a video or a PDF. For assets beyond 10 with no `thumbnailUrl`, omit the image and note the type.
 3. **else** (both `thumbnailUrl` and `repo:path` are unavailable — e.g. folders, or assets with no path) — no thumbnail; note the type word (`folder`, `document`).
 
 For a download link (e.g. follow-up "download #2"), mint it from `_render.originalRenditionFetch` the same way and render it as `download link`.
@@ -300,5 +309,6 @@ Omit the suggestions block when the reference file's no-grounded-entity rule app
 ## Runtime AEM Server Selection
 
 - Keep `service` as `aem` for every AEM API call.
-- Pass the full AEM URL in `path` by combining the author URL with the API endpoint path.
+- Normalize a bare author host to `https://<host>` before composing any path.
+- Pass the full AEM URL in `path` by combining the normalized author URL with the API endpoint path.
 - If the provided host is outside the allowed domains for `aem`, explain that it is not allowed and ask for an allowed AEM host.

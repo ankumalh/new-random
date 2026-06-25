@@ -19,8 +19,15 @@ def parse_json_value(value: Any) -> Any:
     return value
 
 
+def normalize_aem_author_url(aem_author_url: str) -> str:
+    author_url = aem_author_url.strip()
+    if author_url and "://" not in author_url:
+        author_url = f"https://{author_url}"
+    return author_url.rstrip("/")
+
+
 def build_thumbnail_fetch_path(aem_author_url: str, dam_path: str) -> str:
-    base_url = aem_author_url.rstrip("/")
+    base_url = normalize_aem_author_url(aem_author_url)
     encoded_path = quote(dam_path, safe="/")
     return (
         f"{base_url}/adobe/repository{encoded_path}"

@@ -198,6 +198,13 @@ def parse_json_value(value: Any) -> Any:
     return value
 
 
+def normalize_aem_author_url(aem_author_url: str) -> str:
+    author_url = aem_author_url.strip()
+    if author_url and "://" not in author_url:
+        author_url = f"https://{author_url}"
+    return author_url.rstrip("/")
+
+
 def normalize(text: str) -> str:
     text = re.sub(r"(?<=[a-z])(?=[A-Z][a-z])", " ", text)
     text = re.sub(r"(?<=[A-Z])(?=[A-Z][a-z])", " ", text)
@@ -620,7 +627,7 @@ def call_apis_parallel(
 
 
 def resolve_metadata(aem_author_url: str, query: str) -> dict[str, Any]:
-    base_url = aem_author_url.rstrip("/")
+    base_url = normalize_aem_author_url(aem_author_url)
     cleaned = clean_query(query)
     tag_path = (
         f"{base_url}/bin/querybuilder.json"
