@@ -1,39 +1,51 @@
-# My Team Extensions
+# AEM AIA Extensions
 
-AO (Agent Orchestrator) plugin extensions for My Team's product domain. Built on the [AO Harness](https://github.com/Adobe-Experience-Platform/agent-platform) plugin architecture.
+AO (Agent Orchestrator) plugin extensions for Adobe Experience Manager (AEM). These plugins let agents operate and troubleshoot AEM Cloud Manager and AEM Cloud Service through their public APIs. Built on the [AO Harness](https://github.com/Adobe-Experience-Platform/agent-platform) plugin architecture.
 
 > **New to AO?** Follow the [Getting Started guide](https://aep-ao.pages.adobeitc.com/) to set up your environment and learn how to develop plugin skills on AO.
 
-## Quick Start
+## Plugins
 
-1. **Fork this template** and rename the repo to `<your-team>-extensions`
-2. **Rename the example plugins** to match your domain (see [Customization](#customization) below)
-3. **Add your skills** following the patterns in the example plugins
-4. **Register skills** in a manifest to deploy them with the AO Harness
+This repo ships two kinds of plugins: **system** plugins provide API reference docs consumed by other plugins, and **practitioner** plugins implement the user-facing workflows.
+
+| Plugin | Type | What it does |
+|--------|------|--------------|
+| [`cloud-manager-api`](plugins/system/cloud-manager-api) | system | Adobe Cloud Manager API reference — programs, pipelines, executions, environments, repositories, branches |
+| [`update-profile-api`](plugins/system/update-profile-api) | system | Update Profile API reference — quiet hours, update-free periods, update history, pauses, status, alerts, and code-freeze periods |
+| [`aem-cloud-manager-ops`](plugins/practitioner/aem-cloud-manager-ops) | practitioner | Manage Cloud Manager programs, pipelines, and environments — list, inspect, trigger, configure, and troubleshoot via the CM API |
+| [`aem-release-management`](plugins/practitioner/aem-release-management) | practitioner | Manage Cloud Manager release/update preferences — quiet hours and update-free periods, with code-freeze visibility |
+| [`experience-replication`](plugins/practitioner/experience-replication) | practitioner | Troubleshoot AEM Cloud Service replication and content distribution — failures, queue/agent status, distribution health, and environment access |
+| [`aem-pipeline-troubleshooter`](plugins/practitioner/aem-pipeline-troubleshooter) | practitioner | Diagnose failed Cloud Manager pipelines using logs and source code; propose code fixes and open a PR on approval |
+
+Practitioner plugins depend on system plugins for API reference: `aem-cloud-manager-ops` → `cloud-manager-api`, `aem-release-management` → `update-profile-api`, and `aem-pipeline-troubleshooter` → `cloud-manager-api`.
 
 ## Repository Layout
 
 ```
-my-team-extensions/
+aem-aia-extensions/
   .claude-plugin/
     marketplace.json            # Master catalog of all plugins in this repo
   plugins/
-    system/                     # Foundational service plugins (API docs, data access, shared tools)
-      my-data-service/
+    system/                     # Foundational service plugins (API reference docs)
+      cloud-manager-api/
+      update-profile-api/
         .claude-plugin/
           plugin.json           # Plugin manifest: name, description, version
         skills/
-          my-data-service/
+          <skill-name>/
             SKILL.md            # Skill definition (YAML frontmatter + Markdown body)
             references/         # API docs and domain reference material
             evals/
               evals.json        # Behavioral test cases
-    practitioner/               # Domain workflow plugins (multi-step processes, user-facing)
-      my-workflow/
+    practitioner/               # Domain workflow plugins (multi-step, user-facing)
+      aem-cloud-manager-ops/
+      aem-release-management/
+      experience-replication/
+      aem-pipeline-troubleshooter/
         .claude-plugin/
           plugin.json           # Plugin manifest with dependencies on system plugins
         skills/
-          my-workflow/
+          <skill-name>/
             SKILL.md            # Skill definition
             references/         # Domain guides
             scripts/            # Python CLI tools (JSON output to stdout)
@@ -41,8 +53,6 @@ my-team-extensions/
             prompts/            # LLM prompt templates
             evals/
               evals.json        # Behavioral test cases
-        .mcp.json               # Optional MCP server configuration
-        CLAUDE.md               # Developer guidance for Claude Code
   docs/
     raw-requirements/           # PRDs, use cases, customer workflows
   tests/                        # End-to-end and integration tests
@@ -142,17 +152,17 @@ Add skill sources in your manifest YAML:
 ```yaml
 skills:
   sources:
-    - name: my-data-service
-      source: path/to/my-team-extensions/plugins/system/my-data-service/skills/my-data-service
-    - name: my-workflow
-      source: path/to/my-team-extensions/plugins/practitioner/my-workflow/skills/my-workflow
+    - name: cloud-manager-api
+      source: path/to/aem-aia-extensions/plugins/system/cloud-manager-api/skills/cloud-manager-api
+    - name: program-management
+      source: path/to/aem-aia-extensions/plugins/practitioner/aem-cloud-manager-ops/skills/program-management
 ```
 
 ### Claude Code
 
 ```sh
-/plugin marketplace add my-org/my-team-extensions
-/plugin install my-workflow@my-team-extensions
+/plugin marketplace add Adobe-AEM-Foundation/aem-aia-extensions
+/plugin install aem-cloud-manager-ops@aem-aia-extensions
 ```
 
 To auto-register for a project, add to `.claude/settings.json`:
@@ -160,28 +170,23 @@ To auto-register for a project, add to `.claude/settings.json`:
 ```json
 {
   "extraKnownMarketplaces": {
-    "my-team-extensions": {
+    "aem-aia-extensions": {
       "source": {
         "source": "github",
-        "repo": "my-org/my-team-extensions"
+        "repo": "Adobe-AEM-Foundation/aem-aia-extensions"
       }
     }
   }
 }
 ```
 
-## Customization
+## Adding a Plugin
 
-When forking this template for your team:
-
-1. **Rename the repo** to `<your-team>-extensions`
-2. **Update `.claude-plugin/marketplace.json`**:
-   - Change `name` to your repo name
-   - Change `owner.name` to your team name
-   - Replace the example plugins with your own
-3. **Rename or replace the example plugins** under `plugins/system/` and `plugins/practitioner/`
-4. **Update each `plugin.json`** with your plugin's name, description, and version
-5. **Write your SKILL.md files** following the frontmatter format and workflow patterns shown in the examples
+1. Decide the type: a **system** plugin (API reference) under `plugins/system/`, or a **practitioner** plugin (workflow) under `plugins/practitioner/`.
+2. Create `<plugin>/.claude-plugin/plugin.json` with `name`, `description`, `version`, and (for practitioner plugins) `dependencies.system`.
+3. Add one or more skills under `skills/<skill-name>/SKILL.md` following the frontmatter format above.
+4. Register the plugin in `.claude-plugin/marketplace.json`.
+5. Add `evals/evals.json` to each skill and run the evaluator before considering it ready.
 
 ## Experimental Skills Policy
 

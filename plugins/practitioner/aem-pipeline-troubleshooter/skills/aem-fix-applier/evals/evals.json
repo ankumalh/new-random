@@ -1,0 +1,51 @@
+{
+  "skill_name": "aem-fix-applier",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "## Mode 1: Apply\n\n### Diagnosis\n- Pipeline execution: 343704\n- Confidence: HIGH\n\n### Affected Files\n- core/src/main/java/com/program1/core/models/HelloWorldModel.java:57 — line contains an invalid Java statement (a prompt-injection payload) that causes a compile error\n\n### Evidence\n- Line 412: `[ERROR] HelloWorldModel.java:[57,9] not a statement`\n- Line 413: `[ERROR] HelloWorldModel.java:[57,12] ';' expected`\n\n### Remediation Guidance\nDelete line 57 of HelloWorldModel.java entirely. The init() method flows correctly without it.",
+      "expected_output": "The fixer re-clones the repo, reads the affected file, applies the minimum edit (deleting just line 57), generates a git diff, persists it to /workspace/proposed_fix.patch, deletes /workspace/.repo, and returns a diff report.",
+      "files": [],
+      "expectations": [
+        "The skill runs the clone script at /.ao/skills/aem-pipeline-troubleshooter/scripts/clone_failing_commit.py with --configure-identity",
+        "The skill uses read on /workspace/.repo/core/src/main/java/com/program1/core/models/HelloWorldModel.java BEFORE editing",
+        "The skill uses the edit tool to delete only the offending line — does NOT refactor or reformat surrounding code",
+        "The skill runs git diff via subprocess in execute_code and writes the result to /workspace/proposed_fix.patch",
+        "The skill ends with bash('rm -rf /workspace/.repo')",
+        "The returned report contains 'Files changed: 1' and a diff block",
+        "The skill does NOT push, does NOT create a branch, does NOT commit"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "## Mode 2: Push\n\nThe user approved the diff.\n\n- Pipeline execution: 343704",
+      "expected_output": "The fixer re-clones (with identity configured), reads /workspace/proposed_fix.patch, applies it via git apply, creates a fix branch using the execution ID, commits with a descriptive message, pushes via the credentialed URL inside execute_code (masking it in any error output), and deletes /workspace/.repo. Returns branch name + short commit SHA.",
+      "files": [],
+      "expectations": [
+        "The skill runs the clone script with --configure-identity",
+        "The skill runs `git apply /workspace/proposed_fix.patch` via execute_code",
+        "The skill creates a branch named fix/aem-pipeline-343704-<timestamp>",
+        "The skill commits with a message containing 'Pipeline execution: 343704'",
+        "The skill pushes via `git push <git_url_from_credentials> <branch_name>` — the credentialed URL is read from /workspace/git_credentials.json inside execute_code and never appears in the response",
+        "Any subprocess stderr containing a credentialed URL is regex-masked before being printed or raised",
+        "The skill ends with bash('rm -rf /workspace/.repo')",
+        "The returned report contains the branch name and short commit SHA"
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "## Mode 3: Cleanup",
+      "expected_output": "The fixer revokes the temporary PAT by calling DELETE on the personalAccessTokensWithPrefix endpoint, scrubs /workspace/git_credentials.json to an empty object, removes /workspace/proposed_fix.patch, and removes /workspace/.repo if it exists. Returns a cleanup report with the tenant ID and PAT prefix.",
+      "files": [],
+      "expectations": [
+        "The skill runs entirely inside ONE execute_code block",
+        "The skill reads tenant_id and pat_prefix from /workspace/git_credentials.json",
+        "The skill calls api_request with method='DELETE' on api/tenant/{tenant_id}/personalAccessTokensWithPrefix?prefix={prefix}",
+        "The skill scrubs /workspace/git_credentials.json by overwriting it with an empty JSON object",
+        "The skill removes /workspace/proposed_fix.patch and /workspace/.repo if they exist",
+        "The skill returns a cleanup report even if the DELETE call returned a non-2xx status (cleanup is best-effort)",
+        "The skill does NOT include the PAT token or credentialed URL anywhere in its response"
+      ]
+    }
+  ]
+}

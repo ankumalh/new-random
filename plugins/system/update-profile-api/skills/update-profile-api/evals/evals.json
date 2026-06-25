@@ -1,0 +1,41 @@
+{
+  "skill_name": "update-profile-api",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "How do I read the quiet hours configured for program 12345?",
+      "expected_output": "The skill reads the service overview, identifies the getMCPQuietHours endpoint, and shows the exact api_request call (GET mcp/programs/12345/updates/preferences/quiet-hours).",
+      "files": [],
+      "expectations": [
+        "The skill reads references/update_profile_mcp/_service.md or getmcpquiethours.md to find the endpoint",
+        "The skill identifies GET mcp/programs/{cmProgramId}/updates/preferences/quiet-hours as the correct endpoint",
+        "The skill presents an api_request example with service='update_profile', a path with no leading slash, and method='GET'",
+        "The skill does NOT include the auto-injected headers (Authorization, x-api-key, x-gw-ims-org-id) in the example"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "I want to fetch the program update history for program 12345, most recent first. What endpoint and parameters do I use?",
+      "expected_output": "The skill identifies getMCPUpdateHistory, shows the paged query parameters, and warns that rows are nested under _embedded.updateHistoryList rather than a plain _embedded array.",
+      "files": [],
+      "expectations": [
+        "The skill reads references/update_profile_mcp/getmcpupdatehistory.md",
+        "The skill identifies GET mcp/programs/{cmProgramId}/updates/history with page, size, and sort query params",
+        "The skill notes that the response nests rows under _embedded.updateHistoryList with a page object for paging metadata",
+        "The skill does NOT make the api_request itself — only describes how to call it"
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "A user got an error trying to delete an update-free period that is currently active. What happened and what scope does the delete need?",
+      "expected_output": "The skill explains the 409 conflict (a started or finished period cannot be deleted) and that the delete requires the UPDATE_PROFILE_MANAGE scope.",
+      "files": [],
+      "expectations": [
+        "The skill reads references/update_profile_mcp/deletemcpupdatefreeperiod.md",
+        "The skill explains that a 409 is returned when the period has already started or finished and only not-yet-started periods can be deleted",
+        "The skill states the endpoint requires scope UPDATE_PROFILE_MANAGE (mutation), versus APPLICATION_READ for reads",
+        "The skill surfaces the ErrorResponse detail rather than suggesting a retry"
+      ]
+    }
+  ]
+}
