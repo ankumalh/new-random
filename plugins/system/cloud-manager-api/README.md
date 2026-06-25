@@ -1,14 +1,16 @@
 # cloud-manager-api
 
-System plugin providing Adobe Cloud Manager API endpoint documentation (106 endpoints) for use with the `api_request` tool.
+System plugin providing Adobe Cloud Manager API endpoint documentation (106 endpoints from the official spec, plus 1 undocumented endpoint) for use with the `api_request` tool.
 
 Generated from the official Cloud Manager OpenAPI spec:
 - https://raw.githubusercontent.com/AdobeDocs/cloudmanager-api-docs/main/swagger-specs/api.yaml
 
+One endpoint — `createpipeline.md` (Create Pipeline) — is **not** in that spec. It is hand-authored from the Cloud Manager UI behavior and must be preserved across regenerations (see Regenerating).
+
 ## What's included
 
 - `skills/cloud-manager-api/SKILL.md` — usage overview
-- `skills/cloud-manager-api/references/cm/` — per-endpoint docs (`_service.md` + 103 endpoint docs)
+- `skills/cloud-manager-api/references/cm/` — per-endpoint docs (`_service.md` + 104 endpoint docs)
 
 Every endpoint doc contains: method, full path, query/path parameters, request body schema (for POST/PUT/PATCH), an `api_request` usage example, and the success response.
 
@@ -61,3 +63,7 @@ python3 .claude/skills/swagger-to-docs/scripts/build_api_docs.py \
 mv plugins/system/cloud-manager-api/skills/cloud-manager-api/references/<spec-basename> \
    plugins/system/cloud-manager-api/skills/cloud-manager-api/references/cm
 ```
+
+> **Preserve the undocumented endpoint.** Regenerating overwrites `references/cm/` from the spec
+> and will drop `createpipeline.md` (it has no spec entry). Re-add it afterwards (restore the file
+> and its `_service.md` row from git), or generate into a temp dir and merge.
