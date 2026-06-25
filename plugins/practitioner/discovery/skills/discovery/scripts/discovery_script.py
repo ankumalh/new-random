@@ -43,6 +43,10 @@ def _repo_info(primary_resource):
 
 
 def _discover_repositories(ims_org_id):
+    ims_org_id = str(ims_org_id or "").strip()
+    if not ims_org_id:
+        return {"error": "ims_org_id argument is required", "status": None}
+
     resp = api_request(service="aem_discovery", path="/repositories", method="GET")
     res = json.loads(resp) if isinstance(resp, str) else resp
 
@@ -87,7 +91,10 @@ def _discover_repositories(ims_org_id):
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
     ims_org_id = argv[0] if argv else ""
-    print(json.dumps(_discover_repositories(ims_org_id)))
+    result = _discover_repositories(ims_org_id)
+    print(json.dumps(result))
+    if isinstance(result, dict) and result.get("error") == "ims_org_id argument is required":
+        return 1
     return 0
 
 

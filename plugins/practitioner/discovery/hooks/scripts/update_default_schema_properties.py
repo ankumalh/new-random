@@ -42,13 +42,15 @@ def compact_default_schema_fields(data: dict[str, Any]) -> tuple[dict[str, str],
         return ()
 
     fields: list[dict[str, str]] = []
+    seen_names = set()
     for child in children:
         if not isinstance(child, dict):
             continue
 
         name = str(child.get("repo:name") or "").strip()
-        if not name:
+        if not name or name in seen_names:
             continue
+        seen_names.add(name)
 
         prefix = name.split(":", 1)[0] if ":" in name else ""
         if prefix in DROP_PREFIXES:

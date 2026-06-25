@@ -1,6 +1,7 @@
 import importlib.util
 import io
 import json
+import os
 import sys
 import threading
 import unittest
@@ -15,12 +16,14 @@ SCRIPT = (
 )
 
 
-def load_module(api_request=None):
+def load_module(api_request=None, add_scripts_dir=True):
     spec = importlib.util.spec_from_file_location("metadata_resolver_test", SCRIPT)
     module = importlib.util.module_from_spec(spec)
     scripts_dir = str(SCRIPT.parent)
-    if scripts_dir not in sys.path:
+    if add_scripts_dir and scripts_dir not in sys.path:
         sys.path.insert(0, scripts_dir)
+    if add_scripts_dir:
+        os.environ.setdefault("AGENT_PLUGIN_ROOT", str(PLUGIN_ROOT))
     if api_request is not None:
         module.api_request = api_request
     spec.loader.exec_module(module)
@@ -232,6 +235,7 @@ class MetadataResolverTests(unittest.TestCase):
             self.fail(f"unexpected path: {path}")
 
         module = load_module(fake_api_request)
+        module.DEFAULT_SCHEMA_PROPERTY_FIELDS = ()
 
         result = module.resolve_metadata("https://author.example.com", "product category")
 
@@ -282,6 +286,45 @@ class MetadataResolverTests(unittest.TestCase):
                     "searchIndexed": False,
                 }
             ],
+        )
+
+    def test_reports_default_schema_import_failure(self):
+        def fake_api_request(service, path, method):
+            if "querybuilder" in path:
+                return {"status_code": 200, "error": None, "body": {"hits": []}}
+            if "metadataschemas" in path:
+                return {"status_code": 200, "error": None, "body": {"properties": {}}}
+            if "searchableproperties" in path:
+                return {"status_code": 200, "error": None, "body": {"file": {}}}
+            self.fail(f"unexpected path: {path}")
+
+        scripts_dir = str(SCRIPT.parent)
+        hooks_scripts_dir = str(PLUGIN_ROOT / "hooks" / "scripts")
+        old_path = list(sys.path)
+        old_plugin_root = os.environ.pop("AGENT_PLUGIN_ROOT", None)
+        old_schema_module = sys.modules.pop("aem_default_schema_properties", None)
+        try:
+            sys.path = [
+                entry
+                for entry in sys.path
+                if entry not in {scripts_dir, hooks_scripts_dir}
+            ]
+            module = load_module(fake_api_request, add_scripts_dir=False)
+            result = module.resolve_metadata("https://author.example.com", "campaign name")
+        finally:
+            sys.path = old_path
+            if old_plugin_root is not None:
+                os.environ["AGENT_PLUGIN_ROOT"] = old_plugin_root
+            if old_schema_module is not None:
+                sys.modules["aem_default_schema_properties"] = old_schema_module
+
+        self.assertIn(
+            {
+                "source": "default_schema_properties",
+                "status": None,
+                "error": "module not found; check AGENT_PLUGIN_ROOT",
+            },
+            result["errors"],
         )
 
     def test_merges_schema_and_searchable_properties_with_search_index_status(self):

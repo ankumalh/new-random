@@ -11,6 +11,8 @@ import sys
 from typing import Any
 from urllib.parse import quote
 
+_DEFAULT_SCHEMA_IMPORT_FAILED = False
+
 try:
     from aem_default_schema_properties import DEFAULT_SCHEMA_PROPERTY_FIELDS
 except ImportError:
@@ -23,6 +25,7 @@ except ImportError:
         from aem_default_schema_properties import DEFAULT_SCHEMA_PROPERTY_FIELDS
     except ImportError:
         DEFAULT_SCHEMA_PROPERTY_FIELDS = ()
+        _DEFAULT_SCHEMA_IMPORT_FAILED = True
 
 
 TAG_TOP_N = 15
@@ -646,6 +649,14 @@ def resolve_metadata(aem_author_url: str, query: str) -> dict[str, Any]:
     searchable_path = f"{base_url}/adobe/repository;resource=searchableproperties"
 
     errors = []
+    if _DEFAULT_SCHEMA_IMPORT_FAILED:
+        errors.append(
+            {
+                "source": "default_schema_properties",
+                "status": None,
+                "error": "module not found; check AGENT_PLUGIN_ROOT",
+            }
+        )
     responses = call_apis_parallel(
         [
             ("tags", tag_path),

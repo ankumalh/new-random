@@ -64,6 +64,19 @@ class ComputeRenderTests(unittest.TestCase):
         self.assertTrue(r["deliveryUrl"].endswith("/as/cup_of_coffee.avif"))
         self.assertNotIn("https://https://", r["thumbnailUrl"])
 
+    def test_delivery_image_name_path_segment_is_url_encoded(self):
+        r = mod.compute_render(
+            asset(
+                repo={"repo:name": "cup of coffee (v2)&final.jpg"},
+                meta={"dam:assetStatus": "approved", "dam:activationTarget": "delivery"},
+            )
+        )
+
+        self.assertIn("/as/cup_of_coffee_%28v2%29%26final.avif", r["thumbnailUrl"])
+        self.assertNotIn("(", r["thumbnailUrl"])
+        self.assertNotIn(")", r["thumbnailUrl"])
+        self.assertNotIn("&final", r["thumbnailUrl"])
+
     def test_bare_repository_id_without_scheme(self):
         r = mod.compute_render(
             asset(
@@ -94,6 +107,21 @@ class ComputeRenderTests(unittest.TestCase):
         )
         self.assertIsNone(r["thumbnailUrl"])
         self.assertTrue(r["originalDeliveryUrl"].endswith("/original/as/spec.pdf"))
+
+    def test_original_delivery_file_name_is_url_encoded(self):
+        r = mod.compute_render(
+            asset(
+                repo={"dc:format": "application/pdf", "repo:name": "terms (final)&legal.pdf"},
+                meta={"dam:assetStatus": "approved", "dam:activationTarget": "delivery"},
+            )
+        )
+
+        self.assertTrue(
+            r["originalDeliveryUrl"].endswith("/original/as/terms%20%28final%29%26legal.pdf")
+        )
+        self.assertNotIn("(", r["originalDeliveryUrl"])
+        self.assertNotIn(")", r["originalDeliveryUrl"])
+        self.assertNotIn("&legal", r["originalDeliveryUrl"])
 
     def test_scene7_image_url_uses_is_image_and_encodes_file(self):
         r = mod.compute_render(

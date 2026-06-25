@@ -125,7 +125,8 @@ def compute_render(asset: dict[str, Any]) -> Optional[dict[str, Any]]:
     delivery_host = _delivery_host(repository_id)
     repo_base = _with_scheme(repository_id)
     name_no_ext = name.rsplit(".", 1)[0] if "." in name else name
-    name_safe = name_no_ext.replace(" ", "_")
+    name_safe = quote(name_no_ext.replace(" ", "_"), safe="")
+    original_name_safe = quote(name, safe="")
 
     is_image = fmt.startswith("image/")
     is_video = fmt.startswith("video/")
@@ -159,7 +160,7 @@ def compute_render(asset: dict[str, Any]) -> Optional[dict[str, Any]]:
             render["thumbnailUrl"] = f"{poster}?width={DELIVERY_THUMB_WIDTH}"
         else:
             render["originalDeliveryUrl"] = (
-                f"https://{delivery_host}/adobe/assets/{urn}/original/as/{name}"
+                f"https://{delivery_host}/adobe/assets/{urn}/original/as/{original_name_safe}"
             )
 
     # Scene7 / DM Classic URL (display field).
