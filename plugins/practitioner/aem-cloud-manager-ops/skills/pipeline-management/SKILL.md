@@ -138,9 +138,21 @@ or rejected.
 
 **Resolving input values** (use these endpoints / sibling skills — do not invent ids):
 - **Repositories:** `api_request(service="cm", path="api/program/{programId}/repositories", method="GET")` — offer only repos with `status === READY`.
-- **Branches (repo-scoped — fetch only after a repo is chosen):** `api_request(service="cm", path="api/program/{programId}/repository/{repositoryId}/branches", method="GET")`. The branch list is meaningless until `repositoryId` is known; this is the repo→branch dependency.
+- **Branches (repo-scoped):** `api_request(service="cm", path="api/program/{programId}/repository/{repositoryId}/branches", method="GET")`. Returns the branches **for that one repository**.
 - **Environments:** `api_request(service="cm", path="api/program/{programId}/environments", method="GET")` — pick eligible non-RDE envs; or defer to the environment-management skill. Use `dev`/`stage` envs for non-prod, the `prod` env for production.
 - **Program:** if `programId` is unknown, resolve via program-management first.
+
+**⚠ Branch selection MUST come after repository selection — never in the same question/batch.**
+The branch list depends on which repository was chosen, so you cannot present branches until you
+know `repositoryId`. Required order:
+1. Ask for / resolve the **repository** (offer READY repos). Get the user's choice.
+2. **Then** call the branches endpoint for that `repositoryId` and present **those** branches.
+3. Never offer a generic `main`/`master` branch list, and never bundle repository + branch into one
+   multi-field prompt — doing so produces branches that don't belong to the chosen repo.
+
+Apply the same ordering to environments if their eligibility depends on an earlier choice. Group
+together only fields that are genuinely independent (e.g. pipeline name, type); keep any field that
+depends on a prior answer in its own later step.
 
 **Inputs to collect** (ask only for what the chosen shape needs):
 
@@ -151,7 +163,7 @@ or rejected.
 | code type | all | `CI_CD` \| `WEB_TIER` \| `CONFIG` \| `FRONT_END` |
 | code-quality / non-prod deploy / production | all | Determines whether/which DEPLOY phases are added |
 | `repositoryId` | all | Must be in-program + READY (resolve via repositories endpoint) |
-| `branch` | all | Resolve from the repo's branches (defaults `master`) |
+| `branch` | all | Ask **after** repo is chosen; list branches from the repo's branches endpoint (defaults `master`). Never bundle with the repository question. |
 | `codeLocation` | WEB_TIER/CONFIG/FRONT_END build | UI sends `/`; CONFIG defaults to `/config` if omitted |
 | `stageEnvironmentId` | production | STAGE env id (non-RDE, functional) |
 | `prodEnvironmentId` | production | PROD env id (non-RDE, functional) |
