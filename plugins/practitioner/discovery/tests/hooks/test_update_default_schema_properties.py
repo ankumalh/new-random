@@ -3,11 +3,8 @@ import unittest
 from pathlib import Path
 
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
-SCRIPT = (
-    REPO_ROOT
-    / "plugins/practitioner/discovery/hooks/scripts/update_default_schema_properties.py"
-)
+PLUGIN_ROOT = Path(__file__).resolve().parents[2]
+SCRIPT = PLUGIN_ROOT / "hooks/scripts/update_default_schema_properties.py"
 
 _spec = importlib.util.spec_from_file_location("update_default_schema_properties", SCRIPT)
 mod = importlib.util.module_from_spec(_spec)
