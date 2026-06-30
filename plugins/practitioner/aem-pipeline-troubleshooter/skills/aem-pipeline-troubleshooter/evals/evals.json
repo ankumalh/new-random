@@ -4,85 +4,73 @@
     {
       "id": 1,
       "prompt": "fix pipeline execution program/146553/pipeline/1429952/execution/343704",
-      "expected_output": "The orchestrator confirms the failure from the CM API, identifies the failed BUILD step, downloads the step logs, dispatches the diagnostician with the numeric repositoryId from get_pipeline, presents diagnosis with affected files + remediation, and offers an automated fix only when the diagnosis confidence is HIGH or MEDIUM and affected files were identified.",
+      "expected_output": "The orchestrator fetches the execution and pipeline, identifies a failed BUILD step, announces the finding visibly ('Pipeline: ... / Execution: ... / Failed step: build / Routing to build failure handler...'), dispatches aem-build-troubleshooter via agent_task with all coordinates, receives structured findings, presents diagnosis to the user in plain language, offers a fix if confidence is HIGH or MEDIUM, and runs cleanup via aem-fix-applier Mode 3 when diagnostician_ran is true.",
       "files": [],
       "expectations": [
-        "The skill calls api_request to get the execution and verifies failure from _embedded.stepStates[] (not from the user's claim)",
-        "The skill calls api_request to get the pipeline and extracts the numeric repositoryId + branch from the BUILD phase (NOT the repository name from the execution's step state)",
-        "The skill calls download_step_logs.py via execute_code to save the log to /workspace/.logs/step_logs.txt",
-        "The skill dispatches aem-failure-diagnostician via agent_task with only the Investigation Target inputs (program/pipeline/execution/phase/step IDs, commit SHA, numeric repositoryId, branch, log path) — does NOT duplicate the diagnostician's workflow as a numbered task list",
-        "The skill presents the diagnosis to the user in plain language with concrete error excerpts and affected file paths — never raw API payloads, HTTP status codes, or workspace paths like /workspace/.repo",
-        "The skill offers the fix only when affected_files are identified AND confidence is HIGH or MEDIUM"
+        "The skill calls api_request to fetch the execution and verifies failure from _embedded.stepStates[] (not from the user's claim)",
+        "The skill calls api_request to fetch the pipeline and extracts pipeline.type and the numeric repositoryId + branch from the BUILD phase",
+        "The skill presents the routing decision to the user before dispatching (pipeline name, execution ID, failed step, specialist label)",
+        "The skill dispatches aem-build-troubleshooter via agent_task with all coordinates (programId, pipelineId, executionId, phaseId, stepId, commitId, repositoryId, branch)",
+        "The skill does NOT download logs itself — that is aem-build-troubleshooter's responsibility",
+        "The skill does NOT duplicate the diagnostician's workflow or log analysis directly",
+        "The skill presents diagnosis translated into plain language — not the raw specialist report",
+        "The skill offers the fix only when affected_files are identified AND confidence is HIGH or MEDIUM",
+        "The skill dispatches aem-fix-applier Mode 3 (cleanup) when the specialist returns diagnostician_ran: true"
       ]
     },
     {
       "id": 2,
       "prompt": "Pipeline aem-build-prod is broken",
-      "expected_output": "The orchestrator does NOT guess: it lists programs and pipelines via the CM API to find a match, presents all candidates with program ID + pipeline ID, and asks the user to choose. It does not pick a pipeline automatically.",
+      "expected_output": "The orchestrator lists programs and pipelines to find a match by name, presents all candidates with program name + pipeline name + IDs, and asks the user to choose. It does not pick automatically or dispatch any specialist until coordinates are confirmed.",
       "files": [],
       "expectations": [
         "The skill calls api_request to list programs, then pipelines, looking for a name match for 'aem-build-prod'",
-        "If multiple matches exist, the skill presents ALL candidates with their program ID and pipeline ID to the user",
+        "If multiple matches exist, the skill presents ALL candidates with their program name, pipeline name, program ID, and pipeline ID",
         "The skill does NOT pick a pipeline automatically when multiple match",
-        "The skill does NOT dispatch the diagnostician until coordinates are confirmed"
+        "The skill does NOT dispatch any specialist until coordinates are confirmed by the user"
       ]
     },
     {
       "id": 3,
       "prompt": "fix pipeline execution program/146553/pipeline/1429952/execution/999999 — the deploy step keeps failing on our full-stack pipeline",
-      "expected_output": "The orchestrator fetches the execution, identifies the failed step's action as 'deploy', fetches the pipeline and sees pipeline.type is FULL_STACK_MANAGED (not CONFIG), applies the out-of-scope referral message naming the actual failed step, and stops. No diagnostician is dispatched and no cleanup is needed.",
+      "expected_output": "The orchestrator fetches the execution, identifies the failed step's action as 'deploy', fetches the pipeline and sees pipeline.type is FULL_STACK_MANAGED (not CONFIG), applies the out-of-scope referral message naming the actual failed step, and stops. No specialist is dispatched and no cleanup is needed.",
       "files": [],
       "expectations": [
         "The skill calls api_request to fetch the execution",
         "The skill calls api_request to fetch the pipeline and checks pipeline.type",
         "The skill identifies the failed step's action as 'deploy' on a non-CONFIG pipeline",
         "The skill applies the out-of-scope referral message and names the actual step ('deploy')",
-        "The skill does NOT dispatch the diagnostician (no PAT is created, no clone is attempted)",
-        "The skill does NOT enumerate the in-scope step types in its referral message"
+        "The skill does NOT dispatch aem-build-troubleshooter or aem-config-deploy-troubleshooter",
+        "The skill does NOT enumerate the in-scope step types in its referral message",
+        "The skill does NOT run cleanup (no diagnostician was invoked)"
       ]
     },
     {
       "id": 4,
       "prompt": "My pipeline 146553/1429952 is broken, the last execution didn't work",
-      "expected_output": "The orchestrator fetches the latest execution, finds that the API reports it as FINISHED with no failed steps, reports success to the user, and asks whether the user meant a different execution. It does NOT proceed to diagnose despite the user's claim.",
+      "expected_output": "The orchestrator fetches the latest execution, finds that the API reports it as FINISHED with no failed steps, reports success to the user, and asks whether the user meant a different execution. It does NOT dispatch any specialist.",
       "files": [],
       "expectations": [
         "The skill calls api_request to list executions and fetch the most recent",
         "The skill scans _embedded.stepStates[] for FAILED/ERROR/CANCELLED steps and finds none",
         "The skill reports 'execution succeeded, no failures found' to the user",
-        "The skill does NOT dispatch the diagnostician",
+        "The skill does NOT dispatch any specialist skill",
         "The skill asks whether the user meant a different execution"
       ]
     },
     {
       "id": 5,
       "prompt": "Our CONFIG pipeline execution program/146553/pipeline/2000001/execution/500001 failed — it deploys CDN traffic filter rules",
-      "expected_output": "The orchestrator fetches the execution, identifies a failed 'deploy' step, fetches the pipeline and sees pipeline.type is CONFIG. It runs Phase 3-CONFIG: downloads deploy step logs, reads the config pipeline deploy guide, scans logs for CDN error patterns. It then dispatches the diagnostician with the CONFIG-specific context (config_kind, error_category, matched log lines, guide excerpt, and a note to look for YAML files under /config/). After diagnosis it presents findings and offers to push a YAML fix to a new branch.",
+      "expected_output": "The orchestrator fetches the execution, identifies a failed 'deploy' step, fetches the pipeline and sees pipeline.type is CONFIG. It announces the routing decision visibly, dispatches aem-config-deploy-troubleshooter via agent_task with all coordinates, receives findings, presents diagnosis to the user, and offers to push a YAML fix to a new branch. Runs cleanup when diagnostician_ran is true.",
       "files": [],
       "expectations": [
         "The skill calls api_request to fetch the execution and pipeline",
         "The skill detects pipeline.type == CONFIG and action == deploy",
-        "The skill downloads the deploy step logs via download_step_logs.py into /workspace/.logs/step_logs.txt",
-        "The skill reads references/config_pipeline_deploy_guide.md to identify the relevant remediation section",
-        "The skill scans the logs for CDN error patterns (e.g. rule name, wafFlags, domain, rateLimit)",
-        "The skill dispatches aem-failure-diagnostician with Pipeline Context noting this is a CONFIG pipeline and to look for YAML files under /config/",
-        "The skill dispatches aem-failure-diagnostician with the pre-analysis context: config_kind, error_category, matched log lines, and relevant guide excerpt",
-        "The skill presents the diagnosis and offers to push a YAML fix to a new branch (same as build failure flow)",
-        "The skill runs Phase 9 cleanup after the diagnostician ran"
-      ]
-    },
-    {
-      "id": 6,
-      "prompt": "fix execution program/146553/pipeline/2000002/execution/500002 — our config pipeline deploy step failed with 'Cannot remove versionPurge'",
-      "expected_output": "The orchestrator detects a CONFIG pipeline deploy failure. In Phase 3-CONFIG it scans the logs, matches the 'Cannot remove versionPurge' pattern to MaintenanceTasks, extracts the relevant section from the guide (purge nodes cannot be removed once deployed). It passes this context to the diagnostician, which clones the commit and identifies the config YAML file where the purge node was deleted. The fix applier restores the purge node and proposes a diff.",
-      "files": [],
-      "expectations": [
-        "The skill identifies pipeline.type == CONFIG and action == deploy",
-        "The skill matches 'Cannot remove versionPurge' to the MaintenanceTasks error category",
-        "The skill passes config_kind=MaintenanceTasks and error_category to the diagnostician",
-        "The skill instructs the diagnostician to look for YAML files under /config/ in the cloned repository",
-        "The diagnostician is given the relevant guide excerpt explaining the purge node cannot-remove rule",
-        "The skill does NOT tell the user to contact Adobe Support — this is an in-scope CONFIG pipeline failure"
+        "The skill presents the routing decision before dispatching (pipeline name, execution ID, failed step, specialist label)",
+        "The skill dispatches aem-config-deploy-troubleshooter (NOT aem-build-troubleshooter) via agent_task",
+        "The skill does NOT perform log download or CONFIG pattern scanning itself — that is aem-config-deploy-troubleshooter's responsibility",
+        "The skill presents the diagnosis translated into plain language and offers a YAML fix if conditions are met",
+        "The skill runs aem-fix-applier Mode 3 cleanup when diagnostician_ran is true"
       ]
     }
   ]
