@@ -133,6 +133,41 @@ class AemAdminToolsTests(unittest.TestCase):
         self.assertEqual(granite_data["metaType"], "datepicker")
         self.assertEqual(granite_data["typeHint"], "Date")
 
+    def test_tagfield_payload_matches_aem_tag_picker_shape(self):
+        payload = aem_admin_tools.build_metadata_schema_field_payload(
+            property_name="campaignTag",
+            field_label="Campaign Tag",
+            field_type="tagfield",
+            description="Campaign tag selector.",
+            tag_root_path="/content/cq:tags/frescopa/campaigns",
+        )
+
+        self.assertEqual(
+            payload["resourceType"],
+            "cq/gui/components/coral/common/form/tagfield",
+        )
+        self.assertEqual(payload["rootPath"], "/content/cq:tags/frescopa/campaigns")
+        self.assertEqual(payload["multiple"], "true")
+        self.assertIn("tag_picker", payload["fieldDescription"])
+
+        granite_data = aem_admin_tools.build_metadata_schema_granite_data_payload(
+            property_name="campaignTag",
+            field_type="tagfield",
+        )
+        self.assertEqual(granite_data["metaType"], "tagfield")
+        self.assertEqual(granite_data["cq-msm-lockable"], "./metadata/campaignTag")
+
+    def test_tagfield_requires_tag_root_under_cq_tags(self):
+        for value in ["", "/content/dam/frescopa", "content/cq:tags/frescopa"]:
+            with self.subTest(value=value):
+                with self.assertRaises(ValueError):
+                    aem_admin_tools.build_metadata_schema_field_payload(
+                        property_name="campaignTag",
+                        field_label="Campaign Tag",
+                        field_type="tagfield",
+                        tag_root_path=value,
+                    )
+
     def test_schema_field_node_name_is_stable_and_safe(self):
         self.assertEqual(
             aem_admin_tools.schema_field_node_name("Frescopa Campaign ID"),
@@ -258,6 +293,52 @@ class AemAdminToolsTests(unittest.TestCase):
         self.assertEqual(client.posts[2][0], f"{result['fieldPath']}/cascadeitems")
         self.assertEqual(client.posts[3][0], f"{result['fieldPath']}/items")
         self.assertEqual(client.posts[4][0], f"{result['fieldPath']}/items/approved")
+
+    def test_add_schema_field_passes_tag_root_path(self):
+        class TabOneClient:
+            def __init__(self):
+                self.posts = []
+
+            def get_json_or_none(self, path):
+                if path == aem_admin_tools.DEFAULT_SCHEMA_CONTAINER:
+                    return None
+                if path == f"{aem_admin_tools.DEFAULT_SCHEMA_PATH}.infinity.json":
+                    return {
+                        "items": {
+                            "tabs": {
+                                "items": {
+                                    "tab1": {
+                                        "items": {
+                                            "col1": {
+                                                "items": {
+                                                    "title": {"fieldLabel": "Title"}
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                return None
+
+            def post_form(self, path, data):
+                self.posts.append((path, data))
+
+        client = TabOneClient()
+
+        result = aem_admin_tools.add_metadata_schema_field(
+            client,
+            property_name="campaignTag",
+            field_label="Campaign Tag",
+            field_type="tagfield",
+            tag_root_path="/content/cq:tags/frescopa/campaigns",
+        )
+
+        self.assertEqual(client.posts[0][0], result["fieldPath"])
+        self.assertEqual(client.posts[0][1]["rootPath"], "/content/cq:tags/frescopa/campaigns")
+        self.assertEqual(client.posts[0][1]["resourceType"], "cq/gui/components/coral/common/form/tagfield")
+        self.assertEqual(client.posts[1][0], f"{result['fieldPath']}/granite:data")
 
     def test_existing_schema_is_used_before_copying(self):
         class ExistingSchemaClient:

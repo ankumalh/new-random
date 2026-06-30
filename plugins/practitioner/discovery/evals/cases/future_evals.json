@@ -1,0 +1,255 @@
+[
+  {
+    "id": "FRS-019",
+    "description": "asset duplicate or similar lookup",
+    "user_prompt": "show me assets in the stock folder and check for duplicates. Only include assets in the /content/dam/frescopa/stock folder. https://author-p102255-e344380-cmstg.adobeaemcloud.com/",
+    "expected": {
+      "query": [
+        {
+          "term": {
+            "repositoryMetadata.repo:ancestors": [
+              "/content/dam/frescopa/stock"
+            ]
+          }
+        }
+      ],
+      "limit": 20,
+      "projectedFields": {
+        "includes": [
+          "repositoryMetadata.repo:name",
+          "repositoryMetadata.repo:path",
+          "assetMetadata.dc:title",
+          "repositoryMetadata.dc:format",
+          "repositoryMetadata.repo:createDate",
+          "repositoryMetadata.repo:createdBy",
+          "repositoryMetadata.repo:modifyDate",
+          "repositoryMetadata.repo:modifiedBy",
+          "repositoryMetadata.repo:size"
+        ],
+        "optionalIncludes": [
+          "repositoryMetadata.dam:sha1"
+        ]
+      }
+    },
+    "metadata": {
+      "skill": "content_discovery",
+      "content_type": "asset",
+      "test_type": "folder_browse",
+      "use_case": "asset duplicate or similar lookup"
+    }
+  },
+  {
+    "id": "FRS-037",
+    "description": "count assets by publication status in scope",
+    "user_prompt": "how many assets are published and unpublished in the campaigns folder? Only include assets in the /content/dam/frescopa/campaigns folder. https://author-p102255-e344380-cmstg.adobeaemcloud.com/",
+    "expected": {
+      "query": [
+        {
+          "term": {
+            "repositoryMetadata.repo:ancestors": [
+              "/content/dam/frescopa/campaigns"
+            ]
+          }
+        }
+      ],
+      "limit": 20,
+      "projectedFields": {
+        "includes": [
+          "repositoryMetadata.repo:name",
+          "repositoryMetadata.repo:path",
+          "assetMetadata.dc:title",
+          "repositoryMetadata.dc:format",
+          "repositoryMetadata.repo:createDate",
+          "repositoryMetadata.repo:createdBy",
+          "repositoryMetadata.repo:modifyDate",
+          "repositoryMetadata.repo:modifiedBy",
+          "repositoryMetadata.repo:size",
+          "repositoryMetadata.aem:published"
+        ]
+      }
+    },
+    "metadata": {
+      "skill": "content_discovery",
+      "content_type": "asset",
+      "test_type": "folder_browse",
+      "use_case": "count assets by publication status in scope"
+    }
+  },
+  {
+    "id": "FRS-050",
+    "description": "localized asset readiness check",
+    "user_prompt": "need localized assets for the France launch, French language. what do we have? Only include approved assets. https://author-p102255-e344380-cmstg.adobeaemcloud.com/",
+    "expected": {
+      "query": [
+        {
+          "match": {
+            "text": "France French localized",
+            "mode": "HYBRID"
+          }
+        },
+        {
+          "term": {
+            "assetMetadata.dam:status": [
+              "approved"
+            ]
+          }
+        }
+      ],
+      "limit": 20,
+      "projectedFields": {
+        "includes": [
+          "repositoryMetadata.repo:name",
+          "repositoryMetadata.repo:path",
+          "assetMetadata.dc:title",
+          "repositoryMetadata.dc:format",
+          "repositoryMetadata.repo:createDate",
+          "repositoryMetadata.repo:createdBy",
+          "repositoryMetadata.repo:modifyDate",
+          "repositoryMetadata.repo:modifiedBy",
+          "repositoryMetadata.repo:size",
+          "assetMetadata.dam:status"
+        ]
+      }
+    },
+    "metadata": {
+      "skill": "content_discovery",
+      "content_type": "asset",
+      "test_type": "approval_folder_filter",
+      "use_case": "localized_asset_readiness_check"
+    }
+  },
+  {
+    "id": "FRS-021",
+    "description": "asset publication status lookup",
+    "user_prompt": "show me assets count grouped by approval status category in the /content/dam/frescopa/automation/c2pa/input folder. https://author-p102255-e344380-cmstg.adobeaemcloud.com/",
+    "expected": {
+      "query": [
+        {
+          "term": {
+            "repositoryMetadata.repo:ancestors": [
+              "/content/dam/frescopa/automation/c2pa/input"
+            ]
+          }
+        }
+      ],
+      "limit": 20,
+      "projectedFields": {
+        "includes": [
+          "repositoryMetadata.repo:name",
+          "repositoryMetadata.repo:path",
+          "assetMetadata.dc:title",
+          "repositoryMetadata.dc:format",
+          "repositoryMetadata.repo:createDate",
+          "repositoryMetadata.repo:createdBy",
+          "repositoryMetadata.repo:modifyDate",
+          "repositoryMetadata.repo:modifiedBy",
+          "repositoryMetadata.repo:size",
+          "assetMetadata.dam:status"
+        ]
+      },
+      "facets": [
+        {
+          "type": "CATEGORY",
+          "field": "assetMetadata.dam:status",
+          "id": "dam_status",
+          "size": 25
+        }
+      ]
+    },
+    "metadata": {
+      "skill": "content_discovery",
+      "content_type": "asset",
+      "test_type": "approval_folder_filter",
+      "use_case": "asset publication status lookup"
+    }
+  },
+  {
+    "id": "FRS-063",
+    "description": "asset sync status monitoring dashboard",
+    "user_prompt": "get me the recent status changes of our promotional images in the Frescopa DAM. Only include assets in the /content/dam/frescopa folder. Only include approved assets. https://author-p102255-e344380-cmstg.adobeaemcloud.com/",
+    "expected": {
+      "query": [
+        {
+          "term": {
+            "repositoryMetadata.repo:ancestors": [
+              "/content/dam/frescopa"
+            ]
+          }
+        },
+        {
+          "term": {
+            "assetMetadata.dam:status": [
+              "approved"
+            ]
+          }
+        },
+        {
+          "match": {
+            "text": "image/",
+            "fields": [
+              "repositoryMetadata.dc:format"
+            ],
+            "operator": "startsWith"
+          }
+        }
+      ],
+      "limit": 20,
+      "projectedFields": {
+        "includes": [
+          "repositoryMetadata.repo:name",
+          "repositoryMetadata.repo:path",
+          "assetMetadata.dc:title",
+          "repositoryMetadata.dc:format",
+          "repositoryMetadata.repo:createDate",
+          "repositoryMetadata.repo:createdBy",
+          "repositoryMetadata.repo:modifyDate",
+          "repositoryMetadata.repo:modifiedBy",
+          "repositoryMetadata.repo:size",
+          "assetMetadata.dam:status"
+        ]
+      }
+    },
+    "metadata": {
+      "skill": "content_discovery",
+      "content_type": "asset",
+      "test_type": "approval_folder_filter",
+      "use_case": "asset_sync_status_monitoring_dashboard"
+    }
+  },
+  {
+    "id": "FRS-021",
+    "description": "asset publication status lookup",
+    "user_prompt": "show me assets count grouped by approval status category in the /content/dam/frescopa/automation/c2pa/input folder. https://author-p102255-e344380-cmstg.adobeaemcloud.com/",
+    "expected": {
+      "query": [
+        {
+          "term": {
+            "repositoryMetadata.repo:ancestors": [
+              "/content/dam/frescopa/automation/c2pa/input"
+            ]
+          }
+        }
+      ],
+      "limit": 20,
+      "projectedFields": {
+        "includes": [
+          "repositoryMetadata.repo:path"
+        ]
+      },
+      "facets": [
+        {
+          "type": "CATEGORY",
+          "field": "assetMetadata.dam:status",
+          "id": "dam_status",
+          "size": 25
+        }
+      ]
+    },
+    "metadata": {
+      "skill": "content_discovery",
+      "content_type": "asset",
+      "test_type": "approval_folder_filter",
+      "use_case": "asset publication status lookup"
+    }
+  }
+]

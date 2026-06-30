@@ -27,6 +27,9 @@ env/
 # Logs
 *.log
 
+# Local autoresearch state
+plugins/practitioner/discovery/skills/evals/autoresearch/run_history.md
+
 # Node
 node_modules/
 

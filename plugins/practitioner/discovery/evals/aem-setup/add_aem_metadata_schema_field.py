@@ -26,6 +26,7 @@ def main() -> int:
     )
     parser.add_argument("--description", default="")
     parser.add_argument("--placeholder", default="")
+    parser.add_argument("--tag-root-path", default="")
     parser.add_argument("--container-path", default=aem_admin_tools.DEFAULT_SCHEMA_CONTAINER)
     parser.add_argument("--node-name")
     parser.add_argument("--source-schema-path", default=aem_admin_tools.DEFAULT_SCHEMA_SOURCE)
@@ -48,6 +49,7 @@ def main() -> int:
             ],
             description=args.description,
             placeholder=args.placeholder,
+            tag_root_path=args.tag_root_path,
             container_path=args.container_path,
             node_name=args.node_name,
             materialize_default=True,

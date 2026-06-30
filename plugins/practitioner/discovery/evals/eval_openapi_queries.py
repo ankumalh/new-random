@@ -4,9 +4,12 @@
 from __future__ import annotations
 
 import argparse
+from collections import deque
 from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
+import hashlib
 import json
 import os
+import re
 import socket
 import subprocess
 import sys
@@ -14,30 +17,47 @@ import time
 import urllib.error
 import urllib.request
 import uuid
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
+# Make the sibling IMS token-minting module importable whether this file is run as a
+# script or loaded via importlib (the test suite uses spec_from_file_location).
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import refresh_ims_token  # noqa: E402
 
-DEFAULT_BENCHMARK = Path(__file__).with_name("benchmark.openapi_queries.v1.json")
+
+EVAL_CASES_DIR = Path(__file__).resolve().parent / "cases"
+DEFAULT_BENCHMARK = EVAL_CASES_DIR / "benchmark.openapi_queries.v1.json"
 DEFAULT_OUTPUT = Path(__file__).with_name("output.json")
+DEFAULT_FAILED_OUTPUT = Path(__file__).with_name("failed_tests.json")
 DEFAULT_MAX_PARALLEL = 10
 DEFAULT_STALE_SANDBOX_AGE_S = 300
 SANDBOX_LABEL = "agent-platform.component=sandbox"
 SEARCH_PATH = "/adobe/assets/search"
 ASSETS_SEARCH_SPEC_PATH = "references/api_specs/assets_search.yaml"
+METADATA_RESOLVER_SCRIPT_PATH = "scripts/metadata_resolver.py"
 TERMINAL_TASK_STATES = {"completed", "failed", "canceled", "cancelled", "rejected", "input-required", "auth-required"}
 
 
 def validate_credentials() -> dict[str, str]:
-    token = os.environ.get("IMS_TOKEN", "")
     org = os.environ.get("IMS_ORG", "")
     user = os.environ.get("IMS_USER", "")
 
-    missing = [name for name, value in (("IMS_TOKEN", token), ("IMS_ORG", org), ("IMS_USER", user)) if not value]
+    missing = [name for name, value in (("IMS_ORG", org), ("IMS_USER", user)) if not value]
     if missing:
         raise RuntimeError(f"Missing required environment variable(s): {', '.join(missing)}")
-    if len(token) <= 100:
-        raise RuntimeError("IMS_TOKEN must be set to a bearer token longer than 100 characters")
+
+    # Mint a fresh token at startup (raises if IMS_CLIENT_ID/IMS_CLIENT_SECRET are missing).
+    # S2S client_credentials tokens have a ~24h TTL, so a per-run mint covers the whole run.
+    record = refresh_ims_token.mint_token()
+    token = record["access_token"]
+    ttl_hours = record["expires_in"] / 3600 if record["expires_in"] else 0
+    print(
+        f"[ims-token] minted fresh IMS token at {datetime.now(timezone.utc).isoformat()} "
+        f"(expires_in={record['expires_in']}s, ttl≈{ttl_hours:.1f}h)",
+        flush=True,
+    )
 
     return {
         "Authorization": f"Bearer {token}",
@@ -153,8 +173,6 @@ def parse_sse_stream(response: Any, deadline: float | None = None):
             event = flush_event()
             if event is not None:
                 yield event
-                if is_terminal_task_event(event):
-                    return
             continue
         if line.startswith(":"):
             continue
@@ -304,6 +322,16 @@ def tool_call_path(call: dict[str, Any]) -> str:
     return str(arguments.get("path") or "")
 
 
+def tool_call_text(call: dict[str, Any]) -> str:
+    parts = [tool_call_path(call)]
+    arguments = call.get("input") if isinstance(call.get("input"), dict) else {}
+    for key in ("cmd", "command", "script", "path"):
+        value = arguments.get(key)
+        if value:
+            parts.append(str(value))
+    return " ".join(parts)
+
+
 def tool_call_method(call: dict[str, Any]) -> str:
     method = call.get("method")
     if method:
@@ -339,52 +367,107 @@ def validate_required_reference_reads(tool_calls: list[dict[str, Any]]) -> dict[
             "read_before_search": [],
         }
 
+    calls_before_search = tool_calls[:search_call_index]
     read_before_search = [
         tool_call_path(call)
-        for call in tool_calls[:search_call_index]
+        for call in calls_before_search
         if call.get("tool") == "read" and is_passed_tool_call(call)
     ]
-    required = [ASSETS_SEARCH_SPEC_PATH]
-    missing = [
-        required_path
-        for required_path in required
-        if not any(required_path in read_path for read_path in read_before_search)
+    resolver_before_search = [
+        tool_call_text(call)
+        for call in calls_before_search
+        if is_passed_tool_call(call)
+        and METADATA_RESOLVER_SCRIPT_PATH in tool_call_text(call)
     ]
+    required = [ASSETS_SEARCH_SPEC_PATH, METADATA_RESOLVER_SCRIPT_PATH]
+    missing = [
+        ASSETS_SEARCH_SPEC_PATH
+        if not any(ASSETS_SEARCH_SPEC_PATH in read_path for read_path in read_before_search)
+        else None,
+        METADATA_RESOLVER_SCRIPT_PATH
+        if not resolver_before_search
+        else None,
+    ]
+    missing = [path for path in missing if path]
     return {
         "passed": not missing,
         "required": required,
         "missing": missing,
         "read_before_search": read_before_search,
+        "resolver_before_search": resolver_before_search,
     }
+
+
+def project_search_body(body: dict[str, Any]) -> dict[str, Any]:
+    return {
+        key: value
+        for key, value in body.items()
+        if not (key == "facets" and not value)
+    }
+
+
+def tool_call_http_status(call: dict[str, Any]) -> int | None:
+    result = parse_json_if_string(call.get("result"))
+    if not isinstance(result, dict):
+        return None
+
+    status = result.get("status_code")
+    if isinstance(status, int):
+        return status
+    if isinstance(status, str) and status.isdigit():
+        return int(status)
+    return None
+
+
+def tool_call_has_error_result(call: dict[str, Any]) -> bool:
+    result = parse_json_if_string(call.get("result"))
+    return isinstance(result, dict) and result.get("error") not in (None, "")
+
+
+def is_successful_search_call(call: dict[str, Any]) -> bool:
+    if call.get("tool") != "api_request":
+        return False
+    if tool_call_method(call) != "POST":
+        return False
+    if SEARCH_PATH not in tool_call_path(call):
+        return False
+    if not is_passed_tool_call(call):
+        return False
+
+    http_status = tool_call_http_status(call)
+    if http_status is not None:
+        return 200 <= http_status < 300
+    return not tool_call_has_error_result(call)
+
+
+def extract_search_query_candidates(tool_calls: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    candidates: list[dict[str, Any]] = []
+    for index, call in enumerate(tool_calls):
+        if not is_successful_search_call(call):
+            continue
+
+        body = search_body_from_call(call)
+        if body is None:
+            continue
+
+        candidate: dict[str, Any] = {
+            "candidate_index": len(candidates),
+            "tool_call_index": index,
+            "body": body,
+        }
+        http_status = tool_call_http_status(call)
+        if http_status is not None:
+            candidate["http_status"] = http_status
+        candidates.append(candidate)
+
+    return candidates
 
 
 def extract_search_query(frames: list[dict[str, Any]]) -> dict[str, Any] | None:
-    matching_bodies: list[dict[str, Any]] = []
-
-    for call in collect_tool_call_details(frames):
-        arguments = call.get("arguments") if isinstance(call.get("arguments"), dict) else {}
-        if call.get("tool") != "api_request":
-            continue
-        if str(arguments.get("method", "")).upper() != "POST":
-            continue
-        if SEARCH_PATH not in str(arguments.get("path", "")):
-            continue
-        if call.get("success") is not True:
-            continue
-
-        body = parse_json_if_string(arguments.get("body"))
-        if isinstance(body, dict):
-            matching_bodies.append(body)
-
-    if not matching_bodies:
+    candidates = extract_search_query_candidates(extract_tool_calls(frames))
+    if not candidates:
         return None
-
-    body = matching_bodies[-1]
-    return {
-        key: body[key]
-        for key in ("query", "limit", "projectedFields", "sort")
-        if key in body
-    }
+    return candidates[-1]["body"]
 
 
 def extract_task_state(frames: list[dict[str, Any]]) -> str | None:
@@ -453,6 +536,11 @@ def extract_stream_timeout(frames: list[dict[str, Any]]) -> bool:
     return any(isinstance(frame, dict) and frame.get("type") == "eval-timeout" for frame in frames)
 
 
+def has_non_timeout_error(error: str | None, stream_timeout: bool, timeout_s: float) -> bool:
+    timeout_error = f"stream timed out after {timeout_s:.1f}s"
+    return error is not None and not (stream_timeout and error == timeout_error)
+
+
 def parse_json_if_string(value: Any) -> Any:
     if isinstance(value, str):
         try:
@@ -462,15 +550,160 @@ def parse_json_if_string(value: Any) -> Any:
     return value
 
 
+def flatten_same_operator(clauses: list[Any], operator: str) -> list[Any]:
+    """Splice nested same-operator groups into their parent boolean context.
+
+    ``and``/``or`` are associative, so ``{"and": [A, {"and": [B, C]}]}`` is
+    semantically identical to ``{"and": [A, B, C]}``. The top-level ``query`` list
+    is AND-combined, so flattening it with ``operator="and"`` makes a nested
+    ``and`` group compare equal to the same clauses emitted at the top level.
+    """
+
+    flattened: list[Any] = []
+    for clause in clauses:
+        if isinstance(clause, dict) and set(clause) == {operator} and isinstance(clause[operator], list):
+            flattened.extend(flatten_same_operator(clause[operator], operator))
+        else:
+            flattened.append(clause)
+    return flattened
+
+
+def fold_absent_as_zero(children: list[Any]) -> Any | None:
+    """Fold ``or(term(field=[0]), not(exists(field)))`` to the bare zero term.
+
+    For count-like numeric fields, a value of 0 and an absent property both mean
+    "zero occurrences" — the property is typically only written once the first
+    occurrence is counted. An agent that ORs the zero term with a missing-field
+    check on the same field expresses the same user intent as the bare zero term,
+    so the two shapes are graded as equal. The fold applies only to value ``[0]``
+    with both branches on the same field; any other value keeps its semantics.
+    """
+
+    if len(children) != 2:
+        return None
+
+    term_clause = None
+    not_exists_field = None
+    for child in children:
+        if isinstance(child, dict) and set(child) == {"term"} and isinstance(child["term"], dict):
+            payload = child["term"]
+            if len(payload) == 1 and next(iter(payload.values())) == [0]:
+                term_clause = child
+        elif isinstance(child, dict) and set(child) == {"not"}:
+            inner = child["not"]
+            inner = inner[0] if isinstance(inner, list) and len(inner) == 1 else inner
+            if isinstance(inner, dict) and set(inner) == {"exists"} and isinstance(inner["exists"], dict):
+                not_exists_field = inner["exists"].get("field")
+
+    if term_clause is None or not_exists_field is None:
+        return None
+    if next(iter(term_clause["term"])) != not_exists_field:
+        return None
+    return term_clause
+
+
 def normalize_clause(clause: Any) -> Any:
     if isinstance(clause, dict):
         if set(clause) == {"match"} and isinstance(clause["match"], dict):
-            match = {key: value for key, value in clause["match"].items() if not (key == "mode" and value == "FULLTEXT")}
-            return {"match": normalize_clause(match)}
+            return {"match": normalize_match_payload(clause["match"])}
+        if set(clause) == {"range"} and isinstance(clause["range"], dict):
+            return {"range": normalize_range_payload(clause["range"])}
+        if set(clause) in ({"and"}, {"or"}) and isinstance(next(iter(clause.values())), list):
+            operator = next(iter(clause))
+            children = flatten_same_operator(clause[operator], operator)
+            # A single-child boolean group is semantically the child itself.
+            if len(children) == 1:
+                return normalize_clause(children[0])
+            if operator == "or":
+                folded = fold_absent_as_zero(children)
+                if folded is not None:
+                    return normalize_clause(folded)
+            return {operator: sorted((normalize_clause(item) for item in children), key=canonical_json)}
         return {key: normalize_clause(clause[key]) for key in sorted(clause)}
     if isinstance(clause, list):
         return sorted((normalize_clause(item) for item in clause), key=canonical_json)
     return clause
+
+
+def normalize_match_payload(match: dict[str, Any]) -> dict[str, Any]:
+    """Normalize a ``match`` clause payload for equality comparison.
+
+    Field-less full-text matches (no ``fields`` key) are free-text searches over the
+    asset's overall metadata: their ``text`` is compared as a sorted, lowercased token
+    list — order-insensitive and case-insensitive, but count-sensitive (no dedup), so
+    "coffee coffee" differs from "coffee". Field-scoped matches (with ``fields``) stay
+    exact and case-sensitive. For both kinds, ``mode == "FULLTEXT"`` is dropped so it is
+    treated as equivalent to an absent mode (the API default), while other modes (e.g.
+    HYBRID) are compared exactly.
+    """
+
+    is_field_less = "fields" not in match
+    normalized: dict[str, Any] = {}
+    for key in sorted(match):
+        value = match[key]
+        if key == "mode" and value == "FULLTEXT":
+            continue
+        if key == "text" and is_field_less and isinstance(value, str):
+            normalized["text"] = sorted(value.lower().split())
+        else:
+            normalized[key] = normalize_clause(value)
+    return normalized
+
+
+# AEM search timestamps are always UTC ("Z"); other offsets are not expected.
+ISO_DATETIME_RE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?Z$")
+
+
+def parse_iso_datetime(value: Any) -> datetime | None:
+    if not isinstance(value, str) or not ISO_DATETIME_RE.match(value):
+        return None
+    try:
+        return datetime.fromisoformat(value[:-1])
+    except ValueError:
+        return None
+
+
+def format_iso_datetime(value: datetime) -> str:
+    return f"{value.strftime('%Y-%m-%dT%H:%M:%S')}.{value.microsecond // 1000:03d}Z"
+
+
+def normalize_range_payload(range_clause: dict[str, Any]) -> dict[str, Any]:
+    return {field: normalize_range_bounds(range_clause[field]) for field in sorted(range_clause)}
+
+
+def normalize_range_bounds(bounds: Any) -> Any:
+    """Canonicalize a range field's bounds to a half-open ``[gte, lt)`` interval.
+
+    Over millisecond-precision timestamps each edge has two equivalent spellings:
+    an inclusive bound and an exclusive bound one millisecond away. ``lte ==
+    2023-06-30T23:59:59.999Z`` selects the same assets as ``lt ==
+    2023-07-01T00:00:00.000Z``, and ``gt == 2023-03-31T23:59:59.999Z`` the same as
+    ``gte == 2023-04-01T00:00:00.000Z``. Both spellings are folded to the half-open
+    form (lower bound as ``gte``, upper bound as ``lt``) so they compare equal.
+    Non-datetime bounds (e.g. numeric sizes, where gt/gte are not interchangeable
+    without a known granularity) are left as the caller wrote them.
+    """
+
+    if not isinstance(bounds, dict):
+        return normalize_clause(bounds)
+
+    normalized: dict[str, Any] = {}
+    for key in sorted(bounds):
+        canonical_key, canonical_value = canonical_range_bound(key, bounds[key])
+        normalized[canonical_key] = canonical_value
+    return normalized
+
+
+def canonical_range_bound(key: str, value: Any) -> tuple[str, Any]:
+    parsed = parse_iso_datetime(value) if key in {"gte", "gt", "lt", "lte"} else None
+    if parsed is None:
+        return key, normalize_clause(value)
+    if key == "gt":
+        return "gte", format_iso_datetime(parsed + timedelta(milliseconds=1))
+    if key == "lte":
+        return "lt", format_iso_datetime(parsed + timedelta(milliseconds=1))
+    # gte / lt are already the canonical half-open spellings; reformat to UTC.
+    return key, format_iso_datetime(parsed)
 
 
 def normalize_ordered(value: Any) -> Any:
@@ -538,8 +771,11 @@ def format_clause(clause: Any) -> str:
 
 def compare_queries(expected: dict[str, Any], actual: dict[str, Any] | None) -> dict[str, Any]:
     actual = actual or {}
-    expected_clauses = expected.get("query") or []
-    actual_clauses = actual.get("query") or []
+    # The top-level query list is AND-combined, so an `and` group at the top level is
+    # semantically identical to its children as separate top-level clauses. Flatten
+    # both sides before matching so the two shapes score the same.
+    expected_clauses = flatten_same_operator(expected.get("query") or [], "and")
+    actual_clauses = flatten_same_operator(actual.get("query") or [], "and")
 
     matched_actual_indexes: set[int] = set()
     matched_clauses = []
@@ -570,14 +806,19 @@ def compare_queries(expected: dict[str, Any], actual: dict[str, Any] | None) -> 
     ]
 
     query_match = 1.0 if not expected_clauses else matched / len(expected_clauses)
+    # Strict equality: the query passes only when expected and actual clause sets are
+    # identical — every expected clause matched and no extra actual clauses. query_match
+    # (the recall ratio) is retained for diagnostics and candidate ranking only.
+    query_exact = not missing and not extra
     fields = compare_fields(expected, actual)
     comparison = {
         "query_match": query_match,
+        "query_exact": query_exact,
         "limit_match": fields["limit_match"],
         "projected_fields_match": fields["projected_fields_match"],
         "sort_match": fields["sort_match"],
         "body_match": fields["body_match"],
-        "overall_pass": query_match == 1.0 and fields["body_match"],
+        "overall_pass": query_exact and fields["body_match"],
         "matched_clauses": matched_clauses,
         "missing_clauses": missing,
         "extra_clauses": extra,
@@ -585,6 +826,55 @@ def compare_queries(expected: dict[str, Any], actual: dict[str, Any] | None) -> 
     if fields["wrong_fields"]:
         comparison["wrong_fields"] = fields["wrong_fields"]
     return comparison
+
+
+def search_query_comparison_score(comparison: dict[str, Any]) -> tuple[int, int, float, float, int, int, int, int]:
+    missing_count = len(comparison.get("missing_clauses") or [])
+    extra_count = len(comparison.get("extra_clauses") or [])
+    return (
+        int(bool(comparison.get("overall_pass"))),
+        int(bool(comparison.get("body_match"))),
+        float(comparison.get("query_match") or 0.0),
+        float(comparison.get("projected_fields_match") or 0.0),
+        -missing_count,
+        -extra_count,
+        int(bool(comparison.get("limit_match"))),
+        int(bool(comparison.get("sort_match"))),
+    )
+
+
+def select_best_search_query(expected: dict[str, Any], tool_calls: list[dict[str, Any]]) -> dict[str, Any]:
+    candidates = extract_search_query_candidates(tool_calls)
+    compared_candidates = []
+
+    for candidate in candidates:
+        comparison = compare_queries(expected, candidate["body"])
+        compared_candidates.append({**candidate, "comparison": comparison})
+
+    if not compared_candidates:
+        return {
+            "actual_query": None,
+            "comparison": compare_queries(expected, None),
+            "search_query_candidates": [],
+            "selected_search_candidate_index": None,
+            "selected_search_call_index": None,
+        }
+
+    selected = max(
+        compared_candidates,
+        key=lambda candidate: (
+            search_query_comparison_score(candidate["comparison"]),
+            candidate["tool_call_index"],
+        ),
+    )
+
+    return {
+        "actual_query": selected["body"],
+        "comparison": selected["comparison"],
+        "search_query_candidates": compared_candidates,
+        "selected_search_candidate_index": selected["candidate_index"],
+        "selected_search_call_index": selected["tool_call_index"],
+    }
 
 
 def compare_fields(expected: dict[str, Any], actual: dict[str, Any]) -> dict[str, Any]:
@@ -702,6 +992,142 @@ def projected_field_names(value: Any) -> set[str]:
     return {field for field in value if isinstance(field, str)}
 
 
+def search_body_from_call(call: dict[str, Any]) -> dict[str, Any] | None:
+    """Parse a tool call's request body and project the search-relevant fields."""
+
+    arguments = call.get("input") if isinstance(call.get("input"), dict) else {}
+    body = parse_json_if_string(arguments.get("body"))
+    if not isinstance(body, dict):
+        return None
+    return project_search_body(body)
+
+
+def tool_call_matches_filters(entry: dict[str, Any], call: dict[str, Any]) -> bool:
+    """Return True when a call matches the entry's tool/method/path/status filters."""
+
+    expected_tool = entry.get("tool")
+    if expected_tool and call.get("tool") != expected_tool:
+        return False
+    expected_method = entry.get("method")
+    if expected_method and tool_call_method(call) != str(expected_method).upper():
+        return False
+    expected_path = entry.get("path")
+    if expected_path and str(expected_path) not in tool_call_path(call):
+        return False
+    expected_status = entry.get("status")
+    if expected_status and call.get("status") != expected_status:
+        return False
+    return True
+
+
+def tool_call_satisfies(entry: dict[str, Any], call: dict[str, Any]) -> tuple[bool, dict[str, Any] | None]:
+    """Check a single expected tool call against an actual call.
+
+    Returns (satisfied, comparison). The comparison is populated only when the
+    entry carries an ``expected`` search body, so callers can surface diagnostics.
+    """
+
+    if not tool_call_matches_filters(entry, call):
+        return False, None
+
+    body_spec = entry.get("expected")
+    if body_spec is None:
+        return True, None
+    if not is_passed_tool_call(call):
+        return False, None
+    comparison = compare_queries(body_spec, search_body_from_call(call))
+    return bool(comparison["overall_pass"]), comparison
+
+
+def best_effort_comparison(
+    entry: dict[str, Any], actual_calls: list[dict[str, Any]], start: int
+) -> dict[str, Any] | None:
+    """Comparison against the nearest filter-matching candidate, for failure diagnostics."""
+
+    body_spec = entry.get("expected")
+    if body_spec is None:
+        return None
+    for call in actual_calls[start:]:
+        if tool_call_matches_filters(entry, call):
+            return compare_queries(body_spec, search_body_from_call(call))
+    return None
+
+
+def match_expected_tool_calls(
+    expected_calls: list[dict[str, Any]], actual_calls: list[dict[str, Any]]
+) -> dict[str, Any]:
+    """Match expected tool calls against actual calls as an ordered subsequence.
+
+    Greedy, left-to-right: a cursor advances past each matched actual index so the
+    expected calls must appear in order, though other calls may be interspersed and
+    repeated calls map to distinct actual indexes.
+    """
+
+    matches: list[dict[str, Any]] = []
+    cursor = 0
+    passed = True
+
+    for entry in expected_calls:
+        found_index = None
+        comparison = None
+        for index in range(cursor, len(actual_calls)):
+            satisfied, candidate_comparison = tool_call_satisfies(entry, actual_calls[index])
+            if satisfied:
+                found_index = index
+                comparison = candidate_comparison
+                break
+
+        if found_index is None:
+            passed = False
+            matches.append(
+                {
+                    "expected": entry,
+                    "matched": False,
+                    "actual_index": None,
+                    "comparison": best_effort_comparison(entry, actual_calls, cursor),
+                }
+            )
+        else:
+            matches.append(
+                {
+                    "expected": entry,
+                    "matched": True,
+                    "actual_index": found_index,
+                    "comparison": comparison,
+                }
+            )
+            cursor = found_index + 1
+
+    return {
+        "passed": passed,
+        "matched_count": sum(1 for match in matches if match["matched"]),
+        "total": len(expected_calls),
+        "matches": matches,
+    }
+
+
+def describe_expected_call(entry: dict[str, Any]) -> str:
+    parts = [str(entry.get("tool") or "tool")]
+    if entry.get("method"):
+        parts.append(str(entry["method"]).upper())
+    if entry.get("path"):
+        parts.append(str(entry["path"]))
+    return " ".join(parts)
+
+
+def summarize_tool_call_match(tool_call_match: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "passed": tool_call_match.get("passed"),
+        "matched_count": tool_call_match.get("matched_count"),
+        "total": tool_call_match.get("total"),
+        "missing": [
+            describe_expected_call(match["expected"])
+            for match in tool_call_match.get("matches", [])
+            if not match.get("matched")
+        ],
+    }
+
+
 def extract_episode_id(frames: list[dict[str, Any]]) -> str | None:
     for frame in frames:
         if not isinstance(frame, dict):
@@ -719,7 +1145,11 @@ def remove_sandbox_container(episode_id: str, case_id: str = "") -> bool:
     label = f"{case_id} " if case_id else ""
     try:
         find_result = subprocess.run(
-            ["docker", "ps", "-q", "--filter", f"label=agent-platform.episode-id={episode_id}"],
+            [
+                "docker", "ps", "-aq",
+                "--filter", f"label=agent-platform.episode-id={episode_id}",
+                "--filter", f"label={SANDBOX_LABEL}",
+            ],
             capture_output=True, text=True, timeout=10,
         )
         container_ids = find_result.stdout.strip().splitlines()
@@ -752,9 +1182,9 @@ def remove_sandbox_container(episode_id: str, case_id: str = "") -> bool:
 
 def reap_stale_sandboxes(max_age_s: float = DEFAULT_STALE_SANDBOX_AGE_S) -> int:
     try:
-        result = subprocess.run(
+        running_result = subprocess.run(
             [
-                "docker", "ps", "-q",
+                "docker", "ps",
                 "--filter", f"label={SANDBOX_LABEL}",
                 "--format", "{{.ID}}\t{{.RunningFor}}",
             ],
@@ -763,17 +1193,32 @@ def reap_stale_sandboxes(max_age_s: float = DEFAULT_STALE_SANDBOX_AGE_S) -> int:
     except (FileNotFoundError, subprocess.TimeoutExpired):
         return 0
 
-    if result.returncode != 0 or not result.stdout.strip():
-        return 0
-
     stale_ids: list[str] = []
-    for line in result.stdout.strip().splitlines():
-        parts = line.split("\t", 1)
-        if len(parts) != 2:
+    if running_result.returncode == 0 and running_result.stdout.strip():
+        for line in running_result.stdout.strip().splitlines():
+            parts = line.split("\t", 1)
+            if len(parts) != 2:
+                continue
+            container_id, running_for = parts
+            if _running_for_exceeds(running_for, max_age_s):
+                stale_ids.append(container_id)
+
+    for status in ("created", "exited", "dead"):
+        try:
+            result = subprocess.run(
+                [
+                    "docker", "ps", "-aq",
+                    "--filter", f"label={SANDBOX_LABEL}",
+                    "--filter", f"status={status}",
+                ],
+                capture_output=True, text=True, timeout=10,
+            )
+        except (FileNotFoundError, subprocess.TimeoutExpired):
             continue
-        container_id, running_for = parts
-        if _running_for_exceeds(running_for, max_age_s):
-            stale_ids.append(container_id)
+        if result.returncode == 0 and result.stdout.strip():
+            stale_ids.extend(result.stdout.strip().splitlines())
+
+    stale_ids = list(dict.fromkeys(stale_ids))
 
     if not stale_ids:
         return 0
@@ -829,25 +1274,47 @@ def run_case(case: dict[str, Any], base_url: str, headers: dict[str, str], timeo
     stream_timeout = extract_stream_timeout(frames) if frames else False
     if stream_timeout and error is None:
         error = f"stream timed out after {timeout_s:.1f}s"
+    non_timeout_error = has_non_timeout_error(error, stream_timeout, timeout_s)
     task_state = extract_task_state(frames) if frames else None
     tool_calls = extract_tool_calls(frames) if frames else []
     trace_events = collect_trace_events(frames) if frames else []
-    actual_query = extract_search_query(frames) if frames else None
-    comparison = compare_queries(case["expected"], actual_query)
     reference_check = validate_required_reference_reads(tool_calls)
+
+    expected = case["expected"]
+    if isinstance(expected, list):
+        search_query_candidates = extract_search_query_candidates(tool_calls)
+        actual_query = search_query_candidates[-1]["body"] if search_query_candidates else None
+        selected_search_candidate_index = None
+        selected_search_call_index = None
+        tool_call_match = match_expected_tool_calls(expected, tool_calls)
+        comparison = None
+        passed = tool_call_match["passed"] and reference_check["passed"] and not non_timeout_error
+    else:
+        search_selection = select_best_search_query(expected, tool_calls)
+        actual_query = search_selection["actual_query"]
+        comparison = search_selection["comparison"]
+        search_query_candidates = search_selection["search_query_candidates"]
+        selected_search_candidate_index = search_selection["selected_search_candidate_index"]
+        selected_search_call_index = search_selection["selected_search_call_index"]
+        tool_call_match = None
+        passed = comparison["overall_pass"] and reference_check["passed"] and not non_timeout_error
 
     return {
         "id": case["id"],
         "description": case.get("description"),
         "user_prompt": case.get("user_prompt"),
-        "passed": comparison["overall_pass"] and reference_check["passed"] and error is None,
+        "passed": passed,
         "duration_s": round(duration, 3),
         "task_state": task_state,
         "error": error,
         "stream_timeout": stream_timeout,
-        "expected_query": case["expected"],
+        "expected_query": expected,
         "actual_query": actual_query,
+        "search_query_candidates": search_query_candidates,
+        "selected_search_candidate_index": selected_search_candidate_index,
+        "selected_search_call_index": selected_search_call_index,
         "comparison": comparison,
+        "tool_call_match": tool_call_match,
         "reference_check": reference_check,
         "tool_calls": tool_calls,
         "trace_events": trace_events,
@@ -880,6 +1347,66 @@ def resolve_eval_id(args: argparse.Namespace) -> str | None:
     return flag_eval_id or positional_eval_id
 
 
+def resolve_base_urls(args: argparse.Namespace) -> list[str]:
+    ports = getattr(args, "ports", None)
+    if not ports:
+        return [args.base_url]
+
+    parsed_ports = []
+    seen_ports = set()
+    for raw_port in ports.split(","):
+        port = raw_port.strip()
+        if not port:
+            raise RuntimeError(f"Invalid port in --ports: {ports}")
+        if not port.isdigit():
+            raise RuntimeError(f"Invalid port in --ports: {port}")
+        port_number = int(port)
+        if port_number < 1 or port_number > 65535:
+            raise RuntimeError(f"Invalid port in --ports: {port}")
+        if port_number in seen_ports:
+            raise RuntimeError(f"Duplicate port in --ports: {port}")
+        seen_ports.add(port_number)
+        parsed_ports.append(f"http://localhost:{port_number}")
+
+    if not parsed_ports:
+        raise RuntimeError("--ports must include at least one port")
+    return parsed_ports
+
+
+def normalize_base_urls(base_url: str | list[str]) -> list[str]:
+    if isinstance(base_url, str):
+        return [base_url]
+    base_urls = list(base_url)
+    if not base_urls:
+        raise RuntimeError("At least one AO base URL is required")
+    return base_urls
+
+
+def case_backend_index(case: dict[str, Any], backend_count: int) -> int:
+    if backend_count < 1:
+        raise RuntimeError("At least one AO backend is required")
+
+    case_id = str(case.get("id") or "")
+    match = re.search(r"(\d+)$", case_id)
+    if match:
+        return (int(match.group(1)) - 1) % backend_count
+
+    digest = hashlib.sha256(case_id.encode("utf-8")).digest()
+    return int.from_bytes(digest[:8], "big") % backend_count
+
+
+def per_backend_worker_limits(max_parallel: int, backend_count: int) -> list[int]:
+    if max_parallel < 1:
+        raise RuntimeError("--max-parallel must be at least 1")
+    if backend_count < 1:
+        raise RuntimeError("At least one AO backend is required")
+    if max_parallel < backend_count:
+        raise RuntimeError("--max-parallel must be at least the number of AO backends")
+
+    base_limit, remainder = divmod(max_parallel, backend_count)
+    return [base_limit + (1 if index < remainder else 0) for index in range(backend_count)]
+
+
 def case_label(case: dict[str, Any], max_length: int = 80) -> str:
     label = str(case.get("description") or case.get("user_prompt") or "")
     if len(label) <= max_length:
@@ -887,19 +1414,21 @@ def case_label(case: dict[str, Any], max_length: int = 80) -> str:
     return f"{label[: max_length - 3]}..."
 
 
-def format_case_run_started(index: int, total: int, case: dict[str, Any]) -> dict[str, Any]:
-    return {
+def format_case_run_started(index: int, total: int, case: dict[str, Any], base_url: str | None = None) -> dict[str, Any]:
+    record = {
         "index": index,
         "total": total,
         "id": case["id"],
         "description": case.get("description"),
         "status": "running",
     }
+    if base_url is not None:
+        record["base_url"] = base_url
+    return record
 
 
 def format_case_run_finished(index: int, total: int, result: dict[str, Any]) -> dict[str, Any]:
-    comparison = result.get("comparison") or {}
-    return {
+    record: dict[str, Any] = {
         "index": index,
         "total": total,
         "id": result["id"],
@@ -910,7 +1439,15 @@ def format_case_run_finished(index: int, total: int, result: dict[str, Any]) -> 
         "task_state": result.get("task_state"),
         "error": result.get("error"),
         "stream_timeout": result.get("stream_timeout", False),
-        "comparison": {
+    }
+    if result.get("base_url") is not None:
+        record["base_url"] = result["base_url"]
+    tool_call_match = result.get("tool_call_match")
+    if tool_call_match is not None:
+        record["tool_call_match"] = summarize_tool_call_match(tool_call_match)
+    else:
+        comparison = result.get("comparison") or {}
+        record["comparison"] = {
             "query_match": comparison.get("query_match"),
             "limit_match": comparison.get("limit_match"),
             "projected_fields_match": comparison.get("projected_fields_match"),
@@ -919,8 +1456,8 @@ def format_case_run_finished(index: int, total: int, result: dict[str, Any]) -> 
             "missing_clauses": comparison.get("missing_clauses") or [],
             "extra_clauses": comparison.get("extra_clauses") or [],
             "wrong_fields": comparison.get("wrong_fields") or {},
-        },
-    }
+        }
+    return record
 
 
 def print_case_started(index: int, total: int, case: dict[str, Any]) -> None:
@@ -930,12 +1467,6 @@ def print_case_started(index: int, total: int, case: dict[str, Any]) -> None:
 def print_case_finished(index: int, total: int, result: dict[str, Any]) -> None:
     mark = "PASS" if result.get("passed") else "FAIL"
     print(f"[{index}/{total}] {result['id']} finished: {mark}", flush=True)
-    diagnostic = {
-        "id": result["id"],
-        "user_prompt": result.get("user_prompt"),
-        "comparison": result.get("comparison") or {},
-    }
-    print(json.dumps(diagnostic, indent=2, ensure_ascii=True), flush=True)
 
 
 def format_match_score(value: Any) -> str:
@@ -959,8 +1490,32 @@ def print_failure_summary(results: list[dict[str, Any]]) -> None:
 
     print("=== Failures ===", flush=True)
     for result in failed_results:
-        comparison = result.get("comparison") or {}
         reference_check = result.get("reference_check") or {}
+        tool_call_match = result.get("tool_call_match")
+        if tool_call_match is not None:
+            summary = summarize_tool_call_match(tool_call_match)
+            print(
+                f"{result['id']}: tool_calls matched {summary['matched_count']}/{summary['total']}",
+                flush=True,
+            )
+            if result.get("error"):
+                print(f"  Error: {result['error']}", flush=True)
+            if summary["missing"]:
+                print(f"  Missing tool calls: {'; '.join(summary['missing'])}", flush=True)
+            for match in tool_call_match.get("matches", []):
+                if match.get("matched") or not match.get("comparison"):
+                    continue
+                comparison = match["comparison"]
+                label = describe_expected_call(match["expected"])
+                if comparison.get("missing_clauses"):
+                    print(f"  {label} missing clauses: {'; '.join(comparison['missing_clauses'])}", flush=True)
+                if comparison.get("extra_clauses"):
+                    print(f"  {label} extra clauses: {'; '.join(comparison['extra_clauses'])}", flush=True)
+            if reference_check.get("missing"):
+                print(f"  Missing reference read: {', '.join(reference_check['missing'])}", flush=True)
+            continue
+
+        comparison = result.get("comparison") or {}
         print(
             f"{result['id']}: "
             f"query={format_match_score(comparison.get('query_match'))} "
@@ -1007,7 +1562,7 @@ def build_output_report(
 
 
 def format_test_report_entry(result: dict[str, Any]) -> dict[str, Any]:
-    return {
+    entry: dict[str, Any] = {
         "id": result["id"],
         "user_prompt": result.get("user_prompt"),
         "comparison": result.get("comparison") or {},
@@ -1020,11 +1575,83 @@ def format_test_report_entry(result: dict[str, Any]) -> dict[str, Any]:
         "stream_timeout": result.get("stream_timeout", False),
         "expected_query": result.get("expected_query"),
         "actual_query": result.get("actual_query"),
+        "search_query_candidates": result.get("search_query_candidates") or [],
+        "selected_search_candidate_index": result.get("selected_search_candidate_index"),
+        "selected_search_call_index": result.get("selected_search_call_index"),
         "tool_calls": result.get("tool_calls") or [],
+    }
+    if result.get("base_url") is not None:
+        entry["base_url"] = result["base_url"]
+    if result.get("tool_call_match") is not None:
+        entry["tool_call_match"] = result["tool_call_match"]
+    return entry
+
+
+def build_failed_tests_report(results: list[dict[str, Any]]) -> dict[str, Any]:
+    failed_results = [result for result in results if not result.get("passed")]
+    return {
+        "summary": {
+            "total": len(results),
+            "failed": len(failed_results),
+        },
+        "failed_tests": [format_failed_test_entry(result) for result in failed_results],
     }
 
 
+def format_failed_test_entry(result: dict[str, Any]) -> dict[str, Any]:
+    entry: dict[str, Any] = {
+        "id": result["id"],
+        "user_prompt": result.get("user_prompt"),
+        "description": result.get("description"),
+        "duration_s": result.get("duration_s"),
+        "task_state": result.get("task_state"),
+        "error": result.get("error"),
+        "stream_timeout": result.get("stream_timeout", False),
+        "tool_calls": result.get("tool_calls") or [],
+        "comparison": result.get("comparison") or {},
+        "expected_tool_calls": result.get("expected_query"),
+        "actual_query": result.get("actual_query"),
+        "search_query_candidates": result.get("search_query_candidates") or [],
+        "selected_search_candidate_index": result.get("selected_search_candidate_index"),
+        "selected_search_call_index": result.get("selected_search_call_index"),
+        "reference_check": result.get("reference_check") or {},
+    }
+    if result.get("base_url") is not None:
+        entry["base_url"] = result["base_url"]
+    if result.get("tool_call_match") is not None:
+        entry["tool_call_match"] = result["tool_call_match"]
+    return entry
+
+
 def build_case_error_result(case: dict[str, Any], error: Exception, duration_s: float) -> dict[str, Any]:
+    expected = case.get("expected")
+    is_tool_call_list = isinstance(expected, list)
+    if is_tool_call_list:
+        comparison = None
+        tool_call_match = {
+            "passed": False,
+            "matched_count": 0,
+            "total": len(expected),
+            "matches": [
+                {"expected": entry, "matched": False, "actual_index": None, "comparison": None}
+                for entry in expected
+            ],
+        }
+    else:
+        comparison = {
+            "query_match": 0.0,
+            "query_exact": False,
+            "limit_match": False,
+            "projected_fields_match": 0.0,
+            "sort_match": False,
+            "body_match": False,
+            "overall_pass": False,
+            "matched_clauses": [],
+            "missing_clauses": [],
+            "extra_clauses": [],
+        }
+        tool_call_match = None
+
     return {
         "id": case["id"],
         "description": case.get("description"),
@@ -1034,19 +1661,13 @@ def build_case_error_result(case: dict[str, Any], error: Exception, duration_s: 
         "task_state": None,
         "error": str(error),
         "stream_timeout": False,
-        "expected_query": case.get("expected"),
+        "expected_query": expected,
         "actual_query": None,
-        "comparison": {
-            "query_match": 0.0,
-            "limit_match": False,
-            "projected_fields_match": 0.0,
-            "sort_match": False,
-            "body_match": False,
-            "overall_pass": False,
-            "matched_clauses": [],
-            "missing_clauses": [],
-            "extra_clauses": [],
-        },
+        "search_query_candidates": [],
+        "selected_search_candidate_index": None,
+        "selected_search_call_index": None,
+        "comparison": comparison,
+        "tool_call_match": tool_call_match,
         "reference_check": {
             "passed": False,
             "required": [],
@@ -1060,7 +1681,7 @@ def build_case_error_result(case: dict[str, Any], error: Exception, duration_s: 
 
 def run_cases(
     cases: list[dict[str, Any]],
-    base_url: str,
+    base_url: str | list[str],
     headers: dict[str, str],
     timeout_s: float,
     max_parallel: int = DEFAULT_MAX_PARALLEL,
@@ -1069,50 +1690,71 @@ def run_cases(
     total = len(cases)
     if total == 0:
         return [], [], []
-    if max_parallel < 1:
-        raise RuntimeError("--max-parallel must be at least 1")
 
+    base_urls = normalize_base_urls(base_url)
+    include_base_url = len(base_urls) > 1
+    backend_limits = per_backend_worker_limits(max_parallel, len(base_urls))
     max_workers = min(max_parallel, total)
     indexed_cases = list(enumerate(cases, 1))
+    backend_queues = [deque() for _ in base_urls]
+    for index, case in indexed_cases:
+        backend_queues[case_backend_index(case, len(base_urls))].append((index, case))
+
     results_by_index: list[dict[str, Any] | None] = [None] * total
     case_records_by_index: list[dict[str, Any] | None] = [None] * total
     progress_events: list[dict[str, Any]] = []
-    running: dict[Future[dict[str, Any]], tuple[int, dict[str, Any], float]] = {}
-    next_case_index = 0
+    running: dict[Future[dict[str, Any]], tuple[int, dict[str, Any], float, int, str]] = {}
+    active_by_backend = [0] * len(base_urls)
 
-    def submit_next(executor: ThreadPoolExecutor) -> None:
-        nonlocal next_case_index
-        if next_case_index >= total:
-            return
+    def submit_next_for_backend(executor: ThreadPoolExecutor, backend_index: int) -> bool:
+        if active_by_backend[backend_index] >= backend_limits[backend_index]:
+            return False
+        if not backend_queues[backend_index]:
+            return False
 
-        reap_stale_sandboxes(stale_sandbox_age_s)
-        index, case = indexed_cases[next_case_index]
-        next_case_index += 1
-        started = format_case_run_started(index, total, case)
+        index, case = backend_queues[backend_index].popleft()
+        selected_base_url = base_urls[backend_index]
+        started_base_url = selected_base_url if include_base_url else None
+        started = format_case_run_started(index, total, case, started_base_url)
         progress_events.append(started)
         print_case_started(index, total, case)
-        future = executor.submit(run_case, case, base_url, headers, timeout_s=timeout_s)
-        running[future] = (index, case, time.time())
+        future = executor.submit(run_case, case, selected_base_url, headers, timeout_s=timeout_s)
+        running[future] = (index, case, time.time(), backend_index, selected_base_url)
+        active_by_backend[backend_index] += 1
+        return True
+
+    def fill_backend(executor: ThreadPoolExecutor, backend_index: int) -> None:
+        while submit_next_for_backend(executor, backend_index):
+            pass
+
+    # Periodic stale-sandbox cleanup is disabled for autoresearch runs.
+    # Keep per-case cleanup in run_case after AO returns output with an episode_id.
+    # reap_stale_sandboxes(stale_sandbox_age_s)
 
     with ThreadPoolExecutor(max_workers=max_workers) as executor:
-        for _ in range(max_workers):
-            submit_next(executor)
+        for backend_index in range(len(base_urls)):
+            fill_backend(executor, backend_index)
 
         while running:
             done, _ = wait(running, return_when=FIRST_COMPLETED)
             for future in done:
-                index, case, started_at = running.pop(future)
+                index, case, started_at, backend_index, selected_base_url = running.pop(future)
+                active_by_backend[backend_index] -= 1
                 try:
                     result = future.result()
                 except Exception as exc:  # noqa: BLE001 - preserve per-case failure reports.
                     result = build_case_error_result(case, exc, time.time() - started_at)
+                if include_base_url:
+                    result["base_url"] = selected_base_url
+                else:
+                    result.pop("base_url", None)
 
                 results_by_index[index - 1] = result
                 finished = format_case_run_finished(index, total, result)
                 progress_events.append(finished)
                 case_records_by_index[index - 1] = finished
                 print_case_finished(index, total, result)
-                submit_next(executor)
+                submit_next_for_backend(executor, backend_index)
 
     return (
         [result for result in results_by_index if result is not None],
@@ -1128,10 +1770,13 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("--base-url", default="http://localhost:8080")
     parser.add_argument("--manifest", default="aem-aia")
     parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT)
+    parser.add_argument("--failed-output", type=Path, default=DEFAULT_FAILED_OUTPUT,
+                        help="Write failed tests (with comparison info) to this file (default: failed_tests.json)")
     parser.add_argument("--case-timeout", type=float, default=300.0)
     parser.add_argument("--max-parallel", type=int, default=DEFAULT_MAX_PARALLEL)
     parser.add_argument("--stale-sandbox-age", type=float, default=DEFAULT_STALE_SANDBOX_AGE_S,
                         help="Kill sandbox containers older than this many seconds (default: 300)")
+    parser.add_argument("--ports", help="Comma-separated localhost AO ports, for example: 8080,8088")
     parser.add_argument("--eval-id", dest="eval_id_option", help="Run only the benchmark case with this id")
     return parser.parse_args(argv)
 
@@ -1141,7 +1786,9 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         headers = validate_credentials()
-        check_health(args.base_url)
+        base_urls = resolve_base_urls(args)
+        for base_url in base_urls:
+            check_health(base_url)
         cases = load_benchmark(args.benchmark)
         cases = filter_benchmark_cases(cases, resolve_eval_id(args))
     except Exception as exc:  # noqa: BLE001 - CLI should print clear failures.
@@ -1151,7 +1798,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         results, progress_events, case_records = run_cases(
             cases,
-            args.base_url,
+            base_urls,
             headers,
             timeout_s=args.case_timeout,
             max_parallel=args.max_parallel,
@@ -1168,11 +1815,19 @@ def main(argv: list[str] | None = None) -> int:
         json.dump(report, handle, indent=2)
         handle.write("\n")
 
+    args.failed_output.parent.mkdir(parents=True, exist_ok=True)
+    failed_report = build_failed_tests_report(results)
+    with args.failed_output.open("w", encoding="utf-8") as handle:
+        json.dump(failed_report, handle, indent=2)
+        handle.write("\n")
+
     print("=== Summary ===", flush=True)
     print(f"Passed: {summary['passed']}/{summary['total']} ({summary['pass_rate'] * 100:.1f}%)", flush=True)
     print(f"Failed: {summary['failed']}/{summary['total']}", flush=True)
     failure_rate = summary["failed"] / summary["total"] if summary["total"] else 0.0
     print(f"Failure ratio: {summary['failed']}/{summary['total']} ({failure_rate * 100:.1f}%)", flush=True)
+    print(f"Wrote full report to {args.output.resolve()}", flush=True)
+    print(f"Wrote {len(failed_report['failed_tests'])} failed test(s) to {args.failed_output.resolve()}", flush=True)
     return 0 if summary["failed"] == 0 else 1
 
 

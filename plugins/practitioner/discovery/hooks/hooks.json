@@ -8,27 +8,9 @@
             "type": "command",
             "if_condition": {
               "field": "path",
-              "pattern": "*/bin/querybuilder.json*type=cq:Tag*"
+              "pattern": "*/adobe/assets/search*"
             },
-            "command": "python3 ${AGENT_PLUGIN_ROOT}/hooks/scripts/aem_tag_match_post_tool.py",
-            "timeout": 10
-          },
-          {
-            "type": "command",
-            "if_condition": {
-              "field": "path",
-              "pattern": "*/adobe/repository;resource=metadataschemas*match_query=*"
-            },
-            "command": "python3 ${AGENT_PLUGIN_ROOT}/hooks/scripts/aem_custom_field_match_post_tool.py",
-            "timeout": 10
-          },
-          {
-            "type": "command",
-            "if_condition": {
-              "field": "path",
-              "pattern": "*/adobe/repository;resource=searchableproperties*match_query=*"
-            },
-            "command": "python3 ${AGENT_PLUGIN_ROOT}/hooks/scripts/aem_custom_field_match_post_tool.py",
+            "command": "python3 ${AGENT_PLUGIN_ROOT}/hooks/scripts/aem_asset_url_enrich_post_tool.py",
             "timeout": 10
           }
         ],
