@@ -59,6 +59,21 @@
       "description": "Search and discover AEM assets",
       "version": "1.0.0",
       "author": { "name": "AEM Team" }
+    },
+    {
+      "name": "aem-workflow-api",
+      "source": "./plugins/system/aem-workflow-api",
+      "description": "AEM Workflow REST API reference (author instance) — workflow instances, models, inbox, and work items (read-only)",
+      "version": "0.1.0",
+      "author": { "name": "AEM Team" }
+    },
+    {
+      "name": "aem-workflow-ops",
+      "source": "./plugins/practitioner/aem-workflow-ops",
+      "description": "Inspect AEM workflows on an author instance — instances, models, inbox, and work-item details (read-only)",
+      "version": "0.1.0",
+      "author": { "name": "AEM Team" },
+      "dependencies": { "system": ["aem-workflow-api"] }
     }
   ]
 }
