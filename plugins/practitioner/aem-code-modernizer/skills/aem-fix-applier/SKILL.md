@@ -1,12 +1,10 @@
 ---
 name: aem-fix-applier
 description: >
-  Persists the modernizer's working-tree changes. Called per the AEM Code
-  Modernizer orchestration guide (skills/README.md) in one of two modes:
-  (1) Patch — save the current `git diff` in `/workspace/.repo` to
-  `/workspace/proposed_fix.patch` and stop; (2) Push — create a new branch,
-  commit the changes, and push to the remote using the PAT stored in
-  `/workspace/git_credentials.json`. Do NOT load this skill directly.
+  Saves the modernizer's proposed changes so you can review or ship them.
+  Writes a reviewable diff file to your workspace and, when you approve, pushes
+  the changes to a new branch in your Cloud Manager repository. Internal helper
+  for the AEM Code Modernizer — don't invoke it on its own.
 context: fork
 model: sonnet
 apis:

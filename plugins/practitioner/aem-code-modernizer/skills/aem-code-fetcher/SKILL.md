@@ -1,12 +1,10 @@
 ---
 name: aem-code-fetcher
 description: >
-  Creates a temporary Personal Access Token and shallow-clones a Cloud Manager
-  repository branch into /workspace/.repo. Invoked as a specialist agent per the
-  AEM Code Modernizer orchestration guide (skills/README.md) with resolved
-  coordinates (programId, repositoryId, repositoryUrl, branch) — do NOT load
-  this skill directly. Deposits /workspace/git_credentials.json for downstream
-  skills. PAT revocation is aem-credentials-cleanup's responsibility, not this skill's.
+  Sets up a temporary working copy of your Cloud Manager repository so the
+  modernizer can inspect and update it safely. Uses a short-lived access
+  credential that is revoked automatically at the end of the run. Internal
+  helper for the AEM Code Modernizer — don't invoke it on its own.
 context: fork
 model: sonnet
 apis:

@@ -1,12 +1,10 @@
 ---
 name: aem-credentials-cleanup
 description: >
-  Revokes the temporary Cloud Manager PAT and scrubs /workspace/git_credentials.json.
-  Invoked as the final specialist agent of every AEM Code Modernizer run per the
-  orchestration guide (skills/README.md) — including success, failure, and
-  aborted paths — so a bug earlier in the flow can never leak a live PAT.
-  Idempotent: no-op if the credentials file is missing, empty, or already
-  scrubbed. Do NOT load this skill directly.
+  Cleans up the temporary credential used to access your Cloud Manager
+  repository at the end of a modernization run — always, whether the run
+  succeeded, failed, or was cancelled. Internal helper for the AEM Code
+  Modernizer — don't invoke it on its own.
 context: fork
 model: sonnet
 apis:

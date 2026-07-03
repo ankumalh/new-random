@@ -1,12 +1,11 @@
 ---
 name: aem-deprecated-api-remover
 description: >
-  Scans an AEM (Adobe Experience Manager) Maven project for deprecated-API usage,
-  runs mechanical transformations, applies AI-assisted build fixes, and returns a
-  structured modernization report. Invoked as a specialist agent per the AEM
-  Code Modernizer orchestration guide (skills/README.md) with a resolved
-  `project_root` — do NOT load this skill directly. Does not fetch code, does
-  not talk to the user, does not push code, and does not manage credentials.
+  Scans your AEM project for deprecated APIs and outdated dependencies, applies
+  the standard fixes, and asks Claude to resolve anything that doesn't compile
+  automatically. Returns a report of what changed and what still needs manual
+  review. Internal helper for the AEM Code Modernizer — don't invoke it on
+  its own.
 context: fork
 model: sonnet
 allowed-tools:
