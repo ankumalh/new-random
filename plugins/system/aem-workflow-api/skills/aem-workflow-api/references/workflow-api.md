@@ -7,16 +7,20 @@ base_path:
 
 # AEM Workflow REST API (Author)
 
-Read-only endpoints on an AEM as a Cloud Service **author** instance for the Granite
-Workflow engine: workflow instances, workflow models, the current user's inbox, and work
+Read-only endpoints on an AEM **author** instance (AEM as a Cloud Service, AMS, or on-prem —
+identical) for the Granite Workflow engine: workflow instances, workflow models, the current
+user's inbox, and work
 items. All calls use `api_request` with `service="aem"`.
 
 ## Base host
 
 Unlike the Cloud Manager service, there is no fixed host — you pass the **full HTTPS
-author origin in `path`**, e.g. `https://author-p137-e1404.adobeaemcloud.com`. The
-practitioner skill resolves which author origin to use before calling. Normalize it:
-prepend `https://` if only a host is given; strip trailing `/`.
+author origin in `path`**. The origin can be **any AEM author instance** — AEM as a Cloud
+Service (`https://author-p137-e1404.adobeaemcloud.com`), AMS (`https://…adobecqms.net`), or
+on-prem — the Granite Workflow endpoints below are identical across all three. **Do not
+restrict by hostname**; the injected auth is the real gate (a host that doesn't accept the
+identity returns 401/403). The practitioner skill resolves or is given which author origin to
+use before calling. Normalize it: prepend `https://` if only a host is given; strip trailing `/`.
 
 ## Usage
 

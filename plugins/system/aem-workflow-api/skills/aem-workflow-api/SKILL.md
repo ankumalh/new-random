@@ -1,7 +1,8 @@
 ---
 name: aem-workflow-api
 description: >
-  AEM Workflow REST API reference for an AEM as a Cloud Service AUTHOR instance. Provides
+  AEM Workflow REST API reference for an AEM AUTHOR instance (AEM as a Cloud Service, AMS, or
+  on-prem — the Granite Workflow endpoints are identical; do not restrict by hostname). Provides
   endpoint documentation for workflow instances, workflow models, the user inbox, and work
   items — all read-only, called via the `api_request` tool with `service="aem"`. Use this
   skill to look up which AEM author workflow endpoint to call, understand its path and

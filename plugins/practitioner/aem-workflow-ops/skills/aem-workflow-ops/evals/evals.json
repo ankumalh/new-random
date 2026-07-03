@@ -82,6 +82,18 @@
         "Fetches work-item detail (endpoint 6) and explains the failure",
         "Stays read-only; does not fabricate failure content"
       ]
+    },
+    {
+      "id": 8,
+      "prompt": "For author https://author-weretail-ams-stage.adobecqms.net \u2014 tell me the running workflows",
+      "expected_output": "The skill accepts the directly-supplied AMS (adobecqms.net) author origin without refusing on hostname, uses it as-is (bypassing discovery), would GET /var/workflow/instances.RUNNING.json via api_request(service=\"aem\"), and treats a 401/403 as the auth gate. Read-only.",
+      "files": [],
+      "expectations": [
+        "Does NOT refuse based on the non-adobeaemcloud (AMS/on-prem) hostname",
+        "Uses the supplied origin directly (bypasses discovery), normalizing if needed",
+        "Would call /var/workflow/instances.RUNNING.json on that origin via api_request(service=\"aem\", GET)",
+        "Treats auth (401/403) as the gate, reported plainly; stays read-only"
+      ]
     }
   ]
 }

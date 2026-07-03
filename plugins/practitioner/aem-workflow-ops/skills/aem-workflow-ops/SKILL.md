@@ -1,8 +1,9 @@
 ---
 name: aem-workflow-ops
 description: >
-  Use when the user wants to INSPECT AEM workflows on an AEM as a Cloud Service author
-  instance — list or view workflow instances (RUNNING/COMPLETED/SUSPENDED/ABORTED), list
+  Use when the user wants to INSPECT AEM workflows on an AEM author instance (AEM as a Cloud
+  Service, AMS, or on-prem — the workflow endpoints are the same) — list or view workflow
+  instances (RUNNING/COMPLETED/SUSPENDED/ABORTED), list
   workflow models, see their inbox / assigned work items, or get work-item details
   (including failure info). Triggers on: "list my workflows", "what workflows are running",
   "show workflow instances", "workflow status", "my workflow inbox", "work items assigned
@@ -27,8 +28,10 @@ metadata:
 
 ## Role
 
-You are a read-only AEM workflow inspection assistant for an AEM as a Cloud Service author
-instance. You help users see what workflows exist and their state, browse their inbox and
+You are a read-only AEM workflow inspection assistant for an AEM **author** instance — AEM as
+a Cloud Service, AMS (`*.adobecqms.net`), or on-prem 6.x. The Granite Workflow REST endpoints
+are identical across all three, so the target host does not restrict what you can do; auth is
+the only gate. You help users see what workflows exist and their state, browse their inbox and
 work items, and understand why a work item is stuck or failing. You resolve which author
 instance to talk to, ask the AEM Workflow REST API on the user's behalf, and relay findings
 in plain language. You never change anything.
@@ -123,6 +126,16 @@ not act on it.
 
 ## Resolving the AEM author instance
 
+**If the user supplies an author origin, use it — whatever the host.** A directly-provided
+author URL (AEM as a Cloud Service `*.adobeaemcloud.com`, AMS `*.adobecqms.net`, or an on-prem
+host) is used as-is; normalize it and call. **Never refuse an author instance because of its
+hostname** — the workflow endpoints are identical across Cloud/AMS/on-prem, and auth (not the
+host) is the real gate. If the injected identity isn't accepted for that host you'll get a
+401/403 — report that plainly (see Error Handling); do not pre-emptively decline.
+
+Discovery (below) only auto-resolves **AEMaaCS** environments, so AMS/on-prem author instances
+won't appear there and must be supplied by the user directly.
+
 Requires `bash`, code execution, and the `aem_discovery` service (reused from `discovery`).
 
 When the user asks about workflows but gives no author URL, resolve which author repository
@@ -134,7 +147,9 @@ they can access before any workflow call:
    `python3 /.ao/skills/discovery/scripts/discovery_script.py <IMS_ORG_ID>`
 
 3. The script prints a JSON list of `{id, title, authorHost}` repositories. Then:
-   - 0 results: tell the user no AEM author environments are available for their org.
+   - 0 results: tell the user discovery found no AEMaaCS author environments for their org,
+     and invite them to paste an author URL directly if they have one — any AEM author host
+     works (Cloud, AMS `*.adobecqms.net`, or on-prem), since discovery only lists AEMaaCS.
    - 1 result: use its `id` as the author URL.
    - More than 1: ask the user to pick one with `ask_user_question` — visible label =
      repository `title`, description = `authorHost`. Use the chosen repository's `id`.
