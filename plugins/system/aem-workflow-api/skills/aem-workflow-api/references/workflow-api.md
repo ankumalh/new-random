@@ -56,7 +56,17 @@ api_request(service="aem", path="https://<author-host>/var/workflow/instances.RU
 ### 3 — Instance detail
 
 Take the instance `uri` (JCR path) and append `.json` if it does not already end in
-`.json`. Returns the instance's model, state, payload, and work items.
+`.json`. Returns the instance detail, including:
+
+- `id` — the instance JCR path
+- `state` — `RUNNING` / `COMPLETED` / `SUSPENDED` / `ABORTED`
+- `initiator` — the user who started the workflow
+- `startTime` — when it started (human-readable string)
+- `model` — the workflow model path (e.g. `/var/workflow/models/FailWF`)
+- `payloadType` (e.g. `JCR_PATH`) and `payload` (the content path it acts on)
+- `workItems[]` — each with an `id` (the work-item JCR path, used for endpoint 6) and a
+  `node` id. The **current step** is the active work item's `node` — it is a node identifier
+  (e.g. `node1`), not a human-friendly step title.
 
 ```
 api_request(service="aem", path="https://<author-host>/etc/workflow/instances/server0/2024-01-01/model_1.json", method="GET")
@@ -72,8 +82,21 @@ api_request(service="aem", path="https://<author-host>/var/workflow/models.json"
 
 ### 5 — Inbox
 
-Returns the **authenticated user's** active work items. No user parameter — scope comes
-from the injected identity. Each item carries a work-item path used for endpoint 6.
+Returns the **authenticated user's** active inbox items (including items assigned to the
+user's groups). No user parameter — scope comes from the injected identity.
+
+**The inbox is a mixed list, not just workflow work items.** Each item has a `type`:
+
+- `type": "WorkItem"` — a workflow step. Its `uri` is an **absolute JCR path**
+  (`/var/workflow/instances/.../workItems/...`) that is valid for endpoint 6. When the step
+  has failed, its `comment` carries the failure message.
+- `type": "Task"` — a Granite task, **not** a workflow step. Its `uri` is a **relative
+  identifier** (e.g. `66067620-…/2026-07-03/granitetask_test0`), **not** a `/var/workflow`
+  path — do **not** feed it to endpoint 6.
+
+Other useful per-item fields: `currentAssignee`, `payloadType`, `payload`, `comment`, and
+`*_xss` mirror fields (HTML-escaped copies — prefer the plain field for logic, the `_xss`
+field only if you need pre-escaped output).
 
 ```
 api_request(service="aem", path="https://<author-host>/bin/workflow/inbox.json", method="GET")
@@ -81,8 +104,18 @@ api_request(service="aem", path="https://<author-host>/bin/workflow/inbox.json",
 
 ### 6 — Work-item detail
 
-Take the work-item path and append `.json` if missing. Returns the work item including
-failure information for failed steps.
+Only valid for inbox entries with `type": "WorkItem"` — take that item's **absolute** JCR
+`uri` and append `.json` if missing. (Do not call this on `Task` items; their relative `uri`
+is not a workflow work-item path.) Returns the work item, including failure information for
+failed steps under `properties[]`:
+
+- `failureMessage` — the failure summary (e.g. `Process implementation not found: …`)
+- `failureStack` — the full `WorkflowException` stack trace
+- `failedNodeTitle` — the human-friendly title of the step that failed (e.g. `Boom`)
+
+Also returns `instance` (its workflow instance path, for the endpoint-3 join), `model`,
+`payload`, and `routes[]` (the routes a human could pick — informational only; this is a
+read-only reference and there is no endpoint to select a route).
 
 ```
 api_request(service="aem", path="https://<author-host><workItemPath>.json", method="GET")
@@ -101,7 +134,9 @@ api_request(service="aem", path="https://<author-host><workItemPath>.json", meth
 ## Notes
 
 - Paths for detail endpoints (3, 6) are JCR paths taken verbatim from list responses —
-  do not rewrite them; only append `.json` if absent.
+  do not rewrite them; only append `.json` if absent. This holds for instance `uri`s and for
+  `WorkItem` inbox `uri`s (both absolute). It does **not** hold for `Task` inbox items, whose
+  `uri` is a relative identifier — never append `.json` and GET a `Task` uri as a work item.
 - These endpoints are **read-only**. There are intentionally no mutating endpoints
   documented here (complete/advance/suspend/resume/abort/terminate). Adding the future
   Agentic Inbox `radar.json` / `action.json` endpoints is a later, additive change.

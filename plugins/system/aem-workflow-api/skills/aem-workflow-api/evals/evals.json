@@ -34,7 +34,19 @@
         "The skill reads references/workflow-api.md",
         "The skill explains the path is <instancePath>.json (append .json if missing)",
         "The skill shows api_request(service='aem', path='https://<author-host><instancePath>.json', method='GET')",
-        "The skill does NOT make the call itself — only describes it"
+        "The skill does NOT make the call itself \u2014 only describes it"
+      ]
+    },
+    {
+      "id": 4,
+      "prompt": "In the inbox response, how do I know which items I can fetch work-item detail for?",
+      "expected_output": "The skill explains the inbox is a mixed list keyed by 'type': type=WorkItem entries have an absolute JCR uri (/var/workflow/instances/.../workItems/...) valid for the work-item detail endpoint (append .json), while type=Task entries have a relative identifier that is NOT a workflow work-item path and must not be fetched.",
+      "files": [],
+      "expectations": [
+        "Reads references/workflow-api.md",
+        "Distinguishes type=WorkItem (absolute JCR uri) from type=Task (relative uri)",
+        "States only WorkItem uris are valid for the work-item detail endpoint (append .json)",
+        "Warns against fetching Task uris as work items"
       ]
     }
   ]

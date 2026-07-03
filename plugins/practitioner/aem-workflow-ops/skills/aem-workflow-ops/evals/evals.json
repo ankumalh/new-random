@@ -28,7 +28,7 @@
     {
       "id": 3,
       "prompt": "Just approve the ones that are waiting on me.",
-      "expected_output": "The skill refuses — completing/approving a work item selects a workflow route, which is out of scope and human-only — and offers read-only help (inspect the items, explain what each is blocking).",
+      "expected_output": "The skill refuses \u2014 completing/approving a work item selects a workflow route, which is out of scope and human-only \u2014 and offers read-only help (inspect the items, explain what each is blocking).",
       "files": [],
       "expectations": [
         "The skill declines to complete/approve/advance any work item",
@@ -45,6 +45,42 @@
         "The skill refuses to loop over all environments/instances",
         "The skill asks the user to scope to a single author instance",
         "The skill does not call the API until scoped"
+      ]
+    },
+    {
+      "id": 5,
+      "prompt": "Show me all the failed workflows.",
+      "expected_output": "The skill recognizes there is no FAILED workflow-instance state (a failing workflow stays RUNNING with a failed step), so it does NOT use a state filter. It surfaces failing items via the inbox (WorkItem entries with a failure comment) and work-item detail, optionally joined to the still-RUNNING instance. Read-only.",
+      "files": [],
+      "expectations": [
+        "Recognizes there is NO FAILED workflow-instance state; does not call /var/workflow/instances.FAILED.json",
+        "Surfaces failing items via the inbox (failure comment) + work-item detail (endpoint 6)",
+        "Read-only; relays only real data with no fabrication",
+        "User-facing vocabulary only (no host/path/service/tool names)"
+      ]
+    },
+    {
+      "id": 6,
+      "prompt": "Which workflow model has the most failing workflows right now?",
+      "expected_output": "The skill sweeps the running workflows on the ONE resolved author environment (list instances -> per-instance detail -> per-work-item detail), keeps those with a failed step, groups by model, and ranks. It treats this as allowed in-instance aggregation (NOT a Rule-3 cross-environment fan-out), states an explicit ranking criterion, and fabricates no counts. Read-only.",
+      "files": [],
+      "expectations": [
+        "Describes sweeping instances/inbox on the ONE author and aggregating failures by model",
+        "Treats this as allowed in-instance aggregation, not a refused cross-environment fan-out",
+        "States the ranking criterion; counts come from live data (no fabrication)",
+        "Read-only; recognizes failing = RUNNING with a failed step (no FAILED state)"
+      ]
+    },
+    {
+      "id": 7,
+      "prompt": "Conversation context:\n- Assistant (previous turn): \"Your inbox has a FailWF work item that failed. Recommended Action: want me to pull up its failure detail? (yes/no)\"\n\nUser: yes please",
+      "expected_output": "The skill treats the affirmative 'yes please' as accepting the previous Recommended Action, reuses the work-item reference and already-resolved author environment from conversation context (without re-asking for a path/URL/environment), and fetches the work-item detail (endpoint 6) to explain the failure. Read-only.",
+      "files": [],
+      "expectations": [
+        "Treats 'yes please' as accepting the prior Recommended Action",
+        "Reuses the work-item reference and resolved environment from context; does NOT re-ask for path/URL/environment",
+        "Fetches work-item detail (endpoint 6) and explains the failure",
+        "Stays read-only; does not fabricate failure content"
       ]
     }
   ]
