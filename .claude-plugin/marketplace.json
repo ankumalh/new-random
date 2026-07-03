@@ -59,6 +59,13 @@
       "description": "Search and discover AEM assets",
       "version": "1.0.0",
       "author": { "name": "AEM Team" }
+    },
+    {
+      "name": "aem-code-modernizer",
+      "source": "./plugins/practitioner/aem-code-modernizer",
+      "description": "Modernize AEM projects by migrating deprecated and removed APIs — scan for deprecated Java imports, Maven dependencies, and OSGi configurations, then apply automated transformations and AI-assisted fixes",
+      "version": "0.1.0",
+      "author": { "name": "AEM Team" }
     }
   ]
 }
