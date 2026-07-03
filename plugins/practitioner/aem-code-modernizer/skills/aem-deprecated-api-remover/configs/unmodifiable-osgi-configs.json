@@ -1,0 +1,32 @@
+[
+  {
+    "pid": "org.apache.sling.commons.log.LogManager",
+    "status": "already_unmodifiable",
+    "notes": "All properties ignored in Cloud Service"
+  },
+  {
+    "pid": "org.apache.sling.jcr.davex.impl.servlets.SlingDavExServlet",
+    "status": "already_unmodifiable",
+    "notes": "All properties ignored in Cloud Service"
+  },
+  {
+    "pid": "com.adobe.granite.toggle.impl.dev.DynamicToggleProviderImpl",
+    "status": "already_unmodifiable",
+    "notes": "All properties ignored in Cloud Service"
+  },
+  {
+    "pid": "org.apache.http.proxyconfigurator",
+    "status": "already_unmodifiable",
+    "notes": "All properties ignored in Cloud Service"
+  },
+  {
+    "pid": "com.day.cq.auth.impl.cug.CugSupportImpl",
+    "status": "already_unmodifiable",
+    "notes": "Already ignored in Cloud Service"
+  },
+  {
+    "pid": "com.day.cq.jcrclustersupport.ClusterStartLevelController",
+    "status": "already_unmodifiable",
+    "notes": "Already ignored in Cloud Service"
+  }
+]

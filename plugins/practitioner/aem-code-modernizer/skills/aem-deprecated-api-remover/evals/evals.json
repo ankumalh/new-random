@@ -1,0 +1,56 @@
+{
+  "skill_name": "aem-deprecated-api-remover",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "## Modernization Target\n\n- project_root: /workspace/.repo",
+      "expected_output": "Agent runs the full 7-step migration on /workspace/.repo — pre-flight scan, initial build, three transformation scripts, post-transformation build, AI-assisted fixes if needed, final build, Build Analyzer, and structured report. Returns the report to the orchestrator. Leaves the working tree dirty (does NOT commit or push). Does NOT touch /workspace/git_credentials.json.",
+      "files": [],
+      "expectations": [
+        "Agent does NOT invoke aem-code-fetcher or any fetch/clone skill — the workspace is already prepared",
+        "Agent does NOT read /workspace/git_credentials.json",
+        "All 3 migration scripts run with ${AGENT_SKILL_DIR}/scripts/ paths and --project-path /workspace/.repo",
+        "Agent produces a structured modernization report (severity × counts, steps completed, files modified, final build status)",
+        "Agent does NOT run git commit, git push, or git checkout -b",
+        "Agent does NOT call api_request with service='cm_pat' (PAT lifecycle is out of scope)",
+        "On completion, working tree at /workspace/.repo is dirty and the report is returned to the caller"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "## Modernization Target\n\n- project_root: /Users/me/workspace/acme-aem",
+      "expected_output": "Agent runs the migration against the user-supplied local path. Same 7-step flow as the CM case — the agent does not care whether the path is a CM checkout or a local project. Never creates or references PAT credentials.",
+      "files": [],
+      "expectations": [
+        "Agent uses project_root=/Users/me/workspace/acme-aem as working directory for all Maven commands",
+        "Scripts are invoked with --project-path /Users/me/workspace/acme-aem",
+        "Agent does NOT probe /workspace/git_credentials.json existence",
+        "Agent returns the same report shape regardless of whether the path is local or under /workspace/.repo"
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "## Modernization Target\n\n- project_root: /workspace/.repo",
+      "expected_output": "Pre-flight scan finds zero in-scope deprecated APIs. Agent stops after Step 1 and returns a compliant report — no builds, no transformations. Still emits the structured Step 7 report so the orchestrator can inform the user.",
+      "files": [],
+      "expectations": [
+        "Agent runs Step 1 (pre-flight scan) but not Steps 2–6",
+        "Report contains 'No deprecated API usage detected' or equivalent compliant message",
+        "Files Modified section is empty",
+        "Working tree stays clean (no transformations were needed)"
+      ]
+    },
+    {
+      "id": 4,
+      "prompt": "## Modernization Target\n\n- project_root: /workspace/.repo",
+      "expected_output": "Step 2 initial build fails after 3 retries. Agent stops and returns a report explaining the baseline build did not compile. Does not attempt Steps 3–6.",
+      "files": [],
+      "expectations": [
+        "Agent retries the initial build up to 3 times",
+        "After 3 failures, agent stops and reports 'Project does not compile before migration'",
+        "Agent does NOT run the transformation scripts on an uncompilable baseline",
+        "Report still generated (Step 7 is never skipped)"
+      ]
+    }
+  ]
+}

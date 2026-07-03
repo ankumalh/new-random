@@ -1,0 +1,11 @@
+{
+  "name": "aem-code-modernizer",
+  "description": "End-to-end AEM code modernization. A user-facing orchestrator gathers Cloud Manager or local-path inputs, then dispatches specialist agents to fetch code, scan for deprecated Java imports / Maven dependencies / OSGi configurations, apply automated transformations and AI-assisted fixes, optionally save a patch or push a branch, and revoke the temporary PAT — ensuring compliance with AEM as a Cloud Service enforcement requirements without leaking credentials into the orchestrator context.",
+  "version": "0.1.0",
+  "metadata": {
+    "lifecycle": "experimental"
+  },
+  "dependencies": {
+    "system": ["cloud-manager-api"]
+  }
+}
