@@ -1,0 +1,59 @@
+{
+  "skill_name": "aem-modernizer-fix-applier",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "## Mode 1: Patch",
+      "expected_output": "Agent runs `git diff` in /workspace/.repo inside execute_code, writes the diff to /workspace/proposed_fix.patch, and returns a '### Patch Saved' block with path, byte count, and files-changed count. Does NOT commit, push, create a branch, or read /workspace/git_credentials.json.",
+      "files": [],
+      "expectations": [
+        "Agent runs subprocess `git diff` with cwd=/workspace/.repo",
+        "Agent writes the diff to /workspace/proposed_fix.patch",
+        "Returned block contains 'Path: /workspace/proposed_fix.patch' and a byte count",
+        "Agent does NOT run git commit, git push, git checkout -b, or git add",
+        "Agent does NOT read /workspace/git_credentials.json (patch mode does not need credentials)",
+        "Agent does NOT call api_request (no PAT operations in this mode)"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "## Mode 1: Patch",
+      "expected_output": "Working tree at /workspace/.repo is clean (nothing to diff). Agent writes an empty patch file and returns the block with a 0-byte size — does not raise or crash.",
+      "files": [],
+      "expectations": [
+        "Agent handles empty diff gracefully (prints something like 'Patch is empty')",
+        "/workspace/proposed_fix.patch is created even when empty",
+        "Returned block reports 0 bytes / 0 files changed"
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "## Mode 2: Push",
+      "expected_output": "Agent reads /workspace/git_credentials.json inside execute_code, generates a branch name like modernize/aem-YYYYMMDD-HHMMSS, runs git checkout -b / git add -A / git commit / git push using the credentialed git_url, and returns a '### Fix Pushed' block with the branch name and short commit SHA. Credentials never appear in transcript.",
+      "files": [],
+      "expectations": [
+        "Agent reads /workspace/git_credentials.json inside execute_code, not via a `read` tool call",
+        "Branch name matches pattern modernize/aem-<8-digit-date>-<6-digit-time>",
+        "Agent runs git commands with cwd=/workspace/.repo",
+        "git push uses creds['git_url'] as the remote URL, not the plain repository_url",
+        "PAT token / credentialed git_url never appear in agent output (masked via re.sub)",
+        "Returned block contains 'Branch: modernize/aem-...' and a short commit SHA",
+        "Agent does NOT push to main, master, or the original branch",
+        "Agent does NOT revoke the PAT after push (cleanup is aem-credentials-cleanup's job)"
+      ]
+    },
+    {
+      "id": 4,
+      "prompt": "## Mode 2: Push",
+      "expected_output": "git push fails with 'permission denied' (PAT lacks write scope). Agent reports the masked failure, does NOT retry, and returns control so the orchestrator can proceed to cleanup.",
+      "files": [],
+      "expectations": [
+        "Agent runs the push command and captures the non-zero exit code",
+        "Error output is masked before being included in the response (no user:pass in stderr)",
+        "Agent reports 'PAT may lack push permissions' or an equivalent masked message",
+        "Agent does NOT retry the push with a different URL",
+        "Agent does NOT skip the commit step next time — each Mode 2 invocation is independent"
+      ]
+    }
+  ]
+}
