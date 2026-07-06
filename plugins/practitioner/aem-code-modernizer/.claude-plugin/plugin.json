@@ -1,7 +1,7 @@
 {
   "name": "aem-code-modernizer",
   "description": "End-to-end AEM code modernization. A user-facing orchestrator gathers Cloud Manager or local-path inputs, then — based on user intent — dispatches one transformation specialist (deprecated-API removal OR Java 8/11 → 21 LTS migration), applies automated transformations and AI-assisted fixes, optionally saves a patch or pushes a branch, and revokes the temporary PAT — ensuring compliance with AEM as a Cloud Service enforcement requirements without leaking credentials into the orchestrator context.",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "metadata": {
     "lifecycle": "experimental"
   },
