@@ -16,8 +16,10 @@ This repo ships two kinds of plugins: **system** plugins provide API reference d
 | [`aem-release-management`](plugins/practitioner/aem-release-management) | practitioner | Manage Cloud Manager release/update preferences — quiet hours and update-free periods, with code-freeze visibility |
 | [`experience-replication`](plugins/practitioner/experience-replication) | practitioner | Troubleshoot AEM Cloud Service replication and content distribution — failures, queue/agent status, distribution health, and environment access |
 | [`aem-pipeline-troubleshooter`](plugins/practitioner/aem-pipeline-troubleshooter) | practitioner | Diagnose failed Cloud Manager pipelines using logs and source code; propose code fixes and open a PR on approval |
+| [`aem-workflow-api`](plugins/system/aem-workflow-api) | system | AEM Workflow REST API reference — workflow instances, models, inbox, and work items (read-only) |
+| [`aem-workflow-ops`](plugins/practitioner/aem-workflow-ops) | practitioner | Inspect AEM workflows on an author instance — instances, models, inbox, and work-item details (read-only) |
 
-Practitioner plugins depend on system plugins for API reference: `aem-cloud-manager-ops` → `cloud-manager-api`, `aem-release-management` → `update-profile-api`, and `aem-pipeline-troubleshooter` → `cloud-manager-api`.
+Practitioner plugins depend on system plugins for API reference: `aem-cloud-manager-ops` → `cloud-manager-api`, `aem-release-management` → `update-profile-api`, `aem-pipeline-troubleshooter` → `cloud-manager-api`, and `aem-workflow-ops` → `aem-workflow-api` (and reuses `discovery`'s author-repository resolver).
 
 ## Repository Layout
 

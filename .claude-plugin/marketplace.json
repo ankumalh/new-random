@@ -61,6 +61,21 @@
       "author": { "name": "AEM Team" }
     },
     {
+      "name": "aem-workflow-api",
+      "source": "./plugins/system/aem-workflow-api",
+      "description": "AEM Workflow REST API reference (author instance) — workflow instances, models, inbox, and work items (read-only)",
+      "version": "0.1.0",
+      "author": { "name": "AEM Team" }
+    },
+    {
+      "name": "aem-workflow-ops",
+      "source": "./plugins/practitioner/aem-workflow-ops",
+      "description": "Inspect AEM workflows on an author instance — instances, models, inbox, and work-item details (read-only)",
+      "version": "0.1.0",
+      "author": { "name": "AEM Team" },
+      "dependencies": { "system": ["aem-workflow-api"] }
+    },
+    {
       "name": "aem-code-modernizer",
       "source": "./plugins/practitioner/aem-code-modernizer",
       "description": "Modernize AEM projects by either removing deprecated APIs (Java imports, Maven dependencies, OSGi configurations) or migrating from Java 8/11 to Java 21 (LTS) — pipeline fetches the repo, runs the selected transformation with AI-assisted build fixes, and either saves a patch or pushes a branch",

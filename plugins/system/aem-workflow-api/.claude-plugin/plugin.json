@@ -1,0 +1,8 @@
+{
+  "name": "aem-workflow-api",
+  "description": "AEM Workflow REST API reference (author instance) — workflow instances, models, inbox, and work items (read-only)",
+  "version": "0.1.0",
+  "metadata": {
+    "lifecycle": "experimental"
+  }
+}
