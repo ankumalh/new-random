@@ -1,5 +1,5 @@
 ---
-name: aem-code-modernizer
+name: aem-coding-plugin
 description: >
   Modernizes an AEM as a Cloud Service project end-to-end. Based on your intent,
   either removes deprecated Java APIs / Maven dependencies / OSGi configurations
@@ -25,7 +25,7 @@ metadata:
         required: true
       - ref: aem-lts-transpiler
         required: true
-      - ref: aem-modernizer-fix-applier
+      - ref: aem-coding-fix-applier
         required: true
       - ref: aem-credentials-cleanup
         required: true
@@ -207,11 +207,11 @@ If the "Files Modified" list from Phase 3 is empty, there is nothing to persist 
 
 Otherwise, run 4a, 4b, and 4c below. **The patch-save in 4a happens before the user-facing response and does not need user input.** The findings + push question in 4b/4c must be a single combined assistant message.
 
-**4a — Save the patch (delegate to aem-modernizer-fix-applier, always).** The saved patch drives the diff view the user reviews later, so this is unconditional.
+**4a — Save the patch (delegate to aem-coding-fix-applier, always).** The saved patch drives the diff view the user reviews later, so this is unconditional.
 
 ```python
 agent_task(
-    agent_name="aem-modernizer-fix-applier",
+    agent_name="aem-coding-fix-applier",
     prompt="""
 ## Mode 1: Patch
     """,
@@ -251,13 +251,13 @@ Wait for an explicit yes/no. Based on the answer:
 - **yes** → Phase 5
 - **no** → jump to Phase 6
 
-### Phase 5 — Push a Branch (delegate to aem-modernizer-fix-applier, Cloud Manager only, opt-in)
+### Phase 5 — Push a Branch (delegate to aem-coding-fix-applier, Cloud Manager only, opt-in)
 
 Only run this phase if the user answered "yes" in Phase 4c.
 
 ```python
 agent_task(
-    agent_name="aem-modernizer-fix-applier",
+    agent_name="aem-coding-fix-applier",
     prompt="""
 ## Mode 2: Push
     """,
@@ -326,6 +326,6 @@ Reference for which specialist runs when and what prompt each expects. Exactly o
 | `aem-code-fetcher` | Phase 2 (CM only) | `programId`, `repositoryId`, `repositoryUrl`, `branch` |
 | `aem-deprecated-api-remover` | Phase 3, iff `intent = deprecated-api` | `project_root` |
 | `aem-lts-transpiler` | Phase 3, iff `intent = java21` | `project_root` |
-| `aem-modernizer-fix-applier` (Mode 1) | Phase 4a (always, if files modified) | `## Mode 1: Patch` |
-| `aem-modernizer-fix-applier` (Mode 2) | Phase 5 (CM only, if user opts in) | `## Mode 2: Push` |
+| `aem-coding-fix-applier` (Mode 1) | Phase 4a (always, if files modified) | `## Mode 1: Patch` |
+| `aem-coding-fix-applier` (Mode 2) | Phase 5 (CM only, if user opts in) | `## Mode 2: Push` |
 | `aem-credentials-cleanup` | Phase 6 (CM only) | `## Cleanup credentials` |

@@ -98,7 +98,7 @@ If `success` is `false`, report the masked error field to the orchestrator and s
 
 ## Not Handled Here
 
-- **Program / repository / branch discovery** — the orchestrator (`aem-code-modernizer`)
+- **Program / repository / branch discovery** — the orchestrator (`aem-coding-plugin`)
   performs these API calls directly and passes the resolved coordinates in the
   agent_task prompt.
 - **PAT revocation** — `aem-credentials-cleanup` reads the credentials file at the end of
