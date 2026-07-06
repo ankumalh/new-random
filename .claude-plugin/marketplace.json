@@ -79,7 +79,7 @@
       "name": "aem-code-modernizer",
       "source": "./plugins/practitioner/aem-code-modernizer",
       "description": "Modernize AEM projects by either removing deprecated APIs (Java imports, Maven dependencies, OSGi configurations) or migrating from Java 8/11 to Java 21 (LTS) — pipeline fetches the repo, runs the selected transformation with AI-assisted build fixes, and either saves a patch or pushes a branch",
-      "version": "0.2.0",
+      "version": "0.3.0",
       "author": { "name": "AEM Team" }
     }
   ]
