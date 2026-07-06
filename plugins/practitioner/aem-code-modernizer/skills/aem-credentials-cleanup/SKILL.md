@@ -7,6 +7,7 @@ description: >
   Modernizer — don't invoke it on its own.
 context: fork
 model: sonnet
+user-invocable: false
 apis:
   - cm_pat
 allowed-tools:

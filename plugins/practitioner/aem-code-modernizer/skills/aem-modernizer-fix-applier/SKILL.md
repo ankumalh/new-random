@@ -7,12 +7,14 @@ description: >
   for the AEM Code Modernizer — don't invoke it on its own.
 context: fork
 model: sonnet
+user-invocable: false
 apis:
   - cm_pat
 allowed-tools:
   - execute_code
   - bash
   - read
+  - add_artifact
 metadata:
   version: "0.1.0"
   lifecycle: experimental
@@ -89,8 +91,35 @@ if untracked.stdout.strip():
     print(f"Untracked files (NOT in patch): {untracked.stdout.strip().splitlines()}")
 ```
 
+If the diff is non-empty, render it in the workspace canvas. Do NOT copy
+`diff_text` into the tool-call arguments by hand — retyping a multi-hunk
+patch as a string argument risks subtle corruption (e.g. a dropped line
+throwing off a hunk's `@@ -a,b +c,d @@` line count, which breaks parsing).
+Instead:
+
+1. Call the `read` tool on `patch_path` (`/workspace/proposed_fix.patch`) —
+   note the resulting tool-call ID.
+2. Call `add_artifact` with `source_tool_call_id` set to that ID, so the
+   server injects the raw file content directly instead of you retyping it:
+
+```python
+add_artifact(
+    surface_id="modernizer-proposed-fix",
+    catalog_id="visual-artifacts",
+    display_mode="workspace",
+    title="Proposed fix",
+    text_fallback=f"Patch saved to {patch_path} ({byte_size} bytes, {len(files_changed)} file(s))",
+    components=[{
+        "type": "CodeDiffExplorer",
+        "props": {},
+    }],
+    source_tool_call_id="<tool_call_id of the read call above>",
+)
+```
+
 If the diff is empty, print `Patch is empty — no tracked changes to save.` and
-still write an empty file. Return this report block to the orchestrator:
+still write an empty file — skip the `read`/`add_artifact` calls in that case.
+Return this report block to the orchestrator:
 
 ~~~
 ### Patch Saved

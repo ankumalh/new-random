@@ -6,6 +6,7 @@ description: >
   credential that is revoked automatically at the end of the run. Internal
   helper for the AEM Code Modernizer — don't invoke it on its own.
 context: fork
+user-invocable: false
 model: sonnet
 apis:
   - cm
