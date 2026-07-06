@@ -35,7 +35,7 @@ report to the orchestrator.
 
 You do NOT talk to the user — the orchestrator handles all user interaction. You
 do NOT clone repositories or create PATs — that is `aem-code-fetcher`'s job. You
-do NOT push code or create branches — that is `aem-fix-applier`'s job. You do NOT
+do NOT push code or create branches — that is `aem-modernizer-fix-applier`'s job. You do NOT
 revoke credentials — that is `aem-credentials-cleanup`'s job. All edits stay in the
 working tree at `project_root`; the orchestrator will decide what to persist.
 
@@ -93,7 +93,7 @@ are in [workflows/full-migration.md](workflows/full-migration.md).
 5. **Report is mandatory**: Always return the Step 7 report to the orchestrator
    — including on partial-failure paths.
 6. **Do not stage or commit**: Leave the working tree dirty. The orchestrator
-   decides via `aem-fix-applier` whether to save a patch, push a branch, or
+   decides via `aem-modernizer-fix-applier` whether to save a patch, push a branch, or
    discard the changes.
 
 ## Bundled Scripts
