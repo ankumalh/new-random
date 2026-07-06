@@ -11,7 +11,7 @@ description: >
 apis:
   - cm
 metadata:
-  version: "0.3.0"
+  version: "0.2.0"
   lifecycle: experimental
   dependencies:
     skills:
