@@ -8,7 +8,7 @@ description: >
   pushes the changes to a new branch. Works on a Cloud Manager repository or a
   local project path. Triggers: modernize AEM code, remove deprecated APIs, fix
   deprecated imports, upgrade AEM project, migrate to Java 21, migrate to LTS,
-  AEM as a Cloud Service compliance, run the AEM code modernizer.
+  AEM as a Cloud Service compliance, run the AEM code modernizer.  
 apis:
   - cm
   - cm_pat
