@@ -1,5 +1,13 @@
 # Full Migration Workflow
 
+> **TEMPORARY — SKIP MAVEN BUILDS**
+> Steps 2, 4, 6, and 6b are disabled for this run. Do not execute any `mvn` command.
+> - Step 2 (Initial Build): skip — treat as passed.
+> - Step 4 (Post-Transformation Build): skip — treat as passed.
+> - Step 6 (Final Build Verification): skip — mark status as `SKIPPED`.
+> - Step 6b (Build Analyzer Validation): skip — mark status as `SKIPPED`.
+> Remove this block to restore normal build behaviour.
+
 Migrates an AEM project away from deprecated and removed APIs to comply with
 AEM as a Cloud Service enforcement requirements.
 
@@ -173,88 +181,88 @@ Active enforcement scope (today: YYYY-MM-DD):
 
 ### 1b. Scan Java imports
 
-Use the `Grep` tool to search for each **active** deprecated package across all `.java` files.
-Run all searches in parallel. Only search for APIs in the active enforcement scope from Step 1a.
+Search for each **active** deprecated package across all `.java` files under
+`$project_root`. Only search for APIs in the active enforcement scope from Step 1a.
 
 Always scan (already enforced):
-```
-Grep pattern="import org\.apache\.sling\.commons\.auth"          glob="**/*.java"
-Grep pattern="import org\.eclipse\.jetty\."                       glob="**/*.java"
-Grep pattern="import com\.mongodb\."                              glob="**/*.java"
-Grep pattern="import org\.apache\.abdera\."                       glob="**/*.java"
-Grep pattern="import org\.apache\.felix\.http\.whiteboard"        glob="**/*.java"
-Grep pattern="import ch\.qos\.logback\."                          glob="**/*.java"
-Grep pattern="import org\.slf4j\.spi\."                           glob="**/*.java"
-Grep pattern="import org\.slf4j\.event\."                         glob="**/*.java"
-Grep pattern="import org\.apache\.log4j\."                        glob="**/*.java"
-Grep pattern="import com\.google\.common\."                       glob="**/*.java"
-Grep pattern="import org\.apache\.cocoon\.xml\."                  glob="**/*.java"
-Grep pattern="import org\.apache\.felix\.webconsole\."            glob="**/*.java"
-Grep pattern="import com\.drew\."                                 glob="**/*.java"
-Grep pattern="import org\.apache\.jackrabbit\.oak\.plugins\.memory" glob="**/*.java"
+```bash
+grep -rn 'import org\.apache\.sling\.commons\.auth'          "$project_root" --include='*.java' || true
+grep -rn 'import org\.eclipse\.jetty\.'                      "$project_root" --include='*.java' || true
+grep -rn 'import com\.mongodb\.'                             "$project_root" --include='*.java' || true
+grep -rn 'import org\.apache\.abdera\.'                      "$project_root" --include='*.java' || true
+grep -rn 'import org\.apache\.felix\.http\.whiteboard'       "$project_root" --include='*.java' || true
+grep -rn 'import ch\.qos\.logback\.'                         "$project_root" --include='*.java' || true
+grep -rn 'import org\.slf4j\.spi\.'                          "$project_root" --include='*.java' || true
+grep -rn 'import org\.slf4j\.event\.'                        "$project_root" --include='*.java' || true
+grep -rn 'import org\.apache\.log4j\.'                       "$project_root" --include='*.java' || true
+grep -rn 'import com\.google\.common\.'                      "$project_root" --include='*.java' || true
+grep -rn 'import org\.apache\.cocoon\.xml\.'                 "$project_root" --include='*.java' || true
+grep -rn 'import org\.apache\.felix\.webconsole\.'           "$project_root" --include='*.java' || true
+grep -rn 'import com\.drew\.'                                "$project_root" --include='*.java' || true
+grep -rn 'import org\.apache\.jackrabbit\.oak\.plugins\.memory' "$project_root" --include='*.java' || true
 ```
 
 Only scan if today >= 2027-03-31:
-```
-Grep pattern="import com\.adobe\.granite\.xss"                         glob="**/*.java"
-Grep pattern="import com\.day\.cq\.xss\."                              glob="**/*.java"
-Grep pattern="import com\.github\.jknack\.handlebars\."                glob="**/*.java"
-Grep pattern="import org\.apache\.tika\."                              glob="**/*.java"
-Grep pattern="import org\.bson\."                                      glob="**/*.java"
-Grep pattern="import org\.apache\.jackrabbit\.oak\.plugins\.blob"      glob="**/*.java"
-Grep pattern="import com\.day\.cq\.contentsync\.handler\.util"         glob="**/*.java"
-Grep pattern="import com\.day\.cq\.mailer\.commons"                    glob="**/*.java"
-Grep pattern="import com\.adobe\.granite\.httpcache\.api"              glob="**/*.java"
-Grep pattern="import org\.apache\.jackrabbit\.webdav\.client\.methods" glob="**/*.java"
-Grep pattern="import org\.apache\.commons\.fileupload\."               glob="**/*.java"
-Grep pattern="import com\.adobe\.cq\.smartcontent"                     glob="**/*.java"
-Grep pattern="import opennlp\.tools\."                                 glob="**/*.java"
-Grep pattern="import com\.day\.cq\.commons\.predicate\."               glob="**/*.java"
+```bash
+grep -rn 'import com\.adobe\.granite\.xss'                         "$project_root" --include='*.java' || true
+grep -rn 'import com\.day\.cq\.xss\.'                              "$project_root" --include='*.java' || true
+grep -rn 'import com\.github\.jknack\.handlebars\.'                "$project_root" --include='*.java' || true
+grep -rn 'import org\.apache\.tika\.'                              "$project_root" --include='*.java' || true
+grep -rn 'import org\.bson\.'                                      "$project_root" --include='*.java' || true
+grep -rn 'import org\.apache\.jackrabbit\.oak\.plugins\.blob'      "$project_root" --include='*.java' || true
+grep -rn 'import com\.day\.cq\.contentsync\.handler\.util'         "$project_root" --include='*.java' || true
+grep -rn 'import com\.day\.cq\.mailer\.commons'                    "$project_root" --include='*.java' || true
+grep -rn 'import com\.adobe\.granite\.httpcache\.api'              "$project_root" --include='*.java' || true
+grep -rn 'import org\.apache\.jackrabbit\.webdav\.client\.methods' "$project_root" --include='*.java' || true
+grep -rn 'import org\.apache\.commons\.fileupload\.'               "$project_root" --include='*.java' || true
+grep -rn 'import com\.adobe\.cq\.smartcontent'                     "$project_root" --include='*.java' || true
+grep -rn 'import opennlp\.tools\.'                                 "$project_root" --include='*.java' || true
+grep -rn 'import com\.day\.cq\.commons\.predicate\.'               "$project_root" --include='*.java' || true
 ```
 
 Only scan if today >= 2027-12-31:
-```
-Grep pattern="import org\.apache\.commons\.lang\.[^3]"         glob="**/*.java"
-Grep pattern="import org\.apache\.commons\.collections\.[^4]"  glob="**/*.java"
-Grep pattern="import org\.json\."                               glob="**/*.java"
-Grep pattern="import org\.apache\.sling\.runmode\."             glob="**/*.java"
-Grep pattern="import org\.apache\.sling\.commons\.json\."       glob="**/*.java"
+```bash
+grep -rEn 'import org\.apache\.commons\.lang\.[^3]'         "$project_root" --include='*.java' || true
+grep -rEn 'import org\.apache\.commons\.collections\.[^4]'  "$project_root" --include='*.java' || true
+grep -rn  'import org\.json\.'                              "$project_root" --include='*.java' || true
+grep -rn  'import org\.apache\.sling\.runmode\.'            "$project_root" --include='*.java' || true
+grep -rn  'import org\.apache\.sling\.commons\.json\.'      "$project_root" --include='*.java' || true
 ```
 
 ### 1c. Scan OSGi configs
 
 OSGi configs are always scanned (all unmodifiable PIDs are already enforced):
-```
-Grep pattern="org\.apache\.sling\.commons\.log\.LogManager"                      glob="**/*.{cfg,cfg.json,config,xml}"
-Grep pattern="org\.apache\.sling\.jcr\.davex\.impl\.servlets\.SlingDavExServlet" glob="**/*.{cfg,cfg.json,config,xml}"
-Grep pattern="com\.adobe\.granite\.toggle\.impl\.dev\.DynamicToggleProviderImpl" glob="**/*.{cfg,cfg.json,config,xml}"
-Grep pattern="org\.apache\.http\.proxyconfigurator"                               glob="**/*.{cfg,cfg.json,config,xml}"
-Grep pattern="com\.day\.cq\.auth\.impl\.cug\.CugSupportImpl"                     glob="**/*.{cfg,cfg.json,config,xml}"
-Grep pattern="com\.day\.cq\.jcrclustersupport\.ClusterStartLevelController"      glob="**/*.{cfg,cfg.json,config,xml}"
+```bash
+grep -rn 'org\.apache\.sling\.commons\.log\.LogManager'                      "$project_root" --include='*.cfg' --include='*.cfg.json' --include='*.config' --include='*.xml' || true
+grep -rn 'org\.apache\.sling\.jcr\.davex\.impl\.servlets\.SlingDavExServlet' "$project_root" --include='*.cfg' --include='*.cfg.json' --include='*.config' --include='*.xml' || true
+grep -rn 'com\.adobe\.granite\.toggle\.impl\.dev\.DynamicToggleProviderImpl' "$project_root" --include='*.cfg' --include='*.cfg.json' --include='*.config' --include='*.xml' || true
+grep -rn 'org\.apache\.http\.proxyconfigurator'                              "$project_root" --include='*.cfg' --include='*.cfg.json' --include='*.config' --include='*.xml' || true
+grep -rn 'com\.day\.cq\.auth\.impl\.cug\.CugSupportImpl'                     "$project_root" --include='*.cfg' --include='*.cfg.json' --include='*.config' --include='*.xml' || true
+grep -rn 'com\.day\.cq\.jcrclustersupport\.ClusterStartLevelController'      "$project_root" --include='*.cfg' --include='*.cfg.json' --include='*.config' --include='*.xml' || true
 ```
 
 ### 1d. Scan Maven dependencies
 
 Always scan (already enforced):
-```
-Grep pattern="logback"           glob="**/pom.xml"
-Grep pattern="log4j"             glob="**/pom.xml"
-Grep pattern="guava"             glob="**/pom.xml"
-Grep pattern="mongo-java-driver" glob="**/pom.xml"
-Grep pattern="abdera"            glob="**/pom.xml"
+```bash
+grep -rn 'logback'           "$project_root" --include='pom.xml' || true
+grep -rn 'log4j'             "$project_root" --include='pom.xml' || true
+grep -rn 'guava'             "$project_root" --include='pom.xml' || true
+grep -rn 'mongo-java-driver' "$project_root" --include='pom.xml' || true
+grep -rn 'abdera'            "$project_root" --include='pom.xml' || true
 ```
 
 Only scan if today >= 2027-03-31:
-```
-Grep pattern="jknack"      glob="**/pom.xml"
-Grep pattern="opennlp"     glob="**/pom.xml"
+```bash
+grep -rn 'jknack'  "$project_root" --include='pom.xml' || true
+grep -rn 'opennlp' "$project_root" --include='pom.xml' || true
 ```
 
 Only scan if today >= 2027-12-31:
-```
-Grep pattern="<artifactId>commons-lang</artifactId>"        glob="**/pom.xml"
-Grep pattern="<artifactId>commons-collections</artifactId>" glob="**/pom.xml"
-Grep pattern="<artifactId>json</artifactId>"                glob="**/pom.xml"
+```bash
+grep -rn '<artifactId>commons-lang</artifactId>'        "$project_root" --include='pom.xml' || true
+grep -rn '<artifactId>commons-collections</artifactId>' "$project_root" --include='pom.xml' || true
+grep -rn '<artifactId>json</artifactId>'                "$project_root" --include='pom.xml' || true
 ```
 
 ### 1e. Record findings

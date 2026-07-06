@@ -12,7 +12,7 @@ Six skills. The pipeline is always `fetch → transform → save patch → optio
 | `aem-code-fetcher` | Specialist. Creates a temporary PAT and shallow-clones a Cloud Manager repository branch into `/workspace/.repo`. |
 | `aem-deprecated-api-remover` | Transformation specialist. Selected when the user asks to remove deprecated APIs / dependencies / OSGi configs. Scans, transforms, AI-fixes, and returns a structured modernization report. |
 | `aem-lts-transpiler` | Transformation specialist. Selected when the user asks to migrate to Java 21 / LTS. Runs OpenRewrite Java and Mockito recipes, POM manipulation scripts, and AI-assisted build fixes; returns a structured migration report. |
-| `aem-fix-applier` | Specialist. Two modes — save the working-tree diff to `/workspace/proposed_fix.patch` (Mode 1) or commit + push a new branch (Mode 2). |
+| `aem-modernizer-fix-applier` | Specialist. Two modes — save the working-tree diff to `/workspace/proposed_fix.patch` (Mode 1) or commit + push a new branch (Mode 2). |
 | `aem-credentials-cleanup` | Specialist. Revokes the temporary PAT and scrubs `/workspace/git_credentials.json`. |
 
 All specialists have `context: fork` — they run in isolated contexts so credentials and long-running work never enter the orchestrator's transcript. See the orchestrator skill's `SKILL.md` for the full phase sequence.

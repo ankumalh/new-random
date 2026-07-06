@@ -1,5 +1,5 @@
 ---
-name: aem-fix-applier
+name: aem-modernizer-fix-applier
 description: >
   Saves the modernizer's proposed changes so you can review or ship them.
   Writes a reviewable diff file to your workspace and, when you approve, pushes
