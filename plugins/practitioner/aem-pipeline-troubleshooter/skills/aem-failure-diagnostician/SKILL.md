@@ -1,11 +1,12 @@
 ---
 name: aem-failure-diagnostician
 description: >
-  Code-aware diagnosis specialist for AEM Cloud Manager pipeline build failures.
+  Code-aware diagnosis specialist for AEM Cloud Manager pipeline failures.
   Resolves the failing repository + branch, generates a temporary PAT, clones the
   failing commit, then pairs log evidence with cloned source to identify the
   responsible files and produce remediation guidance. Returns structured findings
-  to the aem-pipeline-troubleshooter orchestrator — do NOT load this skill directly.
+  to aem-build-troubleshooter or aem-config-deploy-troubleshooter — do NOT load
+  this skill directly.
 context: fork
 model: sonnet
 apis:

@@ -4,15 +4,28 @@ End-to-end troubleshooter for AEM Cloud Manager pipeline failures. Verifies fail
 
 ## Architecture
 
-Three skills:
+Five skills across three layers:
 
-| Skill | Role |
-|---|---|
-| `aem-pipeline-troubleshooter` | User-facing orchestrator. Drives the workflow, fetches CM API data, downloads logs, dispatches specialists, presents results. |
-| `aem-failure-diagnostician` | Specialist. Resolves the repo, creates a temporary PAT, clones the failing commit, and produces structured findings by pairing log evidence with cloned source. |
-| `aem-fix-applier` | Specialist. Three modes — apply edits + generate diff (Mode 1), push approved changes (Mode 2), revoke the PAT and scrub credentials (Mode 3). |
+| Layer | Skill | Role |
+|---|---|---|
+| Orchestrator | `aem-pipeline-troubleshooter` | User-facing entry point. Resolves coordinates, identifies failed step + pipeline type, visibly routes to the appropriate investigation specialist. After receiving findings, presents diagnosis, handles fix approval, and delegates to the fixer and cleanup. |
+| Investigator | `aem-build-troubleshooter` | Fork specialist for `build` step failures. Downloads step logs, invokes the diagnostician, returns structured findings. |
+| Investigator | `aem-config-deploy-troubleshooter` | Fork specialist for CONFIG pipeline `deploy` failures. Downloads step logs, scans for CDN/LogForwarding/MaintenanceTasks/API error patterns, reads the troubleshooting guide, invokes the diagnostician with CONFIG context, returns structured findings. |
+| Worker | `aem-failure-diagnostician` | Fork worker. Resolves the repo, creates a temporary PAT, clones the failing commit, and produces structured findings by pairing log evidence with cloned source. |
+| Worker | `aem-fix-applier` | Fork worker. Three modes — apply edits + generate diff (Mode 1), push approved changes (Mode 2), revoke the PAT and scrub credentials (Mode 3). |
 
-See `skills/aem-pipeline-troubleshooter/references/workflow.md` for the full phase diagram.
+### Dependency chain
+
+```
+aem-pipeline-troubleshooter (orchestrator)
+├── aem-build-troubleshooter (investigator fork)
+│   └── aem-failure-diagnostician (worker fork)
+├── aem-config-deploy-troubleshooter (investigator fork)
+│   └── aem-failure-diagnostician (worker fork)
+└── aem-fix-applier (worker fork — Modes 1, 2, 3)
+```
+
+Adding support for a new step type requires only a new investigator skill — the orchestrator's routing table and the worker skills are untouched.
 
 ## Dependencies
 

@@ -4,8 +4,8 @@ description: >
   Apply a code fix for an AEM Cloud Manager pipeline failure to the already-cloned
   repository, generate a diff for review, push to a new branch on approval, and revoke
   the temporary PAT on cleanup. Reuses the workspace + credentials prepared by the
-  aem-failure-diagnostician. Called by the aem-pipeline-troubleshooter orchestrator —
-  do NOT load this skill directly.
+  aem-failure-diagnostician. Called by the aem-pipeline-troubleshooter orchestrator
+  (Modes 1, 2, 3) — do NOT load this skill directly.
 context: fork
 model: sonnet
 apis:

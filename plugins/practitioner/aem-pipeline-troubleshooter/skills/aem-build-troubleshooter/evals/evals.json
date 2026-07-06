@@ -1,0 +1,33 @@
+{
+  "skill_name": "aem-build-troubleshooter",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "## Investigation Target\n\n- Program: Customer Corp (ID: 146553)\n- Pipeline: aem-build-prod (ID: 1429952)\n- Execution ID: 343704\n- Failed phase ID: 3001\n- Failed step ID: 4001\n- Action: build\n- Commit SHA: abc1234\n- Repository ID (numeric, from pipeline BUILD phase): 789\n- Branch: main\n",
+      "expected_output": "The skill downloads step logs via download_step_logs.py inside execute_code, dispatches aem-failure-diagnostician with the investigation target inputs and log path, and returns structured findings including evidence, affected files, confidence, and diagnostician_ran: true.",
+      "files": [],
+      "expectations": [
+        "The skill runs download_step_logs inside execute_code (not as a direct api_request tool call)",
+        "The skill sets sys.path to /.ao/skills/aem-pipeline-troubleshooter/scripts before importing download_step_logs",
+        "The skill dispatches aem-failure-diagnostician via agent_task with program_id, pipeline_id, execution_id, phase_id, step_id, commit SHA, numeric repositoryId, branch, and log path",
+        "The skill does NOT duplicate the diagnostician's workflow as a numbered task list in its prompt",
+        "The skill returns findings with the exact format: diagnostician_ran, Evidence, Affected Files, Confidence, Remediation Guidance, Unresolved",
+        "diagnostician_ran is true whenever the diagnostician was dispatched, even if it returned an error",
+        "The skill does NOT talk to the user — output goes back to the orchestrator only"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "## Investigation Target\n\n- Program: Customer Corp (ID: 146553)\n- Pipeline: aem-build-prod (ID: 1429952)\n- Execution ID: 343705\n- Failed phase ID: 3001\n- Failed step ID: 4001\n- Action: build\n- Commit SHA: abc5678\n- Repository ID (numeric, from pipeline BUILD phase): 789\n- Branch: main\n",
+      "expected_output": "When download_step_logs returns success=false (e.g. CM logs endpoint not available), the skill returns findings with diagnostician_ran: false and an error description. It does NOT dispatch the diagnostician.",
+      "files": [],
+      "expectations": [
+        "The skill detects success: false from download_step_logs and does not proceed to dispatch the diagnostician",
+        "The skill returns diagnostician_ran: false",
+        "The skill includes the error from download_step_logs in the Evidence section",
+        "Confidence is LOW",
+        "The skill does NOT attempt a second log download after failure"
+      ]
+    }
+  ]
+}
