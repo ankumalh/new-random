@@ -79,6 +79,7 @@ api_request(
 | GET | `api/program/{programId}/pipeline/{pipelineId}/execution/{executionId}/phase/{phaseId}/step/{stepId}/artifact/{artifactId}` | [GetArtifact](./getstepartifact.md) |
 | GET | `api/program/{programId}/pipeline/{pipelineId}/execution/{executionId}/phase/{phaseId}/step/{stepId}/metrics` | [Get step metrics](./stepmetric.md) |
 | GET | `api/program/{programId}/pipeline/{pipelineId}/executions` | [List Executions](./getexecutions.md) |
+| GET | `api/program/{programId}/pipeline/{pipelineId}/execution/{executionId}/failures` | [Get pipeline execution failures](./getexecutionfailures.md) ⚠ undocumented |
 | GET | `api/program/{programId}/environments` | [List Environments](./getenvironments.md) |
 | POST | `api/program/{programId}/environments` | [Create or clone Environment](./createenvironment.md) |
 | GET | `api/program/{programId}/environment/{environmentId}` | [Get Environment](./getenvironment.md) |
