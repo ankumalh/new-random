@@ -45,5 +45,5 @@ Before starting migration, verify:
 ## Environment Notes
 
 - Reference bundled scripts and configs as `${AGENT_SKILL_DIR}/scripts/…` and `${AGENT_SKILL_DIR}/configs/…`
-- Maven output is redirected to `/tmp/mvn-modernize.log` to avoid exceeding output buffer limits
+- Maven output is redirected to `/tmp/mvn-aem-coding.log` to avoid exceeding output buffer limits
 - All Python scripts are standalone and use only stdlib modules

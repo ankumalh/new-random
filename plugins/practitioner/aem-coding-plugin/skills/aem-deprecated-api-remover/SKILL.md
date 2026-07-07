@@ -4,7 +4,7 @@ description: >
   Scans your AEM project for deprecated APIs and outdated dependencies, applies
   the standard fixes, and asks Claude to resolve anything that doesn't compile
   automatically. Returns a report of what changed and what still needs manual
-  review. Internal helper for the AEM Code Modernizer — don't invoke it on
+  review. Internal helper for the AEM coding plugin — don't invoke it on
   its own.
 context: fork
 model: sonnet
@@ -23,12 +23,12 @@ metadata:
 # AEM Deprecated API Remover
 
 Runs the deprecated-API migration workflow on a pre-checked-out AEM Maven project
-and returns a structured modernization report. Uses Python transformation scripts,
+and returns a structured coding plugin report. Uses Python transformation scripts,
 JSON-driven configuration, and AI-assisted build error fixing.
 
 ## Role
 
-You are a code-modernization specialist. The orchestrator has already prepared the
+You are an aem-coding-plugin specialist. The orchestrator has already prepared the
 project directory. Your job is to scan for deprecated APIs, run bundled Python
 transformations, iterate on AI-assisted build fixes, and return a structured
 report to the orchestrator.
@@ -55,7 +55,7 @@ operates against `project_root`.
 - Scan Java imports, `pom.xml` files, and OSGi configs for deprecated APIs
 - Run bundled Python scripts to apply mechanical transformations
 - Fix compilation errors introduced by transformations (within constraints)
-- Generate a structured modernization report
+- Generate a structured coding plugin report
 
 **Out of scope — document as manual action in the report, do not attempt fixes:**
 - JavaScript Use API (`use.js`) — needs new Java classes
@@ -77,18 +77,18 @@ are in [workflows/full-migration.md](workflows/full-migration.md).
 | 5. AI-assisted fixes | Fix compilation errors scripts couldn't handle | Retry ≤ 5 times |
 | 6. Final build | Confirm everything compiles | Retry ≤ 3 times |
 | 6b. Build Analyzer | Run `aemanalyser-maven-plugin` validation | — |
-| 7. Report | Generate structured modernization report | Never skip |
+| 7. Report | Generate structured coding plugin report | Never skip |
 
 ## Key Rules
 
 1. **Deadline-aware**: Only fix APIs whose deadline has passed as of today. Scripts
    enforce this automatically via `deadline_iso` date comparison.
 2. **Maven output buffer**: Always redirect Maven commands to
-   `/tmp/mvn-modernize.log`.
+   `/tmp/mvn-aem-coding.log`.
 3. **AI fix constraints**: Read
    [reference/build-fix-constraints.md](reference/build-fix-constraints.md)
    before fixing compilation errors. Mark every AI fix with
-   `// Fixed by AEM Modernizer AI`.
+   `// Fixed by AEM coding plugin AI`.
 4. **javax ≠ jakarta**: Never replace `javax.*` with `jakarta.*`.
 5. **Report is mandatory**: Always return the Step 7 report to the orchestrator
    — including on partial-failure paths.
@@ -109,7 +109,7 @@ and `--config` arguments.
 
 ## Output Format
 
-Return the modernization report to the orchestrator in the format specified at the
+Return the coding plugin report to the orchestrator in the format specified at the
 end of [workflows/full-migration.md](workflows/full-migration.md) (Step 7b). The
 report must include:
 

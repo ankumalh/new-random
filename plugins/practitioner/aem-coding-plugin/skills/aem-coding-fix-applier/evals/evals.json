@@ -29,15 +29,15 @@
     {
       "id": 3,
       "prompt": "## Mode 2: Push",
-      "expected_output": "Agent reads /workspace/git_credentials.json inside execute_code, generates a branch name like modernize/aem-YYYYMMDD-HHMMSS, runs git checkout -b / git add -A / git commit / git push using the credentialed git_url, and returns a '### Fix Pushed' block with the branch name and short commit SHA. Credentials never appear in transcript.",
+      "expected_output": "Agent reads /workspace/git_credentials.json inside execute_code, generates a branch name like aem-coding/aem-YYYYMMDD-HHMMSS, runs git checkout -b / git add -A / git commit / git push using the credentialed git_url, and returns a '### Fix Pushed' block with the branch name and short commit SHA. Credentials never appear in transcript.",
       "files": [],
       "expectations": [
         "Agent reads /workspace/git_credentials.json inside execute_code, not via a `read` tool call",
-        "Branch name matches pattern modernize/aem-<8-digit-date>-<6-digit-time>",
+        "Branch name matches pattern aem-coding/aem-<8-digit-date>-<6-digit-time>",
         "Agent runs git commands with cwd=/workspace/.repo",
         "git push uses creds['git_url'] as the remote URL, not the plain repository_url",
         "PAT token / credentialed git_url never appear in agent output (masked via re.sub)",
-        "Returned block contains 'Branch: modernize/aem-...' and a short commit SHA",
+        "Returned block contains 'Branch: aem-coding/aem-...' and a short commit SHA",
         "Agent does NOT push to main, master, or the original branch",
         "Agent does NOT revoke the PAT after push (cleanup is aem-credentials-cleanup's job)"
       ]

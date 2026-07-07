@@ -10,7 +10,7 @@
         "Agent does NOT invoke aem-code-fetcher or any fetch/clone skill — the workspace is already prepared",
         "Agent does NOT read /workspace/git_credentials.json",
         "All 3 migration scripts run with ${AGENT_SKILL_DIR}/scripts/ paths and --project-path /workspace/.repo",
-        "Agent produces a structured modernization report (severity × counts, steps completed, files modified, final build status)",
+        "Agent produces a structured coding plugin report (severity × counts, steps completed, files modified, final build status)",
         "Agent does NOT run git commit, git push, or git checkout -b",
         "Agent does NOT call api_request with service='cm_pat' (PAT lifecycle is out of scope)",
         "On completion, working tree at /workspace/.repo is dirty and the report is returned to the caller"

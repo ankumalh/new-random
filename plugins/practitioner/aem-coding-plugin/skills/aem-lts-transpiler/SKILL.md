@@ -5,7 +5,7 @@ description: >
   Cloud Service target). Runs OpenRewrite Java and Mockito recipes, applies POM
   manipulations, updates the CloudManager Java version, iterates on AI-assisted
   build fixes, and returns a structured migration report. Internal helper for
-  the AEM Code Modernizer — don't invoke it on its own.
+  the AEM coding plugin — don't invoke it on its own.
 context: fork
 model: sonnet
 allowed-tools:

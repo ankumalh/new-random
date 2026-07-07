@@ -65,14 +65,14 @@ MVN_CMD = "./mvnw" if mvnw exists, otherwise "mvn"
 **CRITICAL**: Maven commands produce very verbose output that can exceed the tool output buffer limit (1 MB). To prevent crashes, **every Maven command** must redirect output to a log file and only return the tail. Use this pattern for ALL `mvn` commands:
 
 ```bash
-$MVN_CMD <args> > /tmp/mvn-modernize.log 2>&1; \
+$MVN_CMD <args> > /tmp/mvn-aem-coding.log 2>&1; \
 MVN_EXIT=$?; \
 echo "=== Maven exit code: $MVN_EXIT ==="; \
-tail -150 /tmp/mvn-modernize.log; \
+tail -150 /tmp/mvn-aem-coding.log; \
 exit $MVN_EXIT
 ```
 
-Full output is always available in `/tmp/mvn-modernize.log` for later inspection.
+Full output is always available in `/tmp/mvn-aem-coding.log` for later inspection.
 
 ## Migration Checklist
 
@@ -303,10 +303,10 @@ $MVN_CMD clean install \
   -Dpackage.skip=true \
   -Dosgi.bundle.status.skip=true \
   -Djacoco.skip=true \
-  > /tmp/mvn-modernize.log 2>&1; \
+  > /tmp/mvn-aem-coding.log 2>&1; \
 MVN_EXIT=$?; \
 echo "=== Maven exit code: $MVN_EXIT ==="; \
-tail -150 /tmp/mvn-modernize.log; \
+tail -150 /tmp/mvn-aem-coding.log; \
 exit $MVN_EXIT
 ```
 
@@ -315,7 +315,7 @@ exit $MVN_EXIT
 **If exit code != 0**: Read the build error output and fix if possible:
 
 - **Dependency resolution failures** (401/403, missing artifacts):
-  - If it's a customer-specific/private dependency → STOP. Report: "Missing customer-specific dependencies. Fix manually before running modernizer."
+  - If it's a customer-specific/private dependency → STOP. Report: "Missing customer-specific dependencies. Fix manually before running aem-coding-plugin."
   - If it's a public library auth failure → STOP. Report: "Maven auth failure — fix settings.xml manually."
 - **Infrastructure issues** (connection refused, network errors) → STOP
 - **Compilation errors**: Fix and re-run. Retry up to 3 times total.
@@ -383,10 +383,10 @@ $MVN_CMD clean install \
   -Dpackage.skip=true \
   -Dosgi.bundle.status.skip=true \
   -Djacoco.skip=true \
-  > /tmp/mvn-modernize.log 2>&1; \
+  > /tmp/mvn-aem-coding.log 2>&1; \
 MVN_EXIT=$?; \
 echo "=== Maven exit code: $MVN_EXIT ==="; \
-tail -150 /tmp/mvn-modernize.log; \
+tail -150 /tmp/mvn-aem-coding.log; \
 exit $MVN_EXIT
 ```
 
@@ -398,7 +398,7 @@ exit $MVN_EXIT
 
 ## Step 5: AI-Assisted Code Fixes
 
-Fix compilation errors that the automated scripts could not handle. Read `/tmp/mvn-modernize.log`
+Fix compilation errors that the automated scripts could not handle. Read `/tmp/mvn-aem-coding.log`
 to find specific errors.
 
 Read [build-fix-constraints.md](../reference/build-fix-constraints.md) for the rules.
@@ -499,10 +499,10 @@ $MVN_CMD clean install \
   -Dpackage.skip=true \
   -Dosgi.bundle.status.skip=true \
   -Djacoco.skip=true \
-  > /tmp/mvn-modernize.log 2>&1; \
+  > /tmp/mvn-aem-coding.log 2>&1; \
 MVN_EXIT=$?; \
 echo "=== Maven exit code: $MVN_EXIT ==="; \
-tail -150 /tmp/mvn-modernize.log; \
+tail -150 /tmp/mvn-aem-coding.log; \
 exit $MVN_EXIT
 ```
 
@@ -638,7 +638,7 @@ Review to confirm:
 - OSGi config files were removed where appropriate
 - No unexpected files were modified
 
-### 7b. Print the modernization report
+### 7b. Print the coding plugin report
 
 ```markdown
 ## AEM Modernize Report
