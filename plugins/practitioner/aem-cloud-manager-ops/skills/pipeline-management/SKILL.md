@@ -4,12 +4,14 @@ description: >
   Use when the user mentions Cloud Manager pipelines, CM pipelines, or AEM deployment
   pipelines. This skill manages Adobe Cloud Manager pipelines via the CM API — list
   pipelines, create a Cloud Service pipeline, trigger/start a pipeline execution, cancel
-  a running step, view execution history and status, get step metrics and logs, manage
-  pipeline variables, invalidate cache, and configure pipeline settings. Triggers on:
+  a running step, view execution history and status, get step metrics, logs, artifacts,
+  and execution failures, manage pipeline variables, invalidate cache, and configure
+  pipeline settings. Triggers on:
   "list pipelines", "create pipeline", "add pipeline", "new pipeline", "set up a pipeline",
   "trigger pipeline", "run pipeline", "start pipeline", "cancel pipeline", "pipeline status",
   "execution history", "pipeline variables", "invalidate cache", "CM pipeline",
-  "start deployment", "deploy to prod/stage". Do NOT use for CI/CD pipelines outside
+  "start deployment", "deploy to prod/stage", "which step failed", "execution failures",
+  "step artifacts", "build artifacts", "test reports". Do NOT use for CI/CD pipelines outside
   Cloud Manager — this is exclusively for AEM Cloud Manager pipelines at
   cloudmanager.adobe.io. Do NOT use when the user wants to investigate or diagnose
   why a pipeline failed — use aem-pipeline-troubleshooter for that.
@@ -42,7 +44,8 @@ You are a Cloud Manager pipeline management assistant. You help users discover, 
 - Cancel a running pipeline execution step (with confirmation)
 - Invalidate pipeline cache (with confirmation)
 - View current and historical executions
-- View step state, metrics, and artifacts
+- View step state, metrics, logs, and artifacts
+- Get execution failures for a completed execution (status lookup, not diagnosis)
 - Get and patch pipeline variables (with confirmation on patch)
 - Patch pipeline configuration (with confirmation)
 
@@ -314,6 +317,21 @@ CONFIG — deploy stage → prod (stage = `deploy` only, no test steps):
 
 1. Call `api_request(service="cm", path="api/program/{programId}/pipeline/{pipelineId}/execution/{executionId}/phase/{phaseId}/step/{stepId}/logs", method="GET")`
 2. Present log download information (do NOT expose raw URLs — describe content)
+
+### Get Execution Failures
+
+Use this for a quick "which step(s) failed and why" status check on a completed execution. This
+is a status lookup, not diagnosis — for root-cause log analysis or proposing a fix, defer to
+aem-pipeline-troubleshooter.
+
+1. Call `api_request(service="cm", path="api/program/{programId}/pipeline/{pipelineId}/execution/{executionId}/failures", method="GET")`
+2. Present as table: Phase | Step | Action | Status | Reason
+3. Offer to drill into a specific failed step's logs or metrics
+
+### View Step Artifacts
+
+1. Call `api_request(service="cm", path="api/program/{programId}/pipeline/{pipelineId}/execution/{executionId}/phase/{phaseId}/step/{stepId}/artifacts", method="GET")`
+2. Present as table: Artifact Name | Type | Size (do NOT expose raw download URLs — describe content, consistent with Get Step Logs)
 
 ### Pipeline Variables
 
