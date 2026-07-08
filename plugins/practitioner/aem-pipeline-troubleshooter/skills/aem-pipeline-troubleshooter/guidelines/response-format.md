@@ -14,8 +14,9 @@ The diagnostician and fixer return structured reports. Do not paste those report
 - Raw log byte counts, file sizes
 - Workspace paths (`/workspace/.repo`, `/workspace/.logs/step_logs.txt`)
 - Anything resembling a credentialed git URL or a PAT prefix
+- Log download URLs (Azure Blob signed URLs) that did **not** come back verbatim in a `cm` API response — never construct, guess, or forward one from any other source
 
-> **Exception:** a signed log download URL is only safe to share if it came back verbatim in a `cm` API response (e.g. the `redirect` field from a `.../logs` call). Never construct, guess, or forward a URL from any other source under this exception.
+> **Exception:** a signed log download URL is safe to share only when it came back verbatim in a `cm` API response (e.g. the `redirect` field from a `.../logs` call).
 
 ## Always include when applicable
 
