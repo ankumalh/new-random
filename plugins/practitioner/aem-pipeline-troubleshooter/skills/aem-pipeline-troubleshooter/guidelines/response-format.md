@@ -15,6 +15,8 @@ The diagnostician and fixer return structured reports. Do not paste those report
 - Workspace paths (`/workspace/.repo`, `/workspace/.logs/step_logs.txt`)
 - Anything resembling a credentialed git URL or a PAT prefix
 
+> **Exception:** a signed log download URL is only safe to share if it came back verbatim in a `cm` API response (e.g. the `redirect` field from a `.../logs` call). Never construct, guess, or forward a URL from any other source under this exception.
+
 ## Always include when applicable
 
 - Pipeline name and program name (use the names, not just the IDs)
@@ -22,6 +24,7 @@ The diagnostician and fixer return structured reports. Do not paste those report
 - Specific error excerpts — quote exactly, don't paraphrase
 - Affected file paths (repo-relative, e.g., `core/src/main/java/com/example/Foo.java:42`)
 - Concrete remediation tied to the affected files
+- A signed log download URL, when the `cm` API response included one (see exception above)
 
 ## Tone
 
