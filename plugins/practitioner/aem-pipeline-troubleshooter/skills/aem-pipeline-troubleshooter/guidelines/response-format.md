@@ -14,7 +14,6 @@ The diagnostician and fixer return structured reports. Do not paste those report
 - Raw log byte counts, file sizes
 - Workspace paths (`/workspace/.repo`, `/workspace/.logs/step_logs.txt`)
 - Anything resembling a credentialed git URL or a PAT prefix
-- Log download URLs (Azure Blob signed URLs)
 
 ## Always include when applicable
 
