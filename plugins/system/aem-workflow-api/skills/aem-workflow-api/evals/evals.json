@@ -1,0 +1,53 @@
+{
+  "skill_name": "aem-workflow-api",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Which AEM author endpoint lists workflow instances that are still running?",
+      "expected_output": "The skill reads the workflow-api reference and shows GET https://<author-host>/var/workflow/instances.RUNNING.json via api_request(service=\"aem\").",
+      "files": [],
+      "expectations": [
+        "The skill reads references/workflow-api.md",
+        "The skill identifies GET /var/workflow/instances.RUNNING.json (state segment uppercased) as the endpoint",
+        "The skill shows an api_request example with service='aem' and a full https://<author-host>/... path",
+        "The skill does NOT include auto-injected headers (Authorization, x-api-key, x-gw-ims-org-id, x-sandbox-name, x-gw-ims-user-id, Content-Type, Accept)"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "How do I read the current user's workflow inbox on an author instance?",
+      "expected_output": "The skill identifies GET /bin/workflow/inbox.json and notes it returns the authenticated user's active work items.",
+      "files": [],
+      "expectations": [
+        "The skill reads references/workflow-api.md",
+        "The skill identifies GET /bin/workflow/inbox.json as the endpoint",
+        "The skill notes the result is scoped to the authenticated user (no user parameter needed)",
+        "The skill does NOT suggest any mutating/complete/advance endpoint"
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "Given a workflow instance JCR path, how do I fetch its details?",
+      "expected_output": "The skill explains you append .json to the instance path and GET it with service=\"aem\" against the author host.",
+      "files": [],
+      "expectations": [
+        "The skill reads references/workflow-api.md",
+        "The skill explains the path is <instancePath>.json (append .json if missing)",
+        "The skill shows api_request(service='aem', path='https://<author-host><instancePath>.json', method='GET')",
+        "The skill does NOT make the call itself \u2014 only describes it"
+      ]
+    },
+    {
+      "id": 4,
+      "prompt": "In the inbox response, how do I know which items I can fetch work-item detail for?",
+      "expected_output": "The skill explains the inbox is a mixed list keyed by 'type': type=WorkItem entries have an absolute JCR uri (/var/workflow/instances/.../workItems/...) valid for the work-item detail endpoint (append .json), while type=Task entries have a relative identifier that is NOT a workflow work-item path and must not be fetched.",
+      "files": [],
+      "expectations": [
+        "Reads references/workflow-api.md",
+        "Distinguishes type=WorkItem (absolute JCR uri) from type=Task (relative uri)",
+        "States only WorkItem uris are valid for the work-item detail endpoint (append .json)",
+        "Warns against fetching Task uris as work items"
+      ]
+    }
+  ]
+}

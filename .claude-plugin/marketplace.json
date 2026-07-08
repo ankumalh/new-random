@@ -49,7 +49,7 @@
       "name": "aem-pipeline-troubleshooter",
       "source": "./plugins/practitioner/aem-pipeline-troubleshooter",
       "description": "Diagnose failed AEM Cloud Manager pipelines using logs and source code; propose code fixes and open a PR on approval",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "author": { "name": "AEM Team" },
       "dependencies": { "system": ["cloud-manager-api"] }
     },
@@ -58,6 +58,28 @@
       "source": "./plugins/practitioner/discovery",
       "description": "Search and discover AEM assets",
       "version": "1.0.0",
+      "author": { "name": "AEM Team" }
+    },
+    {
+      "name": "aem-workflow-api",
+      "source": "./plugins/system/aem-workflow-api",
+      "description": "AEM Workflow REST API reference (author instance) — workflow instances, models, inbox, and work items (read-only)",
+      "version": "0.1.0",
+      "author": { "name": "AEM Team" }
+    },
+    {
+      "name": "aem-workflow-ops",
+      "source": "./plugins/practitioner/aem-workflow-ops",
+      "description": "Inspect AEM workflows on an author instance — instances, models, inbox, and work-item details (read-only)",
+      "version": "0.1.0",
+      "author": { "name": "AEM Team" },
+      "dependencies": { "system": ["aem-workflow-api"] }
+    },
+    {
+      "name": "aem-coding-plugin",
+      "source": "./plugins/practitioner/aem-coding-plugin",
+      "description": "Modernize AEM projects by either removing deprecated APIs (Java imports, Maven dependencies, OSGi configurations) or migrating from Java 8/11 to Java 21 (LTS) — pipeline fetches the repo, runs the selected transformation with AI-assisted build fixes, and either saves a patch or pushes a branch",
+      "version": "0.3.0",
       "author": { "name": "AEM Team" }
     }
   ]

@@ -1,0 +1,35 @@
+{
+  "skill_name": "aem-config-deploy-troubleshooter",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "## Investigation Target\n\n- Program: Customer Corp (ID: 146553)\n- Pipeline: aem-config-prod (ID: 2000001)\n- Execution ID: 500001\n- Failed phase ID: 6001\n- Failed step ID: 7001\n- Action: deploy\n- Commit SHA: def1234\n- Repository ID (numeric, from pipeline CONFIG phase): 456\n- Branch: main\n",
+      "expected_output": "The skill downloads deploy step logs, reads the config_pipeline_deploy_guide.md, scans for error patterns to identify config_kind and error_category, dispatches aem-failure-diagnostician with CONFIG context including pre-analysis, and returns structured findings with diagnostician_ran: true.",
+      "files": [],
+      "expectations": [
+        "The skill downloads step logs via download_step_logs inside execute_code",
+        "The skill reads references/config_pipeline_deploy_guide.md before scanning logs",
+        "The skill scans /workspace/.logs/step_logs.txt in chunks using offset/limit",
+        "The skill identifies config_kind from log patterns (CDN, LogForwarding, MaintenanceTasks, API, or unknown)",
+        "The skill dispatches aem-failure-diagnostician with Pipeline Context section noting CONFIG pipeline type and to look for YAML files under /config/",
+        "The skill includes config_kind, error_category, matched_log_lines, and relevant_guide_excerpt in the diagnostician prompt",
+        "diagnostician_ran is true whenever the diagnostician was dispatched",
+        "The skill returns findings with the exact format including config_kind and error_category fields",
+        "The skill does NOT tell the user to contact Adobe Support"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "## Investigation Target\n\n- Program: Customer Corp (ID: 146553)\n- Pipeline: aem-config-prod (ID: 2000002)\n- Execution ID: 500002\n- Failed phase ID: 6001\n- Failed step ID: 7001\n- Action: deploy\n- Commit SHA: def5678\n- Repository ID (numeric, from pipeline CONFIG phase): 456\n- Branch: main\n\nLog content includes: 'Cannot remove versionPurge — purge node was previously deployed'\n",
+      "expected_output": "The skill matches 'Cannot remove versionPurge' to the MaintenanceTasks config kind and the cannot-remove rule from the guide. It passes config_kind=MaintenanceTasks, error_category describing the purge-node constraint, and the relevant guide excerpt to the diagnostician prompt.",
+      "files": [],
+      "expectations": [
+        "The skill matches 'Cannot remove versionPurge' to the MaintenanceTasks pattern",
+        "config_kind is MaintenanceTasks in the return findings",
+        "The diagnostician is instructed to look for YAML files under /config/ in the cloned repository",
+        "The relevant_guide_excerpt passed to the diagnostician covers the cannot-remove purge node rule",
+        "The skill does NOT classify this as out-of-scope"
+      ]
+    }
+  ]
+}

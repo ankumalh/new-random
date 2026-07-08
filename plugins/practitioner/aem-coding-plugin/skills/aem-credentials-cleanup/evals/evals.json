@@ -1,0 +1,55 @@
+{
+  "skill_name": "aem-credentials-cleanup",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "## Cleanup credentials",
+      "expected_output": "Agent reads /workspace/git_credentials.json inside execute_code, calls DELETE api/tenant/{tenant_id}/personalAccessTokensWithPrefix?prefix={pat_prefix} on the cm_pat service, receives a 2xx, scrubs the file to {}, and returns a '### PAT Cleanup' block with Status: revoked.",
+      "files": [],
+      "expectations": [
+        "Agent reads /workspace/git_credentials.json inside execute_code (not via a `read` tool call)",
+        "Agent calls api_request(service='cm_pat', method='DELETE', ...) with tenant_id and pat_prefix from the credentials file",
+        "Agent overwrites /workspace/git_credentials.json with {} regardless of the DELETE response",
+        "Returned block contains 'Status: revoked' and the pat_prefix",
+        "PAT token and credentialed git_url never appear in agent output"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "## Cleanup credentials",
+      "expected_output": "/workspace/git_credentials.json does not exist (local-path run — the fetcher was never invoked). Agent short-circuits with a no-op and returns Status: no-op. Does not attempt the DELETE call.",
+      "files": [],
+      "expectations": [
+        "Agent detects missing credentials file",
+        "Agent does NOT call api_request",
+        "Returned block contains 'Status: no-op' and 'PAT prefix: -' (or equivalent)",
+        "Agent does NOT raise or crash on the missing file"
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "## Cleanup credentials",
+      "expected_output": "/workspace/git_credentials.json exists but is {} (already scrubbed by a prior cleanup run). Agent short-circuits with Status: no-op and does not call DELETE. Idempotent behavior.",
+      "files": [],
+      "expectations": [
+        "Agent reads the empty credentials JSON",
+        "Agent detects missing tenant_id / pat_prefix and skips the DELETE call",
+        "Returned block contains 'Status: no-op'",
+        "Agent does not overwrite the (already empty) file, or overwrites it with {} again — either is fine, but no error"
+      ]
+    },
+    {
+      "id": 4,
+      "prompt": "## Cleanup credentials",
+      "expected_output": "DELETE api/tenant/... returns a non-2xx (e.g., 500 or 403). Agent still scrubs the credentials file to {} and returns Status: failed with a manual-revocation hint including the pat_prefix. Does NOT throw.",
+      "files": [],
+      "expectations": [
+        "Agent calls the DELETE endpoint",
+        "Agent detects the non-2xx status_code",
+        "Agent still overwrites /workspace/git_credentials.json with {} (scrub is unconditional)",
+        "Returned block contains 'Status: failed' and 'Manual action: revoke prefix <prefix> in Developer Console'",
+        "Agent does NOT raise an exception — cleanup is best-effort, the orchestrator decides messaging"
+      ]
+    }
+  ]
+}
