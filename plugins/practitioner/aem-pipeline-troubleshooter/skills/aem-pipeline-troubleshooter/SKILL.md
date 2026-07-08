@@ -79,23 +79,69 @@ Phases run **sequentially**.
 
 ### Phase 1: Gather Coordinates (you handle)
 
-Collect from the user:
-- **Pipeline name or ID** (required)
-- **Program name or ID** (helpful — discover via API if missing)
+**Work with what the user provided first.** Extract from their message:
+- **Pipeline name or ID** (required — if completely missing, ask once)
+- **Program name or ID** (optional — auto-discover via API if not provided)
 - **Execution ID** (optional — defaults to latest)
-- **Symptoms** (helpful)
+- **Symptoms** (helpful but not required)
 
-If only a pipeline name is provided, discover the program by listing programs and matching:
-```
-api_request(service="cm", path="api/programs", method="GET")
+**If the user provided explicit numeric IDs for both program and pipeline** (e.g., "program 12345, pipeline 67890"), skip all discovery and proceed directly to Phase 2 with those IDs.
+
+**Otherwise, use sequential resolution (do NOT ask multiple questions at once):**
+
+**Step 1 — Resolve program:**
+1. Fetch all programs: `api_request(service="cm", path="api/programs", method="GET")`
+2. If user mentioned a program name/ID, filter to matches
+3. If **multiple programs** match (or no filter provided):
+   - Use `ask_user_question` with **ONE question only** asking which program
+   - Wait for user's answer
+   - Parse the selected program ID from the answer
+4. If exactly 1 program → proceed with that program ID
+
+**Step 2 — Resolve pipeline (only after program is known):**
+1. Fetch pipelines for the selected program: `api_request(service="cm", path="api/program/{programId}/pipelines", method="GET")`
+2. If user mentioned a pipeline name/ID, filter to matches
+3. If **multiple pipelines** match (or no filter provided):
+   - Use `ask_user_question` with **ONE question only** asking which pipeline
+   - Wait for user's answer
+   - Parse the selected pipeline ID from the answer
+4. If exactly 1 pipeline → proceed with that pipeline ID
+
+**Example for Step 1 (program selection):**
+```python
+ask_user_question(
+    questions=[{
+        "id": "1",
+        "question": "Which program contains the pipeline you want to troubleshoot?",
+        "header": "Program",
+        "options": [
+            {"label": f"{prog['name']} ({prog['id']})", "description": f"Program ID: {prog['id']}"} 
+            for prog in matching_programs
+        ],
+        "multi_select": False
+    }],
+    context="I found multiple programs in your account."
+)
 ```
 
-Then list pipelines and resolve:
-```
-api_request(service="cm", path="api/program/{programId}/pipelines", method="GET")
+**Example for Step 2 (pipeline selection):**
+```python
+ask_user_question(
+    questions=[{
+        "id": "1",
+        "question": "Which pipeline do you want to troubleshoot?",
+        "header": "Pipeline",
+        "options": [
+            {"label": f"{pipe['name']} ({pipe['id']})", "description": f"Pipeline ID: {pipe['id']}"} 
+            for pipe in matching_pipelines
+        ],
+        "multi_select": False
+    }],
+    context=f"I found multiple pipelines in program '{program_name}'."
+)
 ```
 
-If multiple matches, present ALL and ask the user. Save `{programId}`, `{pipelineId}`, `{executionId}` for downstream phases.
+After both are resolved, save `{programId}`, `{pipelineId}`, `{executionId}` for downstream phases.
 
 ### Phase 2: Fetch Execution + Pipeline (you handle)
 
