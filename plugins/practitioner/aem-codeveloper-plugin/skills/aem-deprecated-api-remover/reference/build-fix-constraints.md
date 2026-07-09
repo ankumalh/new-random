@@ -37,13 +37,13 @@ is present, NOT by changing the import namespace.
 Add this comment above EVERY code change you make:
 
 ```java
-// Fixed by AEM Modernizer AI
+// Fixed by AEM Codeveloper AI
 ```
 
 For XML/POM changes:
 
 ```xml
-<!-- Fixed by AEM Modernizer AI -->
+<!-- Fixed by AEM Codeveloper AI -->
 ```
 
 This distinguishes AI fixes from script-applied changes in the final diff.
@@ -52,7 +52,7 @@ This distinguishes AI fixes from script-applied changes in the final diff.
 
 1. Run the build command
 2. If exit code = 0 → SUCCESS, move on
-3. If exit code != 0 → read the error output from `/tmp/mvn-aem-coding.log`
+3. If exit code != 0 → read the error output from `/tmp/mvn-aem-codeveloper.log`
 4. Identify the first failing module (fix root cause first)
 5. Read the failing source file with the `Read` tool
 6. Apply minimal fix with the `Edit` tool — do NOT rewrite surrounding code

@@ -76,9 +76,9 @@
       "dependencies": { "system": ["aem-workflow-api"] }
     },
     {
-      "name": "aem-coding-plugin",
-      "source": "./plugins/practitioner/aem-coding-plugin",
-      "description": "Modernize AEM projects by either removing deprecated APIs (Java imports, Maven dependencies, OSGi configurations) or migrating from Java 8/11 to Java 21 (LTS) — pipeline fetches the repo, runs the selected transformation with AI-assisted build fixes, and either saves a patch or pushes a branch",
+      "name": "aem-codeveloper-plugin",
+      "source": "./plugins/practitioner/aem-codeveloper-plugin",
+      "description": "Update AEM projects by either removing deprecated APIs (Java imports, Maven dependencies, OSGi configurations) or migrating from Java 8/11 to Java 21 (LTS) — pipeline fetches the repo, runs the selected transformation with AI-assisted build fixes, and either saves a patch or pushes a branch",
       "version": "0.3.0",
       "author": { "name": "AEM Team" }
     }

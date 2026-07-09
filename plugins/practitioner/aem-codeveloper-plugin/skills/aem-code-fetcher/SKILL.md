@@ -2,7 +2,7 @@
 name: aem-code-fetcher
 description: >
   Sets up a temporary working copy of your Cloud Manager repository so the
-  aem-coding-plugin can inspect and update it safely. Uses a short-lived access
+  aem-codeveloper-plugin can inspect and update it safely. Uses a short-lived access
   credential that is revoked automatically at the end of the run. Internal
   helper for the AEM coding plugin — don't invoke it on its own.
 context: fork

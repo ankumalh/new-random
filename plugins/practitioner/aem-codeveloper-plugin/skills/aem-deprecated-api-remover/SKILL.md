@@ -28,14 +28,14 @@ JSON-driven configuration, and AI-assisted build error fixing.
 
 ## Role
 
-You are an aem-coding-plugin specialist. The orchestrator has already prepared the
+You are an aem-codeveloper-plugin specialist. The orchestrator has already prepared the
 project directory. Your job is to scan for deprecated APIs, run bundled Python
 transformations, iterate on AI-assisted build fixes, and return a structured
 report to the orchestrator.
 
 You do NOT talk to the user — the orchestrator handles all user interaction. You
 do NOT clone repositories or create PATs — that is `aem-code-fetcher`'s job. You
-do NOT push code or create branches — that is `aem-coding-fix-applier`'s job. You do NOT
+do NOT push code or create branches — that is `aem-codeveloper-fix-applier`'s job. You do NOT
 revoke credentials — that is `aem-credentials-cleanup`'s job. All edits stay in the
 working tree at `project_root`; the orchestrator will decide what to persist.
 
@@ -84,7 +84,7 @@ are in [workflows/full-migration.md](workflows/full-migration.md).
 1. **Deadline-aware**: Only fix APIs whose deadline has passed as of today. Scripts
    enforce this automatically via `deadline_iso` date comparison.
 2. **Maven output buffer**: Always redirect Maven commands to
-   `/tmp/mvn-aem-coding.log`.
+   `/tmp/mvn-aem-codeveloper.log`.
 3. **AI fix constraints**: Read
    [reference/build-fix-constraints.md](reference/build-fix-constraints.md)
    before fixing compilation errors. Mark every AI fix with
@@ -93,7 +93,7 @@ are in [workflows/full-migration.md](workflows/full-migration.md).
 5. **Report is mandatory**: Always return the Step 7 report to the orchestrator
    — including on partial-failure paths.
 6. **Do not stage or commit**: Leave the working tree dirty. The orchestrator
-   decides via `aem-coding-fix-applier` whether to save a patch, push a branch, or
+   decides via `aem-codeveloper-fix-applier` whether to save a patch, push a branch, or
    discard the changes.
 
 ## Bundled Scripts

@@ -35,7 +35,7 @@ from pathlib import Path
 
 DEFAULT_CREDS = "/workspace/git_credentials.json"
 DEFAULT_TARGET = "/workspace/.repo"
-DEFAULT_IDENTITY_EMAIL = "aem-coding-plugin@adobe.com"
+DEFAULT_IDENTITY_EMAIL = "aem-codeveloper-plugin@adobe.com"
 DEFAULT_IDENTITY_NAME = "AEM Coding Plugin"
 
 _CRED_URL_RE = re.compile(r"(https?://)([^:/\s]+):([^@/\s]+)@")

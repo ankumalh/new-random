@@ -65,14 +65,14 @@ MVN_CMD = "./mvnw" if mvnw exists, otherwise "mvn"
 **CRITICAL**: Maven commands produce very verbose output that can exceed the tool output buffer limit (1 MB). To prevent crashes, **every Maven command** must redirect output to a log file and only return the tail. Use this pattern for ALL `mvn` commands:
 
 ```bash
-$MVN_CMD <args> > /tmp/mvn-aem-coding.log 2>&1; \
+$MVN_CMD <args> > /tmp/mvn-aem-codeveloper.log 2>&1; \
 MVN_EXIT=$?; \
 echo "=== Maven exit code: $MVN_EXIT ==="; \
-tail -150 /tmp/mvn-aem-coding.log; \
+tail -150 /tmp/mvn-aem-codeveloper.log; \
 exit $MVN_EXIT
 ```
 
-Full output is always available in `/tmp/mvn-aem-coding.log` for later inspection.
+Full output is always available in `/tmp/mvn-aem-codeveloper.log` for later inspection.
 
 ## Migration Checklist
 
@@ -303,10 +303,10 @@ $MVN_CMD clean install \
   -Dpackage.skip=true \
   -Dosgi.bundle.status.skip=true \
   -Djacoco.skip=true \
-  > /tmp/mvn-aem-coding.log 2>&1; \
+  > /tmp/mvn-aem-codeveloper.log 2>&1; \
 MVN_EXIT=$?; \
 echo "=== Maven exit code: $MVN_EXIT ==="; \
-tail -150 /tmp/mvn-aem-coding.log; \
+tail -150 /tmp/mvn-aem-codeveloper.log; \
 exit $MVN_EXIT
 ```
 
@@ -315,7 +315,7 @@ exit $MVN_EXIT
 **If exit code != 0**: Read the build error output and fix if possible:
 
 - **Dependency resolution failures** (401/403, missing artifacts):
-  - If it's a customer-specific/private dependency → STOP. Report: "Missing customer-specific dependencies. Fix manually before running aem-coding-plugin."
+  - If it's a customer-specific/private dependency → STOP. Report: "Missing customer-specific dependencies. Fix manually before running aem-codeveloper-plugin."
   - If it's a public library auth failure → STOP. Report: "Maven auth failure — fix settings.xml manually."
 - **Infrastructure issues** (connection refused, network errors) → STOP
 - **Compilation errors**: Fix and re-run. Retry up to 3 times total.
@@ -383,10 +383,10 @@ $MVN_CMD clean install \
   -Dpackage.skip=true \
   -Dosgi.bundle.status.skip=true \
   -Djacoco.skip=true \
-  > /tmp/mvn-aem-coding.log 2>&1; \
+  > /tmp/mvn-aem-codeveloper.log 2>&1; \
 MVN_EXIT=$?; \
 echo "=== Maven exit code: $MVN_EXIT ==="; \
-tail -150 /tmp/mvn-aem-coding.log; \
+tail -150 /tmp/mvn-aem-codeveloper.log; \
 exit $MVN_EXIT
 ```
 
@@ -398,7 +398,7 @@ exit $MVN_EXIT
 
 ## Step 5: AI-Assisted Code Fixes
 
-Fix compilation errors that the automated scripts could not handle. Read `/tmp/mvn-aem-coding.log`
+Fix compilation errors that the automated scripts could not handle. Read `/tmp/mvn-aem-codeveloper.log`
 to find specific errors.
 
 Read [build-fix-constraints.md](../reference/build-fix-constraints.md) for the rules.
@@ -409,7 +409,7 @@ Read [build-fix-constraints.md](../reference/build-fix-constraints.md) for the r
 2. Read the specific file(s) with errors using the `Read` tool
 3. Understand the deprecated API that was partially migrated
 4. Apply the minimal fix using the `Edit` tool
-5. Add `// Fixed by AEM Modernizer AI` above every code change
+5. Add `// Fixed by AEM Codeveloper AI` above every code change
 6. Re-run the build
 7. Repeat up to 5 times total
 
@@ -424,13 +424,13 @@ When a deprecated import was rewritten (e.g., `com.day.cq.xss.XSSFilter` → `or
 but the replacement class has a different method signature:
 1. Read the new class's API (check the import, look for the method in the AEM SDK)
 2. Update the method call to match the new API
-3. Mark: `// Fixed by AEM Modernizer AI — method signature changed in org.apache.sling.xss`
+3. Mark: `// Fixed by AEM Codeveloper AI — method signature changed in org.apache.sling.xss`
 
 **Dependency removed but code still references it** _(always active — already enforced)_:
 When a pom.xml dependency was removed (e.g., logback) but code still imports it:
 1. Remove the import and all usages of the removed class
 2. Replace with the recommended alternative (see deprecation-reference.md)
-3. Mark: `// Fixed by AEM Modernizer AI — logback removed, using SLF4J`
+3. Mark: `// Fixed by AEM Codeveloper AI — logback removed, using SLF4J`
 
 **log4j → SLF4J migration** _(always active — already enforced)_:
 ```java
@@ -441,7 +441,7 @@ private static final Logger log = Logger.getLogger(MyClass.class);
 // After:
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-// Fixed by AEM Modernizer AI — log4j removed, migrated to SLF4J
+// Fixed by AEM Codeveloper AI — log4j removed, migrated to SLF4J
 private static final Logger log = LoggerFactory.getLogger(MyClass.class);
 ```
 
@@ -453,7 +453,7 @@ import com.adobe.granite.xss.XSSAPI;
 
 // After:
 import org.apache.sling.xss.XSSAPI;
-// Fixed by AEM Modernizer AI — com.adobe.granite.xss deprecated, using org.apache.sling.xss
+// Fixed by AEM Codeveloper AI — com.adobe.granite.xss deprecated, using org.apache.sling.xss
 @Reference private XSSAPI xssAPI;
 ```
 
@@ -499,10 +499,10 @@ $MVN_CMD clean install \
   -Dpackage.skip=true \
   -Dosgi.bundle.status.skip=true \
   -Djacoco.skip=true \
-  > /tmp/mvn-aem-coding.log 2>&1; \
+  > /tmp/mvn-aem-codeveloper.log 2>&1; \
 MVN_EXIT=$?; \
 echo "=== Maven exit code: $MVN_EXIT ==="; \
-tail -150 /tmp/mvn-aem-coding.log; \
+tail -150 /tmp/mvn-aem-codeveloper.log; \
 exit $MVN_EXIT
 ```
 
@@ -555,7 +555,7 @@ then remove the injection. Follow these sub-steps exactly:
 `<build><plugins>` section (create `<build><plugins>` if absent). Insert before `</plugins>`:
 
 ```xml
-        <!-- AEM Modernizer: temporary analyser — removed after Step 6b -->
+        <!-- AEM Codeveloper: temporary analyser — removed after Step 6b -->
         <plugin>
           <groupId>com.adobe.aem</groupId>
           <artifactId>aemanalyser-maven-plugin</artifactId>
@@ -641,7 +641,7 @@ Review to confirm:
 ### 7b. Print the coding plugin report
 
 ```markdown
-## AEM Modernize Report
+## AEM Codeveloper Report
 
 **Scan root:** <path>
 **Date:** <today>
@@ -716,7 +716,7 @@ deadline passes to pick them up automatically.
 When the workflow completes, the working directory contains:
 
 1. **Script changes**: Import rewrites, dependency updates, OSGi config removal
-2. **AI fixes**: Compilation errors that scripts could not handle (marked with `// Fixed by AEM Modernizer AI`)
+2. **AI fixes**: Compilation errors that scripts could not handle (marked with `// Fixed by AEM Codeveloper AI`)
 3. **Unchanged manual items**: Documented in the report for human follow-up
 4. **Build verification**: Final build status confirms whether the project compiles
 5. **Build Analyzer validation**: OSGi wiring, content package structure, and API region checks — mirrors Cloud Manager's actual deployment gates

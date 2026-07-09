@@ -2,7 +2,7 @@
 name: aem-credentials-cleanup
 description: >
   Cleans up the temporary credential used to access your Cloud Manager
-  repository at the end of an aem-coding-plugin run — always, whether the run
+  repository at the end of an aem-codeveloper-plugin run — always, whether the run
   succeeded, failed, or was cancelled. Internal helper for the AEM coding
   plugin — don't invoke it on its own.
 context: fork
@@ -21,7 +21,7 @@ metadata:
 # CM Repository Cleanup
 
 Revokes the temporary Cloud Manager PAT and scrubs the credentials file. Runs
-unconditionally after every aem-coding-plugin flow.
+unconditionally after every aem-codeveloper-plugin flow.
 
 ## Role
 

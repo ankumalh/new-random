@@ -1,12 +1,12 @@
 ---
-name: aem-coding-plugin
+name: aem-codeveloper-plugin
 description: >
-  Modernizes an AEM as a Cloud Service project end-to-end. Based on your intent,
+  Updates an AEM as a Cloud Service project end-to-end. Based on your intent,
   either removes deprecated Java APIs / Maven dependencies / OSGi configurations
   OR migrates the project from Java 8/11 to Java 21 (LTS). Verifies the project
   still builds, saves a reviewable diff to your workspace, and — if you approve —
   pushes the changes to a new branch. Works on a Cloud Manager repository or a
-  local project path. Triggers: modernize AEM code, remove deprecated APIs, fix
+  local project path. Triggers: update AEM code, remove deprecated APIs, fix
   deprecated imports, upgrade AEM project, migrate to Java 21, migrate to LTS,
   AEM as a Cloud Service compliance, run the AEM coding plugin.  
 apis:
@@ -25,7 +25,7 @@ metadata:
         required: true
       - ref: aem-lts-transpiler
         required: true
-      - ref: aem-coding-fix-applier
+      - ref: aem-codeveloper-fix-applier
         required: true
       - ref: aem-credentials-cleanup
         required: true
@@ -43,10 +43,10 @@ The pipeline is always: `fetch → transform → save patch → optional push �
 
 | User intent (examples) | Transform specialist |
 |---|---|
-| "remove deprecated APIs from my repo", "modernize my code", "fix deprecated imports", "AEM as a Cloud Service compliance" | `aem-deprecated-api-remover` |
+| "remove deprecated APIs from my repo", "update my code", "fix deprecated imports", "AEM as a Cloud Service compliance" | `aem-deprecated-api-remover` |
 | "migrate my repo to Java 21", "upgrade to Java 21", "migrate to LTS", "AEM 6.5 LTS Java upgrade" | `aem-lts-transpiler` |
 
-If the request is ambiguous ("modernize my repo" without further qualifiers, or "upgrade my project"), ASK the user which flow they want before proceeding. Do not attempt to run both — they never chain.
+If the request is ambiguous ("update my repo" without further qualifiers, or "upgrade my project"), ASK the user which flow they want before proceeding. Do not attempt to run both — they never chain.
 
 ## Critical Rules
 
@@ -161,7 +161,7 @@ agent_task(
 
 - project_root: {project_root}
     """,
-    description=f"Modernize deprecated APIs in {project_root}",
+    description=f"Update deprecated APIs in {project_root}",
 )
 ```
 
@@ -207,11 +207,11 @@ If the "Files Modified" list from Phase 3 is empty, there is nothing to persist 
 
 Otherwise, run 4a, 4b, and 4c below. **The patch-save in 4a happens before the user-facing response and does not need user input.** The findings + push question in 4b/4c must be a single combined assistant message.
 
-**4a — Save the patch (delegate to aem-coding-fix-applier, always).** The saved patch drives the diff view the user reviews later, so this is unconditional.
+**4a — Save the patch (delegate to aem-codeveloper-fix-applier, always).** The saved patch drives the diff view the user reviews later, so this is unconditional.
 
 ```python
 agent_task(
-    agent_name="aem-coding-fix-applier",
+    agent_name="aem-codeveloper-fix-applier",
     prompt="""
 ## Mode 1: Patch
     """,
@@ -251,13 +251,13 @@ Wait for an explicit yes/no. Based on the answer:
 - **yes** → Phase 5
 - **no** → jump to Phase 6
 
-### Phase 5 — Push a Branch (delegate to aem-coding-fix-applier, Cloud Manager only, opt-in)
+### Phase 5 — Push a Branch (delegate to aem-codeveloper-fix-applier, Cloud Manager only, opt-in)
 
 Only run this phase if the user answered "yes" in Phase 4c.
 
 ```python
 agent_task(
-    agent_name="aem-coding-fix-applier",
+    agent_name="aem-codeveloper-fix-applier",
     prompt="""
 ## Mode 2: Push
     """,
@@ -326,6 +326,6 @@ Reference for which specialist runs when and what prompt each expects. Exactly o
 | `aem-code-fetcher` | Phase 2 (CM only) | `programId`, `repositoryId`, `repositoryUrl`, `branch` |
 | `aem-deprecated-api-remover` | Phase 3, iff `intent = deprecated-api` | `project_root` |
 | `aem-lts-transpiler` | Phase 3, iff `intent = java21` | `project_root` |
-| `aem-coding-fix-applier` (Mode 1) | Phase 4a (always, if files modified) | `## Mode 1: Patch` |
-| `aem-coding-fix-applier` (Mode 2) | Phase 5 (CM only, if user opts in) | `## Mode 2: Push` |
+| `aem-codeveloper-fix-applier` (Mode 1) | Phase 4a (always, if files modified) | `## Mode 1: Patch` |
+| `aem-codeveloper-fix-applier` (Mode 2) | Phase 5 (CM only, if user opts in) | `## Mode 2: Push` |
 | `aem-credentials-cleanup` | Phase 6 (CM only) | `## Cleanup credentials` |
