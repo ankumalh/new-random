@@ -18,11 +18,11 @@ metadata:
       - ref: cloud-manager-api
         required: false
       - ref: aem-build-troubleshooter
-        required: true
+        required: false
       - ref: aem-config-deploy-troubleshooter
-        required: true
+        required: false
       - ref: aem-fix-applier
-        required: true
+        required: false
 ---
 
 ## Role
