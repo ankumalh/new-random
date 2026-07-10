@@ -1,27 +1,29 @@
 # Scope Boundaries
 
-The troubleshooter handles **`build` step failures only** in this revision. All other Cloud Manager step types and AEM topics are out of scope.
+The troubleshooter handles **`build`, `buildWebTier`, `codeQuality`, and CONFIG pipeline `deploy` step failures**. Other Cloud Manager step types are out of scope.
 
 ## In scope
 
-| Step `action` | What it covers |
-|---|---|
-| `build` | Maven/Gradle compilation, unit tests, dependency resolution |
+| Step `action` | Pipeline Type | What it covers |
+|---|---|---|
+| `build` | any | Maven/Gradle compilation, unit tests, dependency resolution |
+| `build` | `WEB_TIER` | Apache/Dispatcher configuration validation, opt-in file checks, forbidden directives, syntax errors, immutable file modifications |
+| `codeQuality` | any | SonarQube quality gate breaches, scan failures, rule violations |
+| `deploy` | `CONFIG` only | CDN, LogForwarding, MaintenanceTasks, API config errors |
 
-For `build` failures, you can:
+For in-scope failures, you can:
 - Verify the failure from the CM API
 - Download and analyze the step logs
-- Clone the failing commit and pair logs with source
-- Propose a code fix
+- For `build`, `buildWebTier`, and CONFIG `deploy`: clone the failing commit and pair logs with source
+- For `codeQuality`: analyze SonarQube CSV reports with intelligent prioritization
+- Propose a code fix (when applicable)
 - Push the fix to a new branch on approval
 
 ## Out of scope
 
 | Step `action` | Response |
 |---|---|
-| `codeQuality` | "This pipeline failed at the code-quality step. I can't analyze this step type — please contact Adobe Support." |
-| `buildWebTier` | "This pipeline failed at the web-tier build step. I can't analyze this step type — please contact Adobe Support." |
-| `deploy` | "This pipeline failed at the deploy step. I can't analyze deployment failures — please contact Adobe Support." |
+| `deploy` (non-CONFIG) | "This pipeline failed at the deploy step. I can only analyze CONFIG pipeline deploys — please contact Adobe Support for full-stack deployments." |
 | `deployWebTier` | "This pipeline failed at the web-tier deploy step. I can't analyze deployment failures — please contact Adobe Support." |
 | `prodPerformance` | "This pipeline failed at the performance step. I can't analyze performance-test failures — please contact Adobe Support." |
 | `buildImage` | "This pipeline failed at the image-build step. I can't analyze image-build failures — please contact Adobe Support." |
@@ -31,7 +33,7 @@ After the referral message, offer:
 
 > Would you like me to investigate a different execution?
 
-Then jump to Phase 9 (Cleanup). Do NOT invoke the diagnostician for out-of-scope step types — the PAT has not been created yet (the diagnostician creates it in its own Phase 2), so there is nothing to clean up. The cleanup phase in this case is a no-op short-circuit.
+Then wrap up. Do NOT invoke any specialist for out-of-scope step types — no PAT has been created, so there is nothing to clean up.
 
 ## Non-pipeline questions
 

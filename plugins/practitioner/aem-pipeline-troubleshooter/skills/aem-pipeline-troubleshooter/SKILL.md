@@ -6,8 +6,8 @@ description: >
   and pipeline type, then visibly routes to the appropriate investigation specialist.
   After the specialist returns findings, presents diagnosis to the user, offers an automated
   fix, and handles the fix-apply + push + credential-cleanup workflow. Triggers: AEM pipeline
-  failed, Cloud Manager pipeline error, CM pipeline broken, build failure, config pipeline
-  deploy failed, fix my AEM pipeline.
+  failed, Cloud Manager pipeline error, CM pipeline broken, build failure, web-tier pipeline
+  failure, dispatcher config failure, config pipeline deploy failed, fix my AEM pipeline.
 apis:
   - cm
 metadata:
@@ -20,6 +20,10 @@ metadata:
       - ref: aem-build-troubleshooter
         required: false
       - ref: aem-config-deploy-troubleshooter
+        required: false
+      - ref: aem-codequality-troubleshooter
+        required: false
+      - ref: aem-webtier-troubleshooter
         required: false
       - ref: aem-fix-applier
         required: false
@@ -138,10 +142,10 @@ api_request(service="cm", path="api/program/{programId}/pipeline/{pipelineId}", 
 
 **Verify failure**: scan `_embedded.stepStates[]` for any step where `status` is `FAILED`, `ERROR`, or `CANCELLED`.
 - No such step → report "the execution succeeded — the API shows no failures" and stop. Do not proceed.
-- Found → save `phaseId`, `stepId`, `action`, `commitId`.
+- Found → save `phaseId`, `stepId`, `action`, `status` (as `stepStatus`), `commitId`.
 
 From the **pipeline** response extract:
-- `pipeline.type` — `FULL_STACK_MANAGED`, `FRONTEND`, or `CONFIG`
+- `pipeline.type` — `FULL_STACK_MANAGED`, `FRONTEND`, `CONFIG`, or `WEB_TIER`
 - From the BUILD (or CONFIG) phase: numeric `repositoryId` and `branch` (default `master` if missing)
 - `pipeline.name` — for user-facing messages
 
@@ -156,13 +160,29 @@ Determine the specialist and dispatch.
 
 ### Routing table
 
+**Always check this table first. Match by BOTH `action` and `pipeline.type`**
+
 | `action` | `pipeline.type` | Specialist |
 |---|---|---|
-| `build` | any | `aem-build-troubleshooter` |
+| `build` | `WEB_TIER` | `aem-webtier-troubleshooter` |
+| `build` | any other | `aem-build-troubleshooter` |
+| `buildWebTier` | `WEB_TIER` | `aem-webtier-troubleshooter` |
+| `codeQuality` | any | `aem-codequality-troubleshooter` |
 | `deploy` | `CONFIG` | `aem-config-deploy-troubleshooter` |
 | anything else | any | out-of-scope → stop |
 
+### Supported step types
+
+The following step types are **IN SCOPE** and must be routed:
+- `build` on `WEB_TIER` pipeline → route to web-tier troubleshooter
+- `build` on any other pipeline type → route to build troubleshooter
+- `buildWebTier` (when `pipeline.type` is `WEB_TIER`) → route to web-tier troubleshooter
+- `codeQuality` → route to code quality troubleshooter
+- `deploy` (when `pipeline.type` is `CONFIG`) → route to config deploy troubleshooter
+
 ### Out-of-scope
+
+Only for steps **NOT in the routing table above**:
 
 "This pipeline failed at {action}. I can't analyze this step type — please contact Adobe Support."
 
@@ -220,6 +240,50 @@ agent_task(
 - Branch: {branch}
     """,
     description=f"Investigate CONFIG deploy failure — {pipelineName} execution {executionId}",
+)
+```
+
+**WEB-TIER buildWebTier failure:**
+```
+agent_task(
+    agent_name="aem-webtier-troubleshooter",
+    prompt=f"""
+## Investigation Target
+
+- Program: {programName} (ID: {programId})
+- Pipeline: {pipelineName} (ID: {pipelineId})
+- Execution ID: {executionId}
+- Failed phase ID: {phaseId}
+- Failed step ID: {stepId}
+- Action: {action}
+- Commit SHA: {commitId}
+- Repository ID (numeric, from pipeline BUILD phase): {repositoryId}
+- Branch: {branch}
+    """,
+    description=f"Investigate WEB-TIER buildWebTier failure — {pipelineName} execution {executionId}",
+)
+```
+
+**Code quality failure:**
+```
+agent_task(
+    agent_name="aem-codequality-troubleshooter",
+    prompt=f"""
+## Investigation Target
+
+- Program: {programName} (ID: {programId})
+- Pipeline: {pipelineName} (ID: {pipelineId})
+- Pipeline Type: {pipelineType}
+- Execution ID: {executionId}
+- Failed phase ID: {phaseId}
+- Failed step ID: {stepId}
+- Action: {action}
+- Step Status: {stepStatus}
+- Commit SHA: {commitId}
+- Repository ID (numeric, from pipeline BUILD phase): {repositoryId}
+- Branch: {branch}
+    """,
+    description=f"Investigate code quality failure — {pipelineName} execution {executionId}",
 )
 ```
 

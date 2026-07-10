@@ -19,16 +19,36 @@ flowchart TD
     end
 
     P3 -->|"action=build"| ANNOUNCE_B["Visible hand-off:\nPipeline: X / Execution: Y\nFailed step: build\nRouting to build handler…"]
+    P3 -->|"action=buildWebTier\npipeline.type=WEB_TIER"| ANNOUNCE_W["Visible hand-off:\nPipeline: X / Execution: Y\nFailed step: buildWebTier\nRouting to web-tier handler…"]
+    P3 -->|"action=codeQuality"| ANNOUNCE_Q["Visible hand-off:\nPipeline: X / Execution: Y\nFailed step: codeQuality\nRouting to code quality handler…"]
     P3 -->|"action=deploy\npipeline.type=CONFIG"| ANNOUNCE_C["Visible hand-off:\nPipeline: X / Execution: Y\nFailed step: deploy\nRouting to config-deploy handler…"]
     P3 -->|"any other step"| STOP["'I can't analyze {action}.\nContact Adobe Support.'"]
 
     ANNOUNCE_B -->|agent_task| BUILD
+    ANNOUNCE_W -->|agent_task| WEBTIER
+    ANNOUNCE_Q -->|agent_task| CODEQUALITY
 
     subgraph BUILD["aem-build-troubleshooter"]
         B1["Download step logs\n(download_step_logs.py\nvia execute_code)"]
         B2["Invoke diagnostician\n(agent_task)"]
         B3["Return structured findings\n+ diagnostician_ran: true"]
         B1 --> B2 --> B3
+    end
+
+    subgraph WEBTIER["aem-webtier-troubleshooter"]
+        W1["Download step logs\n(download_step_logs.py\nvia execute_code)"]
+        W2["Read web-tier guide\nScan logs for patterns\n(opt-in / forbidden / syntax / immutable)"]
+        W3["Invoke diagnostician\nwith WEB-TIER context\n(agent_task)"]
+        W4["Return structured findings\n+ diagnostician_ran: true\n+ error_phase + error_type"]
+        W1 --> W2 --> W3 --> W4
+    end
+
+    subgraph CODEQUALITY["aem-codequality-troubleshooter"]
+        Q1["Download code quality logs\n(download_codequality_logs.py\nvia execute_code)"]
+        Q2["Parse logs\nFull-stack: SonarQube CSV\nWeb-tier: dispatcher validation"]
+        Q3["Prioritize issues\nGenerate remediation guidance"]
+        Q4["Return structured findings\n+ diagnostician_ran: false\n(CSV analysis only)"]
+        Q1 --> Q2 --> Q3 --> Q4
     end
 
     ANNOUNCE_C -->|agent_task| CONFIG
@@ -42,6 +62,7 @@ flowchart TD
     end
 
     B2 -->|agent_task| DIAG
+    W3 -->|agent_task| DIAG
     C3 -->|agent_task| DIAG
 
     subgraph DIAG["aem-failure-diagnostician (fork)"]
@@ -54,6 +75,8 @@ flowchart TD
     end
 
     BUILD -->|findings| P4
+    WEBTIER -->|findings| P4
+    CODEQUALITY -->|findings| P4
     CONFIG -->|findings| P4
     P4 --> P5
 
@@ -90,6 +113,8 @@ flowchart TD
 |---|---|---|---|
 | `aem-pipeline-troubleshooter` | orchestrator | yes | yes |
 | `aem-build-troubleshooter` | orchestrator | yes | no |
+| `aem-webtier-troubleshooter` | orchestrator | yes | no |
+| `aem-codequality-troubleshooter` | orchestrator | yes | no |
 | `aem-config-deploy-troubleshooter` | orchestrator | yes | no |
 | `aem-failure-diagnostician` | fork | no | no |
 | `aem-fix-applier` | fork | no | no |

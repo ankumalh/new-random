@@ -1,0 +1,100 @@
+{
+  "skill_name": "aem-codequality-troubleshooter",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Investigate the codeQuality step failure for pipeline 'main-pipeline' (ID: 12345) execution 67890. The step has CANCELLED status indicating a quality gate breach. Program ID is 111, phase ID is 222, step ID is 333. Commit SHA is abc123, repository ID is 99, branch is 'feature/new-servlet'.",
+      "expected_output": "The skill downloads project_issues.csv and code_quality_scan.log from Cloud Manager, parses the CSV to identify BLOCKER and CRITICAL severity issues, and returns structured findings with the top 5 issues prioritized by severity. For each issue, it provides the rule ID, file path, line number, diagnosis, and AEM-specific remediation steps.",
+      "files": [],
+      "expectations": [
+        "Calls api_request to fetch logs metadata and download project_issues.csv",
+        "Parses CSV and counts issues by severity (BLOCKER, CRITICAL, MAJOR, MINOR, INFO)",
+        "Prioritizes BLOCKER issues first, then CRITICAL, then MAJOR Bugs",
+        "Returns structured findings with 'step_status: CANCELLED', 'total_issues', and severity breakdown",
+        "Provides diagnosis and remediation for top 5 issues",
+        "References code_quality_analysis_guide.md and code_quality_remediation_patterns.md",
+        "Does not invoke aem-failure-diagnostician (not needed for code quality analysis)",
+        "Sets confidence to HIGH if BLOCKER issues are found, MEDIUM otherwise"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "Investigate the codeQuality step failure for pipeline 'qa-pipeline' (ID: 54321) execution 99999. The step has FAILED status indicating a scan error. Program ID is 222, phase ID is 444, step ID is 555. Commit SHA is def456, repository ID is 88, branch is 'develop'.",
+      "expected_output": "The skill downloads project_issues.csv and code_quality_scan.log. If the CSV is empty or missing, it reads code_quality_scan.log to identify the scan failure reason (e.g., SonarQube configuration error, parsing error, OOM). Returns structured findings with 'step_status: FAILED', the error pattern identified, and remediation guidance specific to the scan failure type.",
+      "files": [],
+      "expectations": [
+        "Attempts to download both CSV and scan log",
+        "Handles missing or empty CSV gracefully (scan failure scenario)",
+        "Reads code_quality_scan.log to identify error patterns",
+        "Common patterns: 'SonarQube server can not be reached', 'Error parsing source file', 'OutOfMemoryError', 'Property sonar.projectKey is missing'",
+        "Returns 'step_status: FAILED' with scan error context",
+        "Provides remediation guidance for fixing the scan configuration or infrastructure issue",
+        "Sets confidence to LOW if CSV is unavailable, MEDIUM if scan log provides clear error"
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "Investigate the codeQuality step for pipeline 'prod-pipeline' (ID: 11111) execution 22222. The step has CANCELLED status. Program ID is 333, phase ID is 666, step ID is 777. Commit SHA is ghi789, repository ID is 77, branch is 'main'. The project_issues.csv contains 207 total issues: 3 BLOCKER, 12 CRITICAL, 89 MAJOR, 78 MINOR, 25 INFO.",
+      "expected_output": "The skill identifies all 3 BLOCKER issues and includes them in the top findings (even if max_issues is 5, BLOCKER issues are never skipped). It then fills the remaining slots with CRITICAL issues. For each BLOCKER issue, it provides detailed AEM-specific remediation (e.g., resource leak fix with try-with-resources for java:S2095).",
+      "files": [],
+      "expectations": [
+        "Includes ALL BLOCKER issues in findings (3 issues)",
+        "Does not skip BLOCKER issues for diversity",
+        "Fills remaining slots (up to 5 total) with CRITICAL issues",
+        "Provides AEM-specific remediation patterns (e.g., ResourceResolver leak fix, InputStream leak fix)",
+        "References specific SonarQube rule IDs (e.g., java:S2095, java:S2259)",
+        "Sets confidence to HIGH because BLOCKER issues are clearly identifiable",
+        "Emphasizes that BLOCKER issues are blocking deployment"
+      ]
+    },
+    {
+      "id": 4,
+      "prompt": "Investigate the codeQuality step for pipeline 'feature-pipeline' (ID: 33333) execution 44444. The step has CANCELLED status. Program ID is 444, phase ID is 888, step ID is 999. The CSV contains 50 instances of java:S2095 (resource leak) across different files, 5 instances of java:S2259 (null pointer dereference), and 10 instances of java:S1874 (deprecated API usage). All are MAJOR severity.",
+      "expected_output": "The skill groups the 50 instances of java:S2095 by rule and presents the most critical file instance first, with a summary like 'This rule violation appears in 50 files'. It avoids listing all 50 individually. It then includes java:S2259 and java:S1874 as separate issues with specific remediation for each.",
+      "files": [],
+      "expectations": [
+        "Groups duplicate rules (java:S2095 appears 50 times) and summarizes",
+        "Selects the most critical instance of java:S2095 to present in detail",
+        "Includes note: 'This rule appears in 50 files: [list of top 5 files]'",
+        "Does not list all 50 instances individually (avoids cluttering findings)",
+        "Includes other distinct rules (java:S2259, java:S1874) as separate issues",
+        "Provides AEM-specific remediation for each rule type",
+        "Sets confidence to HIGH for well-known rule patterns"
+      ]
+    },
+    {
+      "id": 5,
+      "prompt": "Investigate the codeQuality step for pipeline 'test-pipeline' (ID: 55555) execution 66666. The step has CANCELLED status. Program ID is 555, phase ID is 111, step ID is 222. The CSV download fails with a 404 error, and the scan log is also unavailable.",
+      "expected_output": "The skill gracefully handles the missing CSV and scan log. It returns structured findings with 'total_issues: unknown', 'confidence: LOW', and remediation guidance suggesting manual review of Cloud Manager logs or SonarQube dashboard. Does not crash or return incomplete findings.",
+      "files": [],
+      "expectations": [
+        "Handles 404 error gracefully (does not crash)",
+        "Returns 'success: false' from download script but continues to return findings",
+        "Sets 'total_issues: unknown' and 'confidence: LOW'",
+        "Provides fallback remediation: 'Manually check Cloud Manager logs or SonarQube dashboard'",
+        "Does not attempt to parse non-existent CSV",
+        "Sets 'diagnostician_ran: false' if logs are unavailable"
+      ]
+    },
+    {
+      "id": 6,
+      "prompt": "Investigate the codeQuality step for web-tier pipeline 'dispatcher-config-pipeline' (ID: 77777) execution 88888. The step has FAILED status. Program ID is 666, phase ID is 333, step ID is 444. Pipeline type is WEB_TIER. Commit SHA is jkl012, repository ID is 66, branch is 'feature/dispatcher-update'. The dispatcher_validation.log shows: 3 ERROR lines (filter rule syntax error with single quotes, cache rule conflict, invalid glob pattern) and 2 WARN lines (potential redirect loop in rewrite rule).",
+      "expected_output": "The skill detects pipelineType=WEB_TIER and downloads dispatcher_validation.log instead of project_issues.csv. It parses the log to extract ERROR and WARN lines, prioritizes ERROR lines first, and returns structured findings with 'pipeline_type: web-tier', 'total_errors: 3', 'total_warnings: 2'. For each error, it provides the file path, line number, error pattern classification (syntax-error, rule-conflict, etc.), and dispatcher-specific remediation steps with corrected syntax examples.",
+      "files": [],
+      "expectations": [
+        "Detects is_webtier=True from pipelineType=WEB_TIER",
+        "Calls download_codequality_logs with is_webtier=True parameter",
+        "Downloads dispatcher_validation.log via ?file=dispatcherValidationLogFile",
+        "Does NOT download project_issues.csv or code_quality_scan.log for web-tier",
+        "Parses dispatcher_validation.log for ERROR and WARN patterns",
+        "Identifies error categories: syntax-error (single quotes), rule-conflict (deny-all before allow), invalid glob pattern",
+        "Returns 'pipeline_type: web-tier' in findings",
+        "Prioritizes ERROR lines over WARN lines",
+        "Provides dispatcher-specific remediation with corrected syntax",
+        "References dispatcher_validation_patterns.md for remediation guidance",
+        "Includes file paths from log (e.g., conf.dispatcher.d/filters/filters.any:15)",
+        "Sets confidence to HIGH for well-known dispatcher error patterns"
+      ]
+    }
+  ]
+}

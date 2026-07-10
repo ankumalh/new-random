@@ -4,13 +4,15 @@ End-to-end troubleshooter for AEM Cloud Manager pipeline failures. Verifies fail
 
 ## Architecture
 
-Five skills across three layers:
+Seven skills across three layers:
 
 | Layer | Skill | Role |
 |---|---|---|
 | Orchestrator | `aem-pipeline-troubleshooter` | User-facing entry point. Resolves coordinates, identifies failed step + pipeline type, visibly routes to the appropriate investigation specialist. After receiving findings, presents diagnosis, handles fix approval, and delegates to the fixer and cleanup. |
 | Investigator | `aem-build-troubleshooter` | Fork specialist for `build` step failures. Downloads step logs, invokes the diagnostician, returns structured findings. |
+| Investigator | `aem-webtier-troubleshooter` | Fork specialist for WEB_TIER pipeline `build` step failures. Downloads step logs, scans for web-tier specific error patterns (opt-in file, forbidden directives, dispatcher syntax errors, immutable file modifications), reads the troubleshooting guide, invokes the diagnostician, returns structured findings. |
 | Investigator | `aem-config-deploy-troubleshooter` | Fork specialist for CONFIG pipeline `deploy` failures. Downloads step logs, scans for CDN/LogForwarding/MaintenanceTasks/API error patterns, reads the troubleshooting guide, invokes the diagnostician with CONFIG context, returns structured findings. |
+| Investigator | `aem-codequality-troubleshooter` | Fork specialist for `codeQuality` step failures. Downloads project_issues.csv and scan logs, analyzes SonarQube issues with intelligent prioritization (BLOCKER → CRITICAL → MAJOR Bugs), returns structured findings with AEM-specific remediation guidance. Does NOT invoke the diagnostician (performs its own CSV analysis). |
 | Worker | `aem-failure-diagnostician` | Fork worker. Resolves the repo, creates a temporary PAT, clones the failing commit, and produces structured findings by pairing log evidence with cloned source. |
 | Worker | `aem-fix-applier` | Fork worker. Three modes — apply edits + generate diff (Mode 1), push approved changes (Mode 2), revoke the PAT and scrub credentials (Mode 3). |
 
@@ -20,8 +22,12 @@ Five skills across three layers:
 aem-pipeline-troubleshooter (orchestrator)
 ├── aem-build-troubleshooter (investigator fork)
 │   └── aem-failure-diagnostician (worker fork)
+├── aem-webtier-troubleshooter (investigator fork)
+│   └── aem-failure-diagnostician (worker fork)
 ├── aem-config-deploy-troubleshooter (investigator fork)
 │   └── aem-failure-diagnostician (worker fork)
+├── aem-codequality-troubleshooter (investigator fork)
+│   └── (no diagnostician — performs CSV analysis directly)
 └── aem-fix-applier (worker fork — Modes 1, 2, 3)
 ```
 
@@ -91,4 +97,10 @@ The diagnostician creates a temporary tenant-scoped PAT via `POST /api/tenant/{t
 
 ## Scope
 
-The troubleshooter handles **`build` step failures only** in this revision. It refers all other step types (`codeQuality`, `buildWebTier`, `deploy`, `deployWebTier`, `prodPerformance`, `buildImage`, `validate`) to Adobe Support. See `skills/aem-pipeline-troubleshooter/guidelines/scope-boundaries.md`.
+The troubleshooter handles:
+- **`build` step failures** 
+- **`build` step failures on WEB_TIER pipelines**
+- **`codeQuality` step failures** 
+- **`deploy` step failures on CONFIG pipelines** 
+
+It refers all other step types (`deployWebTier`, `prodPerformance`, `buildImage`, `validate`, and non-CONFIG `deploy`) to Adobe Support. See `skills/aem-pipeline-troubleshooter/guidelines/scope-boundaries.md`.
