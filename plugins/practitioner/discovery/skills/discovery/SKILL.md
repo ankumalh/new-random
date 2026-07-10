@@ -264,14 +264,15 @@ Present asset results as a **numbered markdown list directly in your reply** —
 
 #### Thumbnail URLs
 
-**All asset URLs are precomputed deterministically by the `aem_asset_url_enrich` PostToolUse hook and attached to every result as a `_render` object.** Never assemble delivery hosts, `urn:aaid:aem:` URLs, Scene7 URLs, or block_download paths in prose — reading them wrong is the main cause of broken thumbnails. Each result's `_render` has: `thumbnailUrl`, `thumbnailFetch`, `deliveryUrl`, `scene7DeliveryUrl`, `originalDeliveryUrl`, `originalRenditionFetch` (any may be `null`).
+**All asset URL candidates are precomputed deterministically by the `aem_asset_url_enrich` PostToolUse hook and attached to every result as a `_render` object.** Never assemble delivery hosts, `urn:aaid:aem:` URLs, Scene7 URLs, or block_download paths in prose — reading them wrong is the main cause of broken thumbnails. Each result's `_render` has: `thumbnailUrl`, `deliveryUrl`, `scene7DeliveryUrl`, `originalDeliveryUrl`, `originalRenditionFetch` (any may be `null`). The thumbnail resolver constructs the block_download thumbnail fallback from the author host and `repo:path`.
 
-To get the inline thumbnail for an asset, in order:
+To get inline thumbnails, collect up to 10 displayed assets with `repositoryMetadata.repo:path` and call the thumbnail resolver once:
 
-1. **`_render.thumbnailUrl` is non-null** — embed it directly: `![<title>](<thumbnailUrl>)`. No API call (approved delivery images and approved video posters).
-2. **else `repositoryMetadata.repo:path` is present** — collect up to 10 displayed asset paths that need fallback thumbnails and call the thumbnail resolver once:
-   `python3 /.ao/skills/discovery/scripts/thumbnail_resolver.py https://<author-host> --paths '<json array of repo:path values>'`. The command must stay a simple Python invocation. Do not add shell operators such as `|`, `&&`, `;`, `>`, or `<`, because those prevent `bash` from routing the command through Programmatic Tool Calling. The script returns JSON with `thumbnails` as `[path, href]` pairs and `errors` as `[path, message]` pairs. Embed the returned `href` matched by path: `![<title>](<href>)`. This applies to every asset type — images, videos (`.mov`/`.mp4`), and PDFs all have a `cq5dam.thumbnail.319.319.png` rendition here. Do NOT skip the script because the asset is a video or a PDF. For assets beyond 10 with no `thumbnailUrl`, omit the image and note the type.
-3. **else** (both `thumbnailUrl` and `repo:path` are unavailable — e.g. folders, or assets with no path) — no thumbnail; note the type word (`folder`, `document`).
+`python3 /.ao/skills/discovery/scripts/thumbnail_resolver.py https://<author-host> --assets '<json array of [repo:path, _render.thumbnailUrl-or-empty-string] pairs>'`
+
+The command must stay a simple Python invocation. Do not add shell operators such as `|`, `&&`, `;`, `>`, or `<`, because those prevent `bash` from routing the command through Programmatic Tool Calling. Use an empty string as the second pair value when `_render.thumbnailUrl` is null. The resolver checks each non-empty generated delivery candidate with `HEAD` and accepts it only when the response is `2xx` and its `Content-Type` starts with `image/`. For an empty or rejected candidate, it calls the author `block_download` rendition endpoint and returns the SAS `href`. The script returns JSON with `thumbnails` as `[path, href]` pairs and `errors` as `[path, message]` pairs. Embed the returned `href` matched by path: `![<title>](<href>)`.
+
+This applies to every asset type — images, videos (`.mov`/`.mp4`), and PDFs all have a `cq5dam.thumbnail.319.319.png` rendition here. Do not embed `_render.thumbnailUrl` without resolver validation, and do not skip the script because the asset is a video or PDF. For assets beyond 10, or assets without `repo:path`, omit the image and note the type.
 
 For a download link (e.g. follow-up "download #2"), mint it from `_render.originalRenditionFetch` the same way and render it as `download link`.
 

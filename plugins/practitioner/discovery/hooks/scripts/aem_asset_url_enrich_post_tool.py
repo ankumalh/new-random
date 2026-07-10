@@ -9,9 +9,7 @@ deterministic and free of prose-math mistakes (double `https://`, wrong
 `author-`/`delivery-` substitution, Scene7 encoding, etc.).
 
 Per-asset `_render` fields:
-  thumbnailUrl            ready-to-embed image URL (no network), or null
-  thumbnailFetch          {kind, method, path} to fetch a SAS thumbnail when
-                          thumbnailUrl is null (author block_download), or null
+  thumbnailUrl            delivery image URL candidate to validate, or null
   deliveryUrl             DM-with-OpenAPI delivery URL (approved, delivery), or null
   scene7DeliveryUrl       Scene7 / DM Classic URL when PublishComplete, or null
   originalDeliveryUrl     DM-with-OpenAPI original delivery URL for approved
@@ -20,14 +18,11 @@ Per-asset `_render` fields:
                           SAS (download link), or null
 
 The URL-construction logic covers:
-  1. Content Hub / preview assets fall back to the author block_download
-     thumbnail like any other author asset.
-  2. Approved videos get a poster (`/as/<name>.avif`).
-  3. Scene7 / DM Classic URL is constructed (`is/image` vs `is/content`).
-  4. Approved non-image/non-video assets get an original delivery URL.
-  5. An original-rendition download (block_download) path is exposed.
-  6. A block_download fallback is always available when no avif can be built.
-  7. Delivery eligibility is gated on approval (`dam:assetStatus`), the status
+  1. Approved videos get a poster (`/as/<name>.avif`).
+  2. Scene7 / DM Classic URL is constructed (`is/image` vs `is/content`).
+  3. Approved non-image/non-video assets get an original delivery URL.
+  4. An original-rendition download (block_download) path is exposed.
+  5. Delivery eligibility is gated on approval (`dam:assetStatus`), the status
      field the Assets search API actually returns.
 
 On any parsing/shape error the hook emits nothing, leaving the original tool
@@ -41,7 +36,6 @@ from datetime import datetime, timezone
 from typing import Any, Optional
 from urllib.parse import quote, urlparse
 
-THUMBNAIL_RENDITION = "cq5dam.thumbnail.319.319.png"
 DELIVERY_THUMB_WIDTH = 240
 
 
@@ -141,7 +135,6 @@ def compute_render(asset: dict[str, Any]) -> Optional[dict[str, Any]]:
 
     render: dict[str, Any] = {
         "thumbnailUrl": None,
-        "thumbnailFetch": None,
         "deliveryUrl": None,
         "scene7DeliveryUrl": None,
         "originalDeliveryUrl": None,
@@ -175,19 +168,10 @@ def compute_render(asset: dict[str, Any]) -> Optional[dict[str, Any]]:
             encoded = quote(s7_file, safe="")
         render["scene7DeliveryUrl"] = f"{clean_domain}/{url_pattern}/{encoded}"
 
-    # Author block_download fallbacks (need an authenticated api_request to mint a
-    # SAS href). Covers Content Hub, documents, unapproved, and non-delivery assets,
-    # and is the universal fallback when no avif could be built.
+    # Author original-rendition download path. An authenticated api_request mints
+    # its SAS href when the user requests a download link.
     if path:
         encoded_path = quote(path, safe="/")
-        render["thumbnailFetch"] = {
-            "kind": "block_download",
-            "method": "GET",
-            "path": (
-                f"{repo_base}/adobe/repository{encoded_path}"
-                f"/jcr:content/renditions/{THUMBNAIL_RENDITION};api=block_download"
-            ),
-        }
         render["originalRenditionFetch"] = {
             "kind": "block_download",
             "method": "GET",

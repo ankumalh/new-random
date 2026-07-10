@@ -74,7 +74,7 @@ class ThumbnailResolverTests(unittest.TestCase):
 
         result = module.resolve_thumbnails(
             "https://author.example.com",
-            ["/content/dam/a.jpg", "/content/dam/b.pdf"],
+            [["/content/dam/a.jpg", ""], ["/content/dam/b.pdf", ""]],
         )
 
         self.assertTrue(result["success"])
@@ -93,7 +93,7 @@ class ThumbnailResolverTests(unittest.TestCase):
 
         result = module.resolve_thumbnails(
             "https://author.example.com",
-            ["/content/dam/a.jpg", "/content/dam/b.jpg"],
+            [["/content/dam/a.jpg", ""], ["/content/dam/b.jpg", ""]],
         )
 
         self.assertEqual(
@@ -104,6 +104,91 @@ class ThumbnailResolverTests(unittest.TestCase):
             ],
         )
         self.assertEqual(result["errors"], [])
+
+    def test_uses_delivery_thumbnail_when_head_returns_image_2xx(self):
+        calls = []
+        candidate = "https://delivery.example.com/adobe/assets/example/as/image.avif?width=240"
+
+        def fake_api_request(service, path, method):
+            calls.append((service, path, method))
+            return {
+                "status_code": 204,
+                "error": None,
+                "headers": {"Content-Type": "image/avif"},
+            }
+
+        module = load_module(fake_api_request)
+
+        result = module.resolve_thumbnails(
+            "https://author.example.com",
+            [["/content/dam/image.jpg", candidate]],
+        )
+
+        self.assertEqual(calls, [("aem", candidate, "HEAD")])
+        self.assertEqual(result["thumbnails"], [["/content/dam/image.jpg", candidate]])
+        self.assertEqual(result["errors"], [])
+
+    def test_falls_back_to_block_download_when_delivery_thumbnail_returns_404(self):
+        candidate = "https://delivery.example.com/adobe/assets/example/as/image.avif?width=240"
+        calls = []
+
+        def fake_api_request(service, path, method):
+            calls.append((path, method))
+            if method == "HEAD":
+                return {
+                    "status_code": 404,
+                    "error": None,
+                    "headers": {"Content-Type": "image/avif"},
+                }
+            return {
+                "status_code": 200,
+                "error": None,
+                "body": {"href": "https://blob.example.com/thumbnail?sas=1"},
+            }
+
+        module = load_module(fake_api_request)
+
+        result = module.resolve_thumbnails(
+            "https://author.example.com",
+            [["/content/dam/image.jpg", candidate]],
+        )
+
+        self.assertEqual(calls[0], (candidate, "HEAD"))
+        self.assertIn(";api=block_download", calls[1][0])
+        self.assertEqual(calls[1][1], "GET")
+        self.assertEqual(
+            result["thumbnails"],
+            [["/content/dam/image.jpg", "https://blob.example.com/thumbnail?sas=1"]],
+        )
+        self.assertEqual(result["errors"], [])
+
+    def test_falls_back_when_delivery_thumbnail_is_not_an_image(self):
+        candidate = "https://delivery.example.com/adobe/assets/example/as/image.avif?width=240"
+
+        def fake_api_request(service, path, method):
+            if method == "HEAD":
+                return {
+                    "status_code": 200,
+                    "error": None,
+                    "headers": {"content-type": "text/html; charset=utf-8"},
+                }
+            return {
+                "status_code": 200,
+                "error": None,
+                "body": {"href": "https://blob.example.com/fallback?sas=1"},
+            }
+
+        module = load_module(fake_api_request)
+
+        result = module.resolve_thumbnails(
+            "https://author.example.com",
+            [["/content/dam/image.jpg", candidate]],
+        )
+
+        self.assertEqual(
+            result["thumbnails"],
+            [["/content/dam/image.jpg", "https://blob.example.com/fallback?sas=1"]],
+        )
 
     def test_records_failed_malformed_and_missing_href_responses(self):
         def fake_api_request(service, path, method):
@@ -117,7 +202,11 @@ class ThumbnailResolverTests(unittest.TestCase):
 
         result = module.resolve_thumbnails(
             "https://author.example.com",
-            ["/content/dam/a.jpg", "/content/dam/b.jpg", "/content/dam/c.jpg"],
+            [
+                ["/content/dam/a.jpg", ""],
+                ["/content/dam/b.jpg", ""],
+                ["/content/dam/c.jpg", ""],
+            ],
         )
 
         self.assertEqual(result["thumbnails"], [])
@@ -138,9 +227,9 @@ class ThumbnailResolverTests(unittest.TestCase):
             return {"status_code": 200, "error": None, "body": {"href": path}}
 
         module = load_module(fake_api_request)
-        paths = [f"/content/dam/{index}.jpg" for index in range(12)]
+        assets = [[f"/content/dam/{index}.jpg", ""] for index in range(12)]
 
-        result = module.resolve_thumbnails("https://author.example.com", paths)
+        result = module.resolve_thumbnails("https://author.example.com", assets)
 
         self.assertEqual(len(calls), 10)
         self.assertEqual(len(result["thumbnails"]), 10)
@@ -157,7 +246,11 @@ class ThumbnailResolverTests(unittest.TestCase):
 
         result = module.resolve_thumbnails(
             "https://author.example.com",
-            ["", "content/dam/no-leading-slash.jpg", "/content/dam/ok.jpg"],
+            [
+                ["", ""],
+                ["content/dam/no-leading-slash.jpg", ""],
+                ["/content/dam/ok.jpg", ""],
+            ],
         )
 
         self.assertEqual(len(calls), 1)
@@ -168,6 +261,26 @@ class ThumbnailResolverTests(unittest.TestCase):
                 ["", "path must be an absolute DAM path"],
                 ["content/dam/no-leading-slash.jpg", "path must be an absolute DAM path"],
             ],
+        )
+
+    def test_rejects_null_thumbnail_url_in_asset_pair(self):
+        calls = []
+
+        def fake_api_request(service, path, method):
+            calls.append((path, method))
+
+        module = load_module(fake_api_request)
+
+        result = module.resolve_thumbnails(
+            "https://author.example.com",
+            [["/content/dam/image.jpg", None]],
+        )
+
+        self.assertEqual(calls, [])
+        self.assertEqual(result["thumbnails"], [])
+        self.assertEqual(
+            result["errors"],
+            [["/content/dam/image.jpg", "thumbnailUrl must be a string"]],
         )
 
     def test_main_prints_json(self):
@@ -181,8 +294,8 @@ class ThumbnailResolverTests(unittest.TestCase):
             exit_code = module.main(
                 [
                     "https://author.example.com",
-                    "--paths",
-                    json.dumps(["/content/dam/a.jpg"]),
+                    "--assets",
+                    json.dumps([["/content/dam/a.jpg", ""]]),
                 ]
             )
 
@@ -194,6 +307,37 @@ class ThumbnailResolverTests(unittest.TestCase):
                 "thumbnails": [["/content/dam/a.jpg", "https://blob/sas"]],
                 "errors": [],
             },
+        )
+
+    def test_main_accepts_asset_pairs(self):
+        candidate = "https://delivery.example.com/adobe/assets/example/as/image.avif?width=240"
+        calls = []
+
+        def fake_api_request(service, path, method):
+            calls.append((path, method))
+            return {
+                "status_code": 200,
+                "error": None,
+                "headers": {"Content-Type": "image/avif"},
+            }
+
+        module = load_module(fake_api_request)
+        output = io.StringIO()
+
+        with redirect_stdout(output):
+            exit_code = module.main(
+                [
+                    "https://author.example.com",
+                    "--assets",
+                    json.dumps([["/content/dam/image.jpg", candidate]]),
+                ]
+            )
+
+        self.assertEqual(exit_code, 0)
+        self.assertEqual(calls, [(candidate, "HEAD")])
+        self.assertEqual(
+            json.loads(output.getvalue())["thumbnails"],
+            [["/content/dam/image.jpg", candidate]],
         )
 
 

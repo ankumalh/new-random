@@ -138,18 +138,13 @@ class ComputeRenderTests(unittest.TestCase):
             "https://s7d1.scene7.com/is/image/MyCo/cup%20of%20coffee",
         )
 
-    def test_content_hub_and_unapproved_fall_back_to_block_download(self):
-        # Content Hub activation target is no longer dropped: it gets a block_download thumb.
+    def test_content_hub_asset_has_no_generated_thumbnail(self):
         r = mod.compute_render(
             asset(meta={"dam:assetStatus": "approved", "dam:activationTarget": "contenthub"})
         )
         self.assertIsNone(r["thumbnailUrl"])
-        self.assertEqual(r["thumbnailFetch"]["kind"], "block_download")
-        self.assertIn(
-            "/jcr:content/renditions/cq5dam.thumbnail.319.319.png;api=block_download",
-            r["thumbnailFetch"]["path"],
-        )
-        self.assertNotIn("https://https://", r["thumbnailFetch"]["path"])
+        self.assertNotIn("thumbnailFetch", r)
+        self.assertEqual(r["originalRenditionFetch"]["kind"], "block_download")
 
     def test_expired_asset_is_not_deliverable(self):
         r = mod.compute_render(

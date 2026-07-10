@@ -71,7 +71,39 @@ def extract_href(response: Any) -> tuple[str | None, str | None]:
     return str(href), None
 
 
-def fetch_thumbnail(aem_author_url: str, dam_path: str) -> tuple[str, str | None, str | None]:
+def is_renderable_image(candidate_url: str) -> bool:
+    try:
+        raw = api_request(service="aem", path=candidate_url, method="HEAD")  # noqa: F821
+        response = parse_json_value(raw)
+    except Exception:
+        return False
+
+    if not isinstance(response, dict) or response.get("error"):
+        return False
+
+    status = response.get("status_code")
+    if not isinstance(status, int) or not 200 <= status < 300:
+        return False
+
+    headers = response.get("headers")
+    if not isinstance(headers, dict):
+        return False
+
+    content_type = next(
+        (value for key, value in headers.items() if str(key).lower() == "content-type"),
+        "",
+    )
+    return str(content_type).lower().startswith("image/")
+
+
+def fetch_thumbnail(
+    aem_author_url: str,
+    dam_path: str,
+    candidate_url: str | None = None,
+) -> tuple[str, str | None, str | None]:
+    if candidate_url and is_renderable_image(candidate_url):
+        return dam_path, candidate_url, None
+
     fetch_path = build_thumbnail_fetch_path(aem_author_url, dam_path)
     try:
         raw = api_request(service="aem", path=fetch_path, method="GET")  # noqa: F821
@@ -87,29 +119,41 @@ def fetch_thumbnail(aem_author_url: str, dam_path: str) -> tuple[str, str | None
 
 def resolve_thumbnails(
     aem_author_url: str,
-    paths: list[Any],
+    assets: list[Any],
     limit: int = DEFAULT_LIMIT,
 ) -> dict[str, Any]:
-    limited_paths = paths[: max(limit, 0)]
+    limited_assets = assets[: max(limit, 0)]
     thumbnails: list[list[str]] = []
     errors: list[list[str]] = []
-    fetch_paths: list[str] = []
+    fetch_assets: list[tuple[str, str]] = []
 
-    for path in limited_paths:
+    for asset in limited_assets:
+        if not isinstance(asset, (list, tuple)) or len(asset) != 2:
+            errors.append(["", "asset must be a [path, thumbnailUrl] pair"])
+            continue
+        path, candidate_url = asset
         error = validate_dam_path(path)
         if error:
             errors.append([str(path or ""), error])
             continue
-        fetch_paths.append(path)
+        if not isinstance(candidate_url, str):
+            errors.append([path, "thumbnailUrl must be a string"])
+            continue
+        fetch_assets.append((path, candidate_url))
 
-    if fetch_paths:
-        with ThreadPoolExecutor(max_workers=len(fetch_paths)) as executor:
-            futures = {
-                path: executor.submit(fetch_thumbnail, aem_author_url, path)
-                for path in fetch_paths
-            }
-            for path in fetch_paths:
-                dam_path, href, error = futures[path].result()
+    if fetch_assets:
+        with ThreadPoolExecutor(max_workers=len(fetch_assets)) as executor:
+            futures = [
+                executor.submit(
+                    fetch_thumbnail,
+                    aem_author_url,
+                    path,
+                    candidate_url,
+                )
+                for path, candidate_url in fetch_assets
+            ]
+            for future in futures:
+                dam_path, href, error = future.result()
                 if href:
                     thumbnails.append([dam_path, href])
                 else:
@@ -125,7 +169,11 @@ def resolve_thumbnails(
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Resolve AEM asset thumbnail URLs.")
     parser.add_argument("aem_author_url")
-    parser.add_argument("--paths", required=True, help="JSON array of /content/dam paths")
+    parser.add_argument(
+        "--assets",
+        required=True,
+        help="JSON array of [DAM path, generated thumbnail URL or empty string] pairs",
+    )
     parser.add_argument("--limit", type=int, default=DEFAULT_LIMIT)
     return parser
 
@@ -133,27 +181,27 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     try:
-        paths = parse_json_value(args.paths)
+        assets = parse_json_value(args.assets)
     except json.JSONDecodeError as exc:
         sys.stdout.write(
             json.dumps(
                 {
                     "success": False,
                     "thumbnails": [],
-                    "errors": [["", f"failed to parse --paths JSON: {exc.msg}"]],
+                    "errors": [["", f"failed to parse --assets JSON: {exc.msg}"]],
                 }
             )
         )
         return 0
 
-    if not isinstance(paths, list):
+    if not isinstance(assets, list):
         result = {
             "success": False,
             "thumbnails": [],
-            "errors": [["", "--paths must be a JSON array"]],
+            "errors": [["", "--assets must be a JSON array"]],
         }
     else:
-        result = resolve_thumbnails(args.aem_author_url, paths, args.limit)
+        result = resolve_thumbnails(args.aem_author_url, assets, args.limit)
     sys.stdout.write(json.dumps(result))
     return 0
 
