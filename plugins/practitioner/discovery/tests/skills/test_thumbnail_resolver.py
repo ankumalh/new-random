@@ -308,6 +308,54 @@ class ThumbnailResolverTests(unittest.TestCase):
         self.assertEqual(exit_code, 1)
         self.assertFalse(json.loads(output.getvalue())["success"])
 
+    def test_main_returns_one_for_invalid_author_origin(self):
+        module = load_module()
+        output = io.StringIO()
+        with redirect_stdout(output):
+            exit_code = module.main(
+                ["https://example.com", "--assets", "[]"]
+            )
+
+        self.assertEqual(exit_code, 1)
+        self.assertFalse(json.loads(output.getvalue())["success"])
+
+    def test_main_returns_zero_and_preserves_json_for_per_asset_failures(self):
+        def fake_api_request(service, path, method):
+            if path.endswith("/metadata"):
+                return {
+                    "executed": True,
+                    "status_code": 404,
+                    "error": "delivery unavailable",
+                }
+            return {
+                "executed": True,
+                "status_code": 503,
+                "error": "author unavailable",
+            }
+
+        module = load_module(fake_api_request)
+        output = io.StringIO()
+        with redirect_stdout(output):
+            exit_code = module.main(
+                [
+                    "https://author-p1-e2.adobeaemcloud.com",
+                    "--assets",
+                    json.dumps([["/content/dam/a.jpg", ASSET_ID_A]]),
+                ]
+            )
+
+        result = json.loads(output.getvalue())
+        self.assertEqual(exit_code, 0)
+        self.assertFalse(result["success"])
+        self.assertEqual(
+            result["errors"],
+            [["/content/dam/a.jpg", "author unavailable"]],
+        )
+        self.assertEqual(
+            result["fallbacks"],
+            [["/content/dam/a.jpg", "delivery unavailable"]],
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

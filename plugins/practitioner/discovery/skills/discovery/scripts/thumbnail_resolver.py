@@ -310,9 +310,11 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
+    exit_code = 0
     try:
         assets = parse_json_value(args.assets)
     except json.JSONDecodeError as exc:
+        exit_code = 1
         result = {
             "success": False,
             "thumbnails": [],
@@ -324,6 +326,7 @@ def main(argv: list[str] | None = None) -> int:
         }
     else:
         if not isinstance(assets, list):
+            exit_code = 1
             result = {
                 "success": False,
                 "thumbnails": [],
@@ -334,9 +337,23 @@ def main(argv: list[str] | None = None) -> int:
                 "errors": [["", "--assets must be a JSON array"]],
             }
         else:
-            result = resolve_thumbnails(args.aem_author_url, assets, args.limit)
+            try:
+                delivery_base_url(args.aem_author_url)
+            except ValueError as exc:
+                exit_code = 1
+                result = {
+                    "success": False,
+                    "thumbnails": [],
+                    "deliveryUrls": [],
+                    "originalDeliveryUrls": [],
+                    "thumbnailSources": [],
+                    "fallbacks": [],
+                    "errors": [["", str(exc)]],
+                }
+            else:
+                result = resolve_thumbnails(args.aem_author_url, assets, args.limit)
     sys.stdout.write(json.dumps(result))
-    return 0 if result["success"] else 1
+    return exit_code
 
 
 if __name__ == "__main__":

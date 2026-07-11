@@ -91,6 +91,10 @@ does not prevent enrichment of other results.
 - Metadata and author requests are bounded to ten assets and run concurrently.
 - Both production request types are `GET`, matching AO's `api_request` schema and
   the stage/prod `aem-aia` manifest policies.
+- A well-formed resolver run exits zero even when individual assets have
+  structured errors, so Programmatic Tool Calling preserves the usable JSON.
+  Malformed CLI JSON, non-array `--assets`, and invalid author origins exit
+  nonzero.
 
 ## Related files
 
