@@ -85,13 +85,13 @@ def run_offline_matrix() -> dict[str, Any]:
         return author_thumbnail()
 
     cases = [
-        ("delivery_image", delivery_image, "delivery", True),
-        ("metadata_404", delivery_missing, "author", True),
-        ("metadata_asset_mismatch", mismatched_metadata, "author", True),
-        ("non_image_delivery", delivery_pdf, "author", True),
+        ("delivery_image", delivery_image, 1, True, True),
+        ("metadata_404", delivery_missing, 2, False, True),
+        ("metadata_asset_mismatch", mismatched_metadata, 2, False, True),
+        ("non_image_delivery", delivery_pdf, 2, False, True),
     ]
     reports = []
-    for name, implementation, expected_source, expected_success in cases:
+    for name, implementation, expected_calls, has_delivery_url, expected_success in cases:
         calls = []
 
         def recording_request(service: str, path: str, method: str):
@@ -100,10 +100,11 @@ def run_offline_matrix() -> dict[str, Any]:
 
         resolver = load_resolver(recording_request)
         result = resolver.resolve_thumbnails(author, [[path, ASSET_ID]])
-        source = result["thumbnailSources"][0][1] if result["thumbnailSources"] else None
         passed = (
             result["success"] is expected_success
-            and source == expected_source
+            and len(calls) == expected_calls
+            and bool(result["deliveryUrls"]) is has_delivery_url
+            and bool(result["thumbnails"])
             and all(call["method"] == "GET" for call in calls)
         )
         reports.append(
@@ -111,8 +112,7 @@ def run_offline_matrix() -> dict[str, Any]:
                 "case": name,
                 "passed": passed,
                 "methods": [call["method"] for call in calls],
-                "thumbnail_source": source,
-                "fallbacks": result["fallbacks"],
+                "thumbnail": result["thumbnails"][0][1] if result["thumbnails"] else None,
                 "errors": result["errors"],
             }
         )

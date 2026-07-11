@@ -272,7 +272,7 @@ To get inline thumbnails, collect up to 10 displayed assets with `repositoryMeta
 
 The command must stay a simple Python invocation. Do not add shell operators such as `|`, `&&`, `;`, `>`, or `<`, because those prevent `bash` from routing the command through Programmatic Tool Calling. The resolver derives the delivery host from the author host and calls `GET https://<delivery-host>/adobe/assets/<assetId>/metadata`. It accepts delivery only when that call returns `200`, the response `assetId` matches, and `repositoryMetadata.dc:format` is present. For delivery images and videos it returns a delivery thumbnail; for other formats, unavailable metadata, or rejected metadata it calls the author `block_download` thumbnail endpoint and returns its SAS `href`.
 
-The resolver returns path-matched pairs in `thumbnails`, `deliveryUrls`, and `originalDeliveryUrls`; `thumbnailSources` identifies `delivery` versus `author`; `fallbacks` explains why author was used; and `errors` reports assets for which neither route produced a thumbnail. Embed only the `href` matched by path from `thumbnails`: `![<title>](<href>)`.
+The resolver returns path-matched pairs in `thumbnails`, `deliveryUrls`, and `originalDeliveryUrls`; `errors` reports assets for which neither route produced a thumbnail. Embed only the `href` matched by path from `thumbnails`: `![<title>](<href>)`.
 
 This applies to every asset type — images, videos (`.mov`/`.mp4`), and PDFs all have a `cq5dam.thumbnail.319.319.png` author rendition. Do not skip the resolver because the asset is a video or PDF. For assets beyond 10, or assets without both `repo:path` and `assetId`, omit the image and note the type.
 

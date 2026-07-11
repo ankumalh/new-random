@@ -45,8 +45,6 @@ The resolver emits JSON with path-keyed pairs:
 | `thumbnails` | Final inline thumbnail URL from delivery or author fallback. |
 | `deliveryUrls` | DM-with-OpenAPI image AVIF or video `/play` URL. |
 | `originalDeliveryUrls` | DM-with-OpenAPI original URL for non-image/video assets whose metadata exists. |
-| `thumbnailSources` | `delivery` or `author` for each returned thumbnail. |
-| `fallbacks` | Why the resolver used the author thumbnail route. |
 | `errors` | Assets for which neither delivery nor author resolution succeeded. |
 
 `success` is false when input validation fails or any displayed asset cannot

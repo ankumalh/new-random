@@ -109,12 +109,7 @@ class ThumbnailResolverTests(unittest.TestCase):
                 f"{ASSET_ID_A}/as/cup_of_coffee.avif?width=240",
             ]],
         )
-        self.assertEqual(
-            result["thumbnailSources"],
-            [["/content/dam/cup of coffee.jpg", "delivery"]],
-        )
         self.assertEqual(len(result["deliveryUrls"]), 1)
-        self.assertEqual(result["fallbacks"], [])
         self.assertEqual(result["errors"], [])
 
     def test_accepts_string_json_metadata_response(self):
@@ -128,7 +123,7 @@ class ThumbnailResolverTests(unittest.TestCase):
         )
 
         self.assertTrue(result["success"])
-        self.assertEqual(result["thumbnailSources"], [["/content/dam/a.jpg", "delivery"]])
+        self.assertEqual(len(result["deliveryUrls"]), 1)
 
     def test_delivery_metadata_success_builds_video_poster_and_play_url(self):
         def fake_api_request(service, path, method):
@@ -142,7 +137,6 @@ class ThumbnailResolverTests(unittest.TestCase):
 
         self.assertTrue(result["thumbnails"][0][1].endswith("/as/promo_clip.avif?width=240"))
         self.assertTrue(result["deliveryUrls"][0][1].endswith("/play"))
-        self.assertEqual(result["thumbnailSources"][0][1], "delivery")
 
     def test_non_image_delivery_uses_author_thumbnail_and_returns_original_url(self):
         calls = []
@@ -161,18 +155,14 @@ class ThumbnailResolverTests(unittest.TestCase):
 
         self.assertTrue(result["success"])
         self.assertEqual(len(calls), 2)
-        self.assertEqual(result["thumbnailSources"], [["/content/dam/spec sheet.pdf", "author"]])
+        self.assertEqual(
+            result["thumbnails"],
+            [["/content/dam/spec sheet.pdf", "https://blob.example.com/thumbnail?sas=1"]],
+        )
         self.assertTrue(
             result["originalDeliveryUrls"][0][1].endswith(
                 "/original/as/spec%20sheet.pdf"
             )
-        )
-        self.assertEqual(
-            result["fallbacks"],
-            [[
-                "/content/dam/spec sheet.pdf",
-                "delivery format application/pdf has no inline thumbnail",
-            ]],
         )
 
     def test_metadata_404_falls_back_to_author_thumbnail(self):
@@ -192,9 +182,11 @@ class ThumbnailResolverTests(unittest.TestCase):
 
         self.assertTrue(result["success"])
         self.assertEqual(len(calls), 2)
-        self.assertEqual(result["thumbnailSources"], [["/content/dam/a.jpg", "author"]])
+        self.assertEqual(
+            result["thumbnails"],
+            [["/content/dam/a.jpg", "https://blob.example.com/thumbnail?sas=1"]],
+        )
         self.assertEqual(result["deliveryUrls"], [])
-        self.assertEqual(result["fallbacks"], [["/content/dam/a.jpg", "not found"]])
 
     def test_mismatched_metadata_asset_id_falls_back(self):
         def fake_api_request(service, path, method):
@@ -209,8 +201,11 @@ class ThumbnailResolverTests(unittest.TestCase):
         )
 
         self.assertTrue(result["success"])
-        self.assertEqual(result["thumbnailSources"][0][1], "author")
-        self.assertIn("did not match", result["fallbacks"][0][1])
+        self.assertEqual(
+            result["thumbnails"],
+            [["/content/dam/a.jpg", "https://blob.example.com/thumbnail?sas=1"]],
+        )
+        self.assertEqual(result["deliveryUrls"], [])
 
     def test_reports_failure_when_metadata_and_author_fallback_fail(self):
         def fake_api_request(service, path, method):
@@ -227,7 +222,6 @@ class ThumbnailResolverTests(unittest.TestCase):
         self.assertFalse(result["success"])
         self.assertEqual(result["thumbnails"], [])
         self.assertEqual(result["errors"], [["/content/dam/a.jpg", "author unavailable"]])
-        self.assertEqual(result["fallbacks"], [["/content/dam/a.jpg", "delivery unavailable"]])
 
     def test_resolves_multiple_assets_in_parallel(self):
         barrier = threading.Barrier(2)
@@ -350,10 +344,6 @@ class ThumbnailResolverTests(unittest.TestCase):
         self.assertEqual(
             result["errors"],
             [["/content/dam/a.jpg", "author unavailable"]],
-        )
-        self.assertEqual(
-            result["fallbacks"],
-            [["/content/dam/a.jpg", "delivery unavailable"]],
         )
 
 

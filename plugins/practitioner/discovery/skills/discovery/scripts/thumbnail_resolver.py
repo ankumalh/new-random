@@ -178,7 +178,7 @@ def resolve_asset(
 ) -> dict[str, Any]:
     metadata_url = build_delivery_metadata_url(aem_author_url, asset_id)
     response, request_error = request_json(metadata_url)
-    mime_type, metadata_error = (
+    mime_type, _ = (
         (None, request_error)
         if request_error
         else extract_delivery_mime_type(response, asset_id)
@@ -189,18 +189,14 @@ def resolve_asset(
         "deliveryUrl": None,
         "originalDeliveryUrl": None,
     }
-    fallback_reason = metadata_error
     if mime_type:
         urls = build_delivery_urls(aem_author_url, dam_path, asset_id, mime_type)
         if urls["thumbnailUrl"]:
             return {
                 "path": dam_path,
                 **urls,
-                "thumbnailSource": "delivery",
-                "fallbackReason": None,
                 "error": None,
             }
-        fallback_reason = f"delivery format {mime_type} has no inline thumbnail"
 
     fallback_path = build_thumbnail_fetch_path(aem_author_url, dam_path)
     fallback_response, fallback_request_error = request_json(fallback_path)
@@ -212,8 +208,6 @@ def resolve_asset(
         "path": dam_path,
         **urls,
         "thumbnailUrl": href,
-        "thumbnailSource": "author" if href else None,
-        "fallbackReason": fallback_reason,
         "error": fallback_error,
     }
 
@@ -235,8 +229,6 @@ def resolve_thumbnails(
             "thumbnails": [],
             "deliveryUrls": [],
             "originalDeliveryUrls": [],
-            "thumbnailSources": [],
-            "fallbacks": [],
             "errors": [["", str(exc)]],
         }
 
@@ -267,19 +259,14 @@ def resolve_thumbnails(
     thumbnails: list[list[str]] = []
     delivery_urls: list[list[str]] = []
     original_delivery_urls: list[list[str]] = []
-    sources: list[list[str]] = []
-    fallbacks: list[list[str]] = []
     for item in resolved:
         path = item["path"]
         if item["thumbnailUrl"]:
             thumbnails.append([path, item["thumbnailUrl"]])
-            sources.append([path, item["thumbnailSource"]])
         if item["deliveryUrl"]:
             delivery_urls.append([path, item["deliveryUrl"]])
         if item["originalDeliveryUrl"]:
             original_delivery_urls.append([path, item["originalDeliveryUrl"]])
-        if item["fallbackReason"]:
-            fallbacks.append([path, item["fallbackReason"]])
         if item["error"]:
             errors.append([path, item["error"]])
 
@@ -288,8 +275,6 @@ def resolve_thumbnails(
         "thumbnails": thumbnails,
         "deliveryUrls": delivery_urls,
         "originalDeliveryUrls": original_delivery_urls,
-        "thumbnailSources": sources,
-        "fallbacks": fallbacks,
         "errors": errors,
     }
 
@@ -320,8 +305,6 @@ def main(argv: list[str] | None = None) -> int:
             "thumbnails": [],
             "deliveryUrls": [],
             "originalDeliveryUrls": [],
-            "thumbnailSources": [],
-            "fallbacks": [],
             "errors": [["", f"failed to parse --assets JSON: {exc.msg}"]],
         }
     else:
@@ -332,8 +315,6 @@ def main(argv: list[str] | None = None) -> int:
                 "thumbnails": [],
                 "deliveryUrls": [],
                 "originalDeliveryUrls": [],
-                "thumbnailSources": [],
-                "fallbacks": [],
                 "errors": [["", "--assets must be a JSON array"]],
             }
         else:
@@ -346,8 +327,6 @@ def main(argv: list[str] | None = None) -> int:
                     "thumbnails": [],
                     "deliveryUrls": [],
                     "originalDeliveryUrls": [],
-                    "thumbnailSources": [],
-                    "fallbacks": [],
                     "errors": [["", str(exc)]],
                 }
             else:
