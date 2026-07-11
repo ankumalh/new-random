@@ -85,13 +85,20 @@ def run_offline_matrix() -> dict[str, Any]:
         return author_thumbnail()
 
     cases = [
-        ("delivery_image", delivery_image, 1, True, True),
-        ("metadata_404", delivery_missing, 2, False, True),
-        ("metadata_asset_mismatch", mismatched_metadata, 2, False, True),
-        ("non_image_delivery", delivery_pdf, 2, False, True),
+        ("delivery_image", delivery_image, 1, True, False, True),
+        ("metadata_404", delivery_missing, 2, False, False, True),
+        ("metadata_asset_mismatch", mismatched_metadata, 2, False, False, True),
+        ("non_image_delivery", delivery_pdf, 2, False, True, True),
     ]
     reports = []
-    for name, implementation, expected_calls, has_delivery_url, expected_success in cases:
+    for (
+        name,
+        implementation,
+        expected_calls,
+        has_delivery_url,
+        has_original_delivery_url,
+        expected_success,
+    ) in cases:
         calls = []
 
         def recording_request(service: str, path: str, method: str):
@@ -100,11 +107,13 @@ def run_offline_matrix() -> dict[str, Any]:
 
         resolver = load_resolver(recording_request)
         result = resolver.resolve_thumbnails(author, [[path, ASSET_ID]])
+        asset = result["assets"][0] if result["assets"] else {}
         passed = (
             result["success"] is expected_success
             and len(calls) == expected_calls
-            and bool(result["deliveryUrls"]) is has_delivery_url
-            and bool(result["thumbnails"])
+            and bool(asset.get("deliveryUrl")) is has_delivery_url
+            and bool(asset.get("originalDeliveryUrl")) is has_original_delivery_url
+            and bool(asset.get("thumbnailUrl"))
             and all(call["method"] == "GET" for call in calls)
         )
         reports.append(
@@ -112,7 +121,9 @@ def run_offline_matrix() -> dict[str, Any]:
                 "case": name,
                 "passed": passed,
                 "methods": [call["method"] for call in calls],
-                "thumbnail": result["thumbnails"][0][1] if result["thumbnails"] else None,
+                "thumbnail": asset.get("thumbnailUrl"),
+                "delivery_url": asset.get("deliveryUrl"),
+                "original_delivery_url": asset.get("originalDeliveryUrl"),
                 "errors": result["errors"],
             }
         )

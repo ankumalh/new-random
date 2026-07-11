@@ -226,9 +226,7 @@ def resolve_thumbnails(
     except ValueError as exc:
         return {
             "success": False,
-            "thumbnails": [],
-            "deliveryUrls": [],
-            "originalDeliveryUrls": [],
+            "assets": [],
             "errors": [["", str(exc)]],
         }
 
@@ -256,25 +254,23 @@ def resolve_thumbnails(
             ]
             resolved = [future.result() for future in futures]
 
-    thumbnails: list[list[str]] = []
-    delivery_urls: list[list[str]] = []
-    original_delivery_urls: list[list[str]] = []
+    resolved_assets: list[dict[str, str | None]] = []
     for item in resolved:
         path = item["path"]
-        if item["thumbnailUrl"]:
-            thumbnails.append([path, item["thumbnailUrl"]])
-        if item["deliveryUrl"]:
-            delivery_urls.append([path, item["deliveryUrl"]])
-        if item["originalDeliveryUrl"]:
-            original_delivery_urls.append([path, item["originalDeliveryUrl"]])
+        resolved_assets.append(
+            {
+                "path": path,
+                "thumbnailUrl": item["thumbnailUrl"],
+                "deliveryUrl": item["deliveryUrl"],
+                "originalDeliveryUrl": item["originalDeliveryUrl"],
+            }
+        )
         if item["error"]:
             errors.append([path, item["error"]])
 
     return {
         "success": not errors,
-        "thumbnails": thumbnails,
-        "deliveryUrls": delivery_urls,
-        "originalDeliveryUrls": original_delivery_urls,
+        "assets": resolved_assets,
         "errors": errors,
     }
 
@@ -302,9 +298,7 @@ def main(argv: list[str] | None = None) -> int:
         exit_code = 1
         result = {
             "success": False,
-            "thumbnails": [],
-            "deliveryUrls": [],
-            "originalDeliveryUrls": [],
+            "assets": [],
             "errors": [["", f"failed to parse --assets JSON: {exc.msg}"]],
         }
     else:
@@ -312,9 +306,7 @@ def main(argv: list[str] | None = None) -> int:
             exit_code = 1
             result = {
                 "success": False,
-                "thumbnails": [],
-                "deliveryUrls": [],
-                "originalDeliveryUrls": [],
+                "assets": [],
                 "errors": [["", "--assets must be a JSON array"]],
             }
         else:
@@ -324,9 +316,7 @@ def main(argv: list[str] | None = None) -> int:
                 exit_code = 1
                 result = {
                     "success": False,
-                    "thumbnails": [],
-                    "deliveryUrls": [],
-                    "originalDeliveryUrls": [],
+                    "assets": [],
                     "errors": [["", str(exc)]],
                 }
             else:

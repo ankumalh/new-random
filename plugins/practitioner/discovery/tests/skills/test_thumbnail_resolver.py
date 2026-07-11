@@ -102,14 +102,18 @@ class ThumbnailResolverTests(unittest.TestCase):
         self.assertEqual(calls[0][2], "GET")
         self.assertTrue(calls[0][1].endswith(f"/{ASSET_ID_A}/metadata"))
         self.assertEqual(
-            result["thumbnails"],
-            [[
-                "/content/dam/cup of coffee.jpg",
-                "https://delivery-p1-e2.adobeaemcloud.com/adobe/assets/"
-                f"{ASSET_ID_A}/as/cup_of_coffee.avif?width=240",
-            ]],
+            result["assets"],
+            [
+                {
+                    "path": "/content/dam/cup of coffee.jpg",
+                    "thumbnailUrl": "https://delivery-p1-e2.adobeaemcloud.com/adobe/assets/"
+                    f"{ASSET_ID_A}/as/cup_of_coffee.avif?width=240",
+                    "deliveryUrl": "https://delivery-p1-e2.adobeaemcloud.com/adobe/assets/"
+                    f"{ASSET_ID_A}/as/cup_of_coffee.avif",
+                    "originalDeliveryUrl": None,
+                }
+            ],
         )
-        self.assertEqual(len(result["deliveryUrls"]), 1)
         self.assertEqual(result["errors"], [])
 
     def test_accepts_string_json_metadata_response(self):
@@ -123,7 +127,9 @@ class ThumbnailResolverTests(unittest.TestCase):
         )
 
         self.assertTrue(result["success"])
-        self.assertEqual(len(result["deliveryUrls"]), 1)
+        self.assertEqual(len(result["assets"]), 1)
+        self.assertTrue(result["assets"][0]["deliveryUrl"].endswith("/as/a.avif"))
+        self.assertIsNone(result["assets"][0]["originalDeliveryUrl"])
 
     def test_delivery_metadata_success_builds_video_poster_and_play_url(self):
         def fake_api_request(service, path, method):
@@ -135,8 +141,9 @@ class ThumbnailResolverTests(unittest.TestCase):
             [["/content/dam/promo clip.mp4", ASSET_ID_A]],
         )
 
-        self.assertTrue(result["thumbnails"][0][1].endswith("/as/promo_clip.avif?width=240"))
-        self.assertTrue(result["deliveryUrls"][0][1].endswith("/play"))
+        self.assertTrue(result["assets"][0]["thumbnailUrl"].endswith("/as/promo_clip.avif?width=240"))
+        self.assertTrue(result["assets"][0]["deliveryUrl"].endswith("/play"))
+        self.assertIsNone(result["assets"][0]["originalDeliveryUrl"])
 
     def test_non_image_delivery_uses_author_thumbnail_and_returns_original_url(self):
         calls = []
@@ -156,13 +163,16 @@ class ThumbnailResolverTests(unittest.TestCase):
         self.assertTrue(result["success"])
         self.assertEqual(len(calls), 2)
         self.assertEqual(
-            result["thumbnails"],
-            [["/content/dam/spec sheet.pdf", "https://blob.example.com/thumbnail?sas=1"]],
-        )
-        self.assertTrue(
-            result["originalDeliveryUrls"][0][1].endswith(
-                "/original/as/spec%20sheet.pdf"
-            )
+            result["assets"],
+            [
+                {
+                    "path": "/content/dam/spec sheet.pdf",
+                    "thumbnailUrl": "https://blob.example.com/thumbnail?sas=1",
+                    "deliveryUrl": None,
+                    "originalDeliveryUrl": "https://delivery-p1-e2.adobeaemcloud.com/adobe/assets/"
+                    f"{ASSET_ID_A}/original/as/spec%20sheet.pdf",
+                }
+            ],
         )
 
     def test_metadata_404_falls_back_to_author_thumbnail(self):
@@ -183,10 +193,16 @@ class ThumbnailResolverTests(unittest.TestCase):
         self.assertTrue(result["success"])
         self.assertEqual(len(calls), 2)
         self.assertEqual(
-            result["thumbnails"],
-            [["/content/dam/a.jpg", "https://blob.example.com/thumbnail?sas=1"]],
+            result["assets"],
+            [
+                {
+                    "path": "/content/dam/a.jpg",
+                    "thumbnailUrl": "https://blob.example.com/thumbnail?sas=1",
+                    "deliveryUrl": None,
+                    "originalDeliveryUrl": None,
+                }
+            ],
         )
-        self.assertEqual(result["deliveryUrls"], [])
 
     def test_mismatched_metadata_asset_id_falls_back(self):
         def fake_api_request(service, path, method):
@@ -202,10 +218,16 @@ class ThumbnailResolverTests(unittest.TestCase):
 
         self.assertTrue(result["success"])
         self.assertEqual(
-            result["thumbnails"],
-            [["/content/dam/a.jpg", "https://blob.example.com/thumbnail?sas=1"]],
+            result["assets"],
+            [
+                {
+                    "path": "/content/dam/a.jpg",
+                    "thumbnailUrl": "https://blob.example.com/thumbnail?sas=1",
+                    "deliveryUrl": None,
+                    "originalDeliveryUrl": None,
+                }
+            ],
         )
-        self.assertEqual(result["deliveryUrls"], [])
 
     def test_reports_failure_when_metadata_and_author_fallback_fail(self):
         def fake_api_request(service, path, method):
@@ -220,7 +242,17 @@ class ThumbnailResolverTests(unittest.TestCase):
         )
 
         self.assertFalse(result["success"])
-        self.assertEqual(result["thumbnails"], [])
+        self.assertEqual(
+            result["assets"],
+            [
+                {
+                    "path": "/content/dam/a.jpg",
+                    "thumbnailUrl": None,
+                    "deliveryUrl": None,
+                    "originalDeliveryUrl": None,
+                }
+            ],
+        )
         self.assertEqual(result["errors"], [["/content/dam/a.jpg", "author unavailable"]])
 
     def test_resolves_multiple_assets_in_parallel(self):
@@ -241,7 +273,7 @@ class ThumbnailResolverTests(unittest.TestCase):
         )
 
         self.assertTrue(result["success"])
-        self.assertEqual(len(result["thumbnails"]), 2)
+        self.assertEqual(len(result["assets"]), 2)
 
     def test_limit_defaults_to_ten(self):
         calls = []
@@ -255,7 +287,7 @@ class ThumbnailResolverTests(unittest.TestCase):
         result = module.resolve_thumbnails("https://author-p1-e2.adobeaemcloud.com", assets)
 
         self.assertEqual(len(calls), 10)
-        self.assertEqual(len(result["thumbnails"]), 10)
+        self.assertEqual(len(result["assets"]), 10)
 
     def test_invalid_pairs_paths_and_asset_ids_do_not_call_api(self):
         calls = []
@@ -344,6 +376,17 @@ class ThumbnailResolverTests(unittest.TestCase):
         self.assertEqual(
             result["errors"],
             [["/content/dam/a.jpg", "author unavailable"]],
+        )
+        self.assertEqual(
+            result["assets"],
+            [
+                {
+                    "path": "/content/dam/a.jpg",
+                    "thumbnailUrl": None,
+                    "deliveryUrl": None,
+                    "originalDeliveryUrl": None,
+                }
+            ],
         )
 
 

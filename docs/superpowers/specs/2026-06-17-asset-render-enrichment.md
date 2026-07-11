@@ -38,13 +38,14 @@ sample delivery asset returned the same image for arbitrary names, so
 
 ## Resolver output
 
-The resolver emits JSON with path-keyed pairs:
+The resolver emits JSON with one path-keyed object per resolved asset:
 
 | Field | Meaning |
 |-------|---------|
-| `thumbnails` | Final inline thumbnail URL from delivery or author fallback. |
-| `deliveryUrls` | DM-with-OpenAPI image AVIF or video `/play` URL. |
-| `originalDeliveryUrls` | DM-with-OpenAPI original URL for non-image/video assets whose metadata exists. |
+| `assets[].path` | DAM path used to match resolver output back to the displayed search result. |
+| `assets[].thumbnailUrl` | Final inline thumbnail URL from delivery or author fallback. |
+| `assets[].deliveryUrl` | DM-with-OpenAPI image AVIF or video `/play` URL. |
+| `assets[].originalDeliveryUrl` | DM-with-OpenAPI original URL for non-image/video assets whose metadata exists. |
 | `errors` | Assets for which neither delivery nor author resolution succeeded. |
 
 `success` is false when input validation fails or any displayed asset cannot
