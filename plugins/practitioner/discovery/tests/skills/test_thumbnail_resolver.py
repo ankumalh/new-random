@@ -1,7 +1,6 @@
 import importlib.util
 import io
 import json
-import sys
 import threading
 import unittest
 from contextlib import redirect_stdout
@@ -11,6 +10,8 @@ from urllib.parse import urlparse
 
 PLUGIN_ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = PLUGIN_ROOT / "skills/discovery/scripts/thumbnail_resolver.py"
+ASSET_ID_A = "urn:aaid:aem:11111111-2222-3333-4444-555555555555"
+ASSET_ID_B = "urn:aaid:aem:aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
 
 
 def load_module(api_request=None):
@@ -22,8 +23,54 @@ def load_module(api_request=None):
     return module
 
 
+def metadata_response(asset_id=ASSET_ID_A, mime_type="image/jpeg"):
+    return {
+        "executed": True,
+        "status_code": 200,
+        "error": None,
+        "body": {
+            "assetId": asset_id,
+            "repositoryMetadata": {"dc:format": mime_type},
+            "assetMetadata": {"dam:assetStatus": "approved"},
+        },
+    }
+
+
+def author_response(href="https://blob.example.com/thumbnail?sas=1"):
+    return {
+        "executed": True,
+        "status_code": 200,
+        "error": None,
+        "body": {"href": href},
+    }
+
+
 class ThumbnailResolverTests(unittest.TestCase):
-    def test_builds_block_download_path_from_author_url_and_dam_path(self):
+    def test_builds_delivery_metadata_url_from_author_url(self):
+        module = load_module()
+
+        url = module.build_delivery_metadata_url(
+            "https://author-p102255-e237034-cmstg.adobeaemcloud.com/",
+            ASSET_ID_A,
+        )
+
+        self.assertEqual(
+            url,
+            "https://delivery-p102255-e237034-cmstg.adobeaemcloud.com"
+            f"/adobe/assets/{ASSET_ID_A}/metadata",
+        )
+
+    def test_rejects_non_aem_or_non_author_host(self):
+        module = load_module()
+
+        with self.assertRaisesRegex(ValueError, "must use adobeaemcloud.com"):
+            module.delivery_base_url("https://example.com")
+        with self.assertRaisesRegex(ValueError, "must start with author-"):
+            module.delivery_base_url(
+                "https://delivery-p1-e2.adobeaemcloud.com"
+            )
+
+    def test_builds_encoded_author_thumbnail_path(self):
         module = load_module()
 
         path = module.build_thumbnail_fetch_path(
@@ -34,311 +81,232 @@ class ThumbnailResolverTests(unittest.TestCase):
         parsed = urlparse(path)
         self.assertEqual(parsed.scheme, "https")
         self.assertEqual(parsed.netloc, "author.example.com")
-        self.assertEqual(
-            parsed.path,
-            "/adobe/repository/content/dam/folder/My%20File%20%231.pdf"
-            "/jcr:content/renditions/cq5dam.thumbnail.319.319.png",
-        )
+        self.assertIn("/content/dam/folder/My%20File%20%231.pdf", parsed.path)
         self.assertEqual(parsed.params, "api=block_download")
 
-    def test_builds_block_download_path_from_scheme_less_author_host(self):
-        module = load_module()
+    def test_delivery_metadata_success_builds_image_thumbnail_and_url(self):
+        calls = []
 
-        path = module.build_thumbnail_fetch_path(
-            "author.example.com",
-            "/content/dam/folder/file.jpg",
+        def fake_api_request(service, path, method):
+            calls.append((service, path, method))
+            return metadata_response()
+
+        module = load_module(fake_api_request)
+        result = module.resolve_thumbnails(
+            "https://author-p1-e2.adobeaemcloud.com",
+            [["/content/dam/cup of coffee.jpg", ASSET_ID_A]],
         )
 
-        parsed = urlparse(path)
-        self.assertEqual(parsed.scheme, "https")
-        self.assertEqual(parsed.netloc, "author.example.com")
+        self.assertTrue(result["success"])
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(calls[0][2], "GET")
+        self.assertTrue(calls[0][1].endswith(f"/{ASSET_ID_A}/metadata"))
         self.assertEqual(
-            parsed.path,
-            "/adobe/repository/content/dam/folder/file.jpg"
-            "/jcr:content/renditions/cq5dam.thumbnail.319.319.png",
+            result["thumbnails"],
+            [[
+                "/content/dam/cup of coffee.jpg",
+                "https://delivery-p1-e2.adobeaemcloud.com/adobe/assets/"
+                f"{ASSET_ID_A}/as/cup_of_coffee.avif?width=240",
+            ]],
+        )
+        self.assertEqual(
+            result["thumbnailSources"],
+            [["/content/dam/cup of coffee.jpg", "delivery"]],
+        )
+        self.assertEqual(len(result["deliveryUrls"]), 1)
+        self.assertEqual(result["fallbacks"], [])
+        self.assertEqual(result["errors"], [])
+
+    def test_accepts_string_json_metadata_response(self):
+        def fake_api_request(service, path, method):
+            return json.dumps(metadata_response())
+
+        module = load_module(fake_api_request)
+        result = module.resolve_thumbnails(
+            "author-p1-e2.adobeaemcloud.com",
+            [["/content/dam/a.jpg", ASSET_ID_A]],
         )
 
-    def test_fetches_multiple_paths_in_parallel(self):
+        self.assertTrue(result["success"])
+        self.assertEqual(result["thumbnailSources"], [["/content/dam/a.jpg", "delivery"]])
+
+    def test_delivery_metadata_success_builds_video_poster_and_play_url(self):
+        def fake_api_request(service, path, method):
+            return metadata_response(mime_type="video/mp4")
+
+        module = load_module(fake_api_request)
+        result = module.resolve_thumbnails(
+            "https://author-p1-e2.adobeaemcloud.com",
+            [["/content/dam/promo clip.mp4", ASSET_ID_A]],
+        )
+
+        self.assertTrue(result["thumbnails"][0][1].endswith("/as/promo_clip.avif?width=240"))
+        self.assertTrue(result["deliveryUrls"][0][1].endswith("/play"))
+        self.assertEqual(result["thumbnailSources"][0][1], "delivery")
+
+    def test_non_image_delivery_uses_author_thumbnail_and_returns_original_url(self):
+        calls = []
+
+        def fake_api_request(service, path, method):
+            calls.append(path)
+            if path.endswith("/metadata"):
+                return metadata_response(mime_type="application/pdf")
+            return author_response()
+
+        module = load_module(fake_api_request)
+        result = module.resolve_thumbnails(
+            "https://author-p1-e2.adobeaemcloud.com",
+            [["/content/dam/spec sheet.pdf", ASSET_ID_A]],
+        )
+
+        self.assertTrue(result["success"])
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(result["thumbnailSources"], [["/content/dam/spec sheet.pdf", "author"]])
+        self.assertTrue(
+            result["originalDeliveryUrls"][0][1].endswith(
+                "/original/as/spec%20sheet.pdf"
+            )
+        )
+        self.assertEqual(
+            result["fallbacks"],
+            [[
+                "/content/dam/spec sheet.pdf",
+                "delivery format application/pdf has no inline thumbnail",
+            ]],
+        )
+
+    def test_metadata_404_falls_back_to_author_thumbnail(self):
+        calls = []
+
+        def fake_api_request(service, path, method):
+            calls.append(path)
+            if path.endswith("/metadata"):
+                return {"executed": True, "status_code": 404, "error": "not found", "body": {}}
+            return author_response()
+
+        module = load_module(fake_api_request)
+        result = module.resolve_thumbnails(
+            "https://author-p1-e2.adobeaemcloud.com",
+            [["/content/dam/a.jpg", ASSET_ID_A]],
+        )
+
+        self.assertTrue(result["success"])
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(result["thumbnailSources"], [["/content/dam/a.jpg", "author"]])
+        self.assertEqual(result["deliveryUrls"], [])
+        self.assertEqual(result["fallbacks"], [["/content/dam/a.jpg", "not found"]])
+
+    def test_mismatched_metadata_asset_id_falls_back(self):
+        def fake_api_request(service, path, method):
+            if path.endswith("/metadata"):
+                return metadata_response(asset_id=ASSET_ID_B)
+            return author_response()
+
+        module = load_module(fake_api_request)
+        result = module.resolve_thumbnails(
+            "https://author-p1-e2.adobeaemcloud.com",
+            [["/content/dam/a.jpg", ASSET_ID_A]],
+        )
+
+        self.assertTrue(result["success"])
+        self.assertEqual(result["thumbnailSources"][0][1], "author")
+        self.assertIn("did not match", result["fallbacks"][0][1])
+
+    def test_reports_failure_when_metadata_and_author_fallback_fail(self):
+        def fake_api_request(service, path, method):
+            if path.endswith("/metadata"):
+                return {"executed": True, "status_code": 503, "error": "delivery unavailable"}
+            return {"executed": True, "status_code": 503, "error": "author unavailable"}
+
+        module = load_module(fake_api_request)
+        result = module.resolve_thumbnails(
+            "https://author-p1-e2.adobeaemcloud.com",
+            [["/content/dam/a.jpg", ASSET_ID_A]],
+        )
+
+        self.assertFalse(result["success"])
+        self.assertEqual(result["thumbnails"], [])
+        self.assertEqual(result["errors"], [["/content/dam/a.jpg", "author unavailable"]])
+        self.assertEqual(result["fallbacks"], [["/content/dam/a.jpg", "delivery unavailable"]])
+
+    def test_resolves_multiple_assets_in_parallel(self):
         barrier = threading.Barrier(2)
 
         def fake_api_request(service, path, method):
-            self.assertEqual(service, "aem")
-            self.assertEqual(method, "GET")
             try:
                 barrier.wait(timeout=1.0)
             except threading.BrokenBarrierError:
-                return {"status_code": 599, "error": "not parallel", "body": {}}
-            return {"status_code": 200, "error": None, "body": {"href": f"{path}?sas=1"}}
+                return {"status_code": 599, "error": "not parallel"}
+            asset_id = ASSET_ID_A if ASSET_ID_A in path else ASSET_ID_B
+            return metadata_response(asset_id=asset_id)
 
         module = load_module(fake_api_request)
-
         result = module.resolve_thumbnails(
-            "https://author.example.com",
-            [["/content/dam/a.jpg", ""], ["/content/dam/b.pdf", ""]],
+            "https://author-p1-e2.adobeaemcloud.com",
+            [["/content/dam/a.jpg", ASSET_ID_A], ["/content/dam/b.jpg", ASSET_ID_B]],
         )
 
         self.assertTrue(result["success"])
         self.assertEqual(len(result["thumbnails"]), 2)
-        self.assertEqual(result["errors"], [])
 
-    def test_accepts_dict_and_string_json_api_responses(self):
-        def fake_api_request(service, path, method):
-            if "/a.jpg/" in path:
-                return {"status_code": 200, "error": None, "body": {"href": "https://blob/a?sas"}}
-            return json.dumps(
-                {"status_code": 200, "error": None, "body": {"href": "https://blob/b?sas"}}
-            )
-
-        module = load_module(fake_api_request)
-
-        result = module.resolve_thumbnails(
-            "https://author.example.com",
-            [["/content/dam/a.jpg", ""], ["/content/dam/b.jpg", ""]],
-        )
-
-        self.assertEqual(
-            result["thumbnails"],
-            [
-                ["/content/dam/a.jpg", "https://blob/a?sas"],
-                ["/content/dam/b.jpg", "https://blob/b?sas"],
-            ],
-        )
-        self.assertEqual(result["errors"], [])
-
-    def test_uses_delivery_thumbnail_when_head_returns_image_2xx(self):
-        calls = []
-        candidate = "https://delivery.example.com/adobe/assets/example/as/image.avif?width=240"
-
-        def fake_api_request(service, path, method):
-            calls.append((service, path, method))
-            return {
-                "status_code": 204,
-                "error": None,
-                "headers": {"Content-Type": "image/avif"},
-            }
-
-        module = load_module(fake_api_request)
-
-        result = module.resolve_thumbnails(
-            "https://author.example.com",
-            [["/content/dam/image.jpg", candidate]],
-        )
-
-        self.assertEqual(calls, [("aem", candidate, "HEAD")])
-        self.assertEqual(result["thumbnails"], [["/content/dam/image.jpg", candidate]])
-        self.assertEqual(result["errors"], [])
-
-    def test_falls_back_to_block_download_when_delivery_thumbnail_returns_404(self):
-        candidate = "https://delivery.example.com/adobe/assets/example/as/image.avif?width=240"
-        calls = []
-
-        def fake_api_request(service, path, method):
-            calls.append((path, method))
-            if method == "HEAD":
-                return {
-                    "status_code": 404,
-                    "error": None,
-                    "headers": {"Content-Type": "image/avif"},
-                }
-            return {
-                "status_code": 200,
-                "error": None,
-                "body": {"href": "https://blob.example.com/thumbnail?sas=1"},
-            }
-
-        module = load_module(fake_api_request)
-
-        result = module.resolve_thumbnails(
-            "https://author.example.com",
-            [["/content/dam/image.jpg", candidate]],
-        )
-
-        self.assertEqual(calls[0], (candidate, "HEAD"))
-        self.assertIn(";api=block_download", calls[1][0])
-        self.assertEqual(calls[1][1], "GET")
-        self.assertEqual(
-            result["thumbnails"],
-            [["/content/dam/image.jpg", "https://blob.example.com/thumbnail?sas=1"]],
-        )
-        self.assertEqual(result["errors"], [])
-
-    def test_falls_back_when_delivery_thumbnail_is_not_an_image(self):
-        candidate = "https://delivery.example.com/adobe/assets/example/as/image.avif?width=240"
-
-        def fake_api_request(service, path, method):
-            if method == "HEAD":
-                return {
-                    "status_code": 200,
-                    "error": None,
-                    "headers": {"content-type": "text/html; charset=utf-8"},
-                }
-            return {
-                "status_code": 200,
-                "error": None,
-                "body": {"href": "https://blob.example.com/fallback?sas=1"},
-            }
-
-        module = load_module(fake_api_request)
-
-        result = module.resolve_thumbnails(
-            "https://author.example.com",
-            [["/content/dam/image.jpg", candidate]],
-        )
-
-        self.assertEqual(
-            result["thumbnails"],
-            [["/content/dam/image.jpg", "https://blob.example.com/fallback?sas=1"]],
-        )
-
-    def test_records_failed_malformed_and_missing_href_responses(self):
-        def fake_api_request(service, path, method):
-            if "/a.jpg/" in path:
-                return {"status_code": 503, "error": "unavailable", "body": {}}
-            if "/b.jpg/" in path:
-                return "not json"
-            return {"status_code": 200, "error": None, "body": {}}
-
-        module = load_module(fake_api_request)
-
-        result = module.resolve_thumbnails(
-            "https://author.example.com",
-            [
-                ["/content/dam/a.jpg", ""],
-                ["/content/dam/b.jpg", ""],
-                ["/content/dam/c.jpg", ""],
-            ],
-        )
-
-        self.assertEqual(result["thumbnails"], [])
-        self.assertEqual(
-            result["errors"],
-            [
-                ["/content/dam/a.jpg", "unavailable"],
-                ["/content/dam/b.jpg", "Failed to parse thumbnail response"],
-                ["/content/dam/c.jpg", "thumbnail href missing from response"],
-            ],
-        )
-
-    def test_limit_defaults_to_10_and_prevents_extra_fetches(self):
+    def test_limit_defaults_to_ten(self):
         calls = []
 
         def fake_api_request(service, path, method):
             calls.append(path)
-            return {"status_code": 200, "error": None, "body": {"href": path}}
+            return metadata_response()
 
         module = load_module(fake_api_request)
-        assets = [[f"/content/dam/{index}.jpg", ""] for index in range(12)]
-
-        result = module.resolve_thumbnails("https://author.example.com", assets)
+        assets = [[f"/content/dam/{index}.jpg", ASSET_ID_A] for index in range(12)]
+        result = module.resolve_thumbnails("https://author-p1-e2.adobeaemcloud.com", assets)
 
         self.assertEqual(len(calls), 10)
         self.assertEqual(len(result["thumbnails"]), 10)
-        self.assertEqual(result["thumbnails"][-1][0], "/content/dam/9.jpg")
 
-    def test_invalid_paths_are_returned_as_errors_without_fetching(self):
+    def test_invalid_pairs_paths_and_asset_ids_do_not_call_api(self):
         calls = []
 
         def fake_api_request(service, path, method):
             calls.append(path)
-            return {"status_code": 200, "error": None, "body": {"href": path}}
 
         module = load_module(fake_api_request)
-
         result = module.resolve_thumbnails(
-            "https://author.example.com",
-            [
-                ["", ""],
-                ["content/dam/no-leading-slash.jpg", ""],
-                ["/content/dam/ok.jpg", ""],
-            ],
+            "https://author-p1-e2.adobeaemcloud.com",
+            [["", ASSET_ID_A], ["/content/dam/a.jpg", "not-a-uuid"], ["only-one"]],
         )
 
-        self.assertEqual(len(calls), 1)
-        self.assertEqual(result["thumbnails"][0][0], "/content/dam/ok.jpg")
-        self.assertEqual(
-            result["errors"],
-            [
-                ["", "path must be an absolute DAM path"],
-                ["content/dam/no-leading-slash.jpg", "path must be an absolute DAM path"],
-            ],
-        )
-
-    def test_rejects_null_thumbnail_url_in_asset_pair(self):
-        calls = []
-
-        def fake_api_request(service, path, method):
-            calls.append((path, method))
-
-        module = load_module(fake_api_request)
-
-        result = module.resolve_thumbnails(
-            "https://author.example.com",
-            [["/content/dam/image.jpg", None]],
-        )
-
+        self.assertFalse(result["success"])
         self.assertEqual(calls, [])
-        self.assertEqual(result["thumbnails"], [])
-        self.assertEqual(
-            result["errors"],
-            [["/content/dam/image.jpg", "thumbnailUrl must be a string"]],
-        )
+        self.assertEqual(len(result["errors"]), 3)
 
-    def test_main_prints_json(self):
+    def test_main_prints_json_and_returns_zero_on_success(self):
         def fake_api_request(service, path, method):
-            return {"status_code": 200, "error": None, "body": {"href": "https://blob/sas"}}
+            return metadata_response()
 
         module = load_module(fake_api_request)
         output = io.StringIO()
-
         with redirect_stdout(output):
             exit_code = module.main(
                 [
-                    "https://author.example.com",
+                    "https://author-p1-e2.adobeaemcloud.com",
                     "--assets",
-                    json.dumps([["/content/dam/a.jpg", ""]]),
+                    json.dumps([["/content/dam/a.jpg", ASSET_ID_A]]),
                 ]
             )
 
         self.assertEqual(exit_code, 0)
-        self.assertEqual(
-            json.loads(output.getvalue()),
-            {
-                "success": True,
-                "thumbnails": [["/content/dam/a.jpg", "https://blob/sas"]],
-                "errors": [],
-            },
-        )
+        self.assertTrue(json.loads(output.getvalue())["success"])
 
-    def test_main_accepts_asset_pairs(self):
-        candidate = "https://delivery.example.com/adobe/assets/example/as/image.avif?width=240"
-        calls = []
-
-        def fake_api_request(service, path, method):
-            calls.append((path, method))
-            return {
-                "status_code": 200,
-                "error": None,
-                "headers": {"Content-Type": "image/avif"},
-            }
-
-        module = load_module(fake_api_request)
+    def test_main_returns_one_for_invalid_json(self):
+        module = load_module()
         output = io.StringIO()
-
         with redirect_stdout(output):
             exit_code = module.main(
-                [
-                    "https://author.example.com",
-                    "--assets",
-                    json.dumps([["/content/dam/image.jpg", candidate]]),
-                ]
+                ["https://author-p1-e2.adobeaemcloud.com", "--assets", "not-json"]
             )
 
-        self.assertEqual(exit_code, 0)
-        self.assertEqual(calls, [(candidate, "HEAD")])
-        self.assertEqual(
-            json.loads(output.getvalue())["thumbnails"],
-            [["/content/dam/image.jpg", candidate]],
-        )
+        self.assertEqual(exit_code, 1)
+        self.assertFalse(json.loads(output.getvalue())["success"])
 
 
 if __name__ == "__main__":

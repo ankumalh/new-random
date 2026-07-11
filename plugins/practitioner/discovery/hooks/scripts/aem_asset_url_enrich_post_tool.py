@@ -1,29 +1,20 @@
 #!/usr/bin/env python3
-"""Deterministically enrich asset-search results with renderable URL fields.
+"""Deterministically enrich asset-search results with non-delivery URL fields.
 
 PostToolUse hook for the `api_request` tool. Fires on the OpenAPI asset search
 call (`POST .../adobe/assets/search`) and, for every asset in the response,
-attaches a `_render` object with the URLs needed by Phase 5 of the discovery
-skill — computed here in code rather than by the model, so URL construction is
-deterministic and free of prose-math mistakes (double `https://`, wrong
-`author-`/`delivery-` substitution, Scene7 encoding, etc.).
+attaches a `_render` object with the Scene7 and author download fields needed by
+Phase 5 of the discovery skill. DM-with-OpenAPI URLs are resolved separately by
+`thumbnail_resolver.py` after its delivery metadata request succeeds.
 
 Per-asset `_render` fields:
-  thumbnailUrl            delivery image URL candidate to validate, or null
-  deliveryUrl             DM-with-OpenAPI delivery URL (approved, delivery), or null
   scene7DeliveryUrl       Scene7 / DM Classic URL when PublishComplete, or null
-  originalDeliveryUrl     DM-with-OpenAPI original delivery URL for approved
-                          non-image/non-video assets, or null
   originalRenditionFetch  {kind, method, path} to fetch the original-rendition
                           SAS (download link), or null
 
 The URL-construction logic covers:
-  1. Approved videos get a poster (`/as/<name>.avif`).
-  2. Scene7 / DM Classic URL is constructed (`is/image` vs `is/content`).
-  3. Approved non-image/non-video assets get an original delivery URL.
-  4. An original-rendition download (block_download) path is exposed.
-  5. Delivery eligibility is gated on approval (`dam:assetStatus`), the status
-     field the Assets search API actually returns.
+  1. Scene7 / DM Classic URL is constructed (`is/image` vs `is/content`).
+  2. An original-rendition download (block_download) path is exposed.
 
 On any parsing/shape error the hook emits nothing, leaving the original tool
 output untouched (hooks.json `on_failure` is `warn`).
@@ -32,24 +23,14 @@ from __future__ import annotations
 
 import json
 import sys
-from datetime import datetime, timezone
 from typing import Any, Optional
 from urllib.parse import quote, urlparse
-
-DELIVERY_THUMB_WIDTH = 240
 
 
 def parse_json_value(value: Any) -> Any:
     if isinstance(value, str):
         return json.loads(value)
     return value
-
-
-def _strip_scheme(host: str) -> str:
-    """Drop any http(s):// prefix and trailing slash from a host string."""
-    parsed = urlparse(host if "//" in host else f"//{host}")
-    netloc = parsed.netloc or parsed.path
-    return netloc.rstrip("/")
 
 
 def _with_scheme(host: str) -> str:
@@ -62,31 +43,10 @@ def _with_scheme(host: str) -> str:
     return host
 
 
-def _delivery_host(repository_id: str) -> str:
-    """author-... -> delivery-..., scheme stripped (the delivery host)."""
-    host = _strip_scheme(repository_id)
-    if host.startswith("author-"):
-        host = "delivery-" + host[len("author-"):]
-    return host
-
-
-def _is_expired(expiration_date: Optional[str]) -> bool:
-    if not expiration_date:
-        return False
-    try:
-        dt = datetime.fromisoformat(str(expiration_date).replace("Z", "+00:00"))
-        if dt.tzinfo is None:
-            dt = dt.replace(tzinfo=timezone.utc)
-        return dt < datetime.now(timezone.utc)
-    except (ValueError, AttributeError):
-        return False
-
-
 def compute_render(asset: dict[str, Any]) -> Optional[dict[str, Any]]:
-    """Pure, deterministic URL builder for a single search-result asset.
+    """Build Scene7 and author-download fields for one search-result asset.
 
-    Returns a `_render` dict, or None when the asset lacks the identifiers
-    needed to build any URL (assetId + repo:repositoryId).
+    Returns a `_render` dict, or None when the asset lacks a repository ID.
     """
     if not isinstance(asset, dict):
         return None
@@ -94,67 +54,25 @@ def compute_render(asset: dict[str, Any]) -> Optional[dict[str, Any]]:
     repo = asset.get("repositoryMetadata") or {}
     meta = asset.get("assetMetadata") or {}
 
-    asset_id = str(asset.get("assetId") or "")
     repository_id = str(repo.get("repo:repositoryId") or "")
     path = str(repo.get("repo:path") or "")
-    name = str(repo.get("repo:name") or (path.rsplit("/", 1)[-1] if path else ""))
     fmt = str(repo.get("dc:format") or meta.get("dc:format") or "")
 
-    status = meta.get("dam:assetStatus")
-    activation = meta.get("dam:activationTarget")
-    expiration = meta.get("prism:expirationDate")
     s7_status = meta.get("dam:scene7FileStatus")
     s7_domain = meta.get("dam:scene7Domain")
     s7_file = meta.get("dam:scene7File")
 
-    if not asset_id or not repository_id:
+    if not repository_id:
         return None
 
-    uuid = (
-        asset_id[len("urn:aaid:aem:"):]
-        if asset_id.startswith("urn:aaid:aem:")
-        else asset_id
-    )
-    urn = f"urn:aaid:aem:{uuid}"
-    delivery_host = _delivery_host(repository_id)
     repo_base = _with_scheme(repository_id)
-    name_no_ext = name.rsplit(".", 1)[0] if "." in name else name
-    name_safe = quote(name_no_ext.replace(" ", "_"), safe="")
-    original_name_safe = quote(name, safe="")
 
     is_image = fmt.startswith("image/")
-    is_video = fmt.startswith("video/")
-    approved = status == "approved"
-    deliverable = (
-        approved
-        and not _is_expired(expiration)
-        and bool(delivery_host)
-        and bool(uuid)
-        and bool(name_safe)
-    )
 
     render: dict[str, Any] = {
-        "thumbnailUrl": None,
-        "deliveryUrl": None,
         "scene7DeliveryUrl": None,
-        "originalDeliveryUrl": None,
         "originalRenditionFetch": None,
     }
-
-    # DM-with-OpenAPI delivery URLs + inline thumbnail (approved, delivery-targeted).
-    if deliverable and activation == "delivery":
-        if is_image:
-            avif = f"https://{delivery_host}/adobe/assets/{urn}/as/{name_safe}.avif"
-            render["deliveryUrl"] = avif
-            render["thumbnailUrl"] = f"{avif}?width={DELIVERY_THUMB_WIDTH}"
-        elif is_video:
-            render["deliveryUrl"] = f"https://{delivery_host}/adobe/assets/{urn}/play"
-            poster = f"https://{delivery_host}/adobe/assets/{urn}/as/{name_safe}.avif"
-            render["thumbnailUrl"] = f"{poster}?width={DELIVERY_THUMB_WIDTH}"
-        else:
-            render["originalDeliveryUrl"] = (
-                f"https://{delivery_host}/adobe/assets/{urn}/original/as/{original_name_safe}"
-            )
 
     # Scene7 / DM Classic URL (display field).
     if s7_status == "PublishComplete" and s7_domain and s7_file:

@@ -228,7 +228,7 @@ Present asset results as a **numbered markdown list directly in your reply** —
 ```text
 **1. cup of coffee**
 
-![cup of coffee](<_render.thumbnailUrl>)
+![cup of coffee](<resolved-thumbnail-url>)
 
 - **Asset Id:** urn:aaid:aem:9d68909d-378b-4c18-8b9d-0ep0g826e984
 - **Path:** [/content/dam/stock/AdobeStock_228417926.jpeg](https://experience.adobe.com/?repoId=<encoded-author-host>#/assets/detail/content/dam/stock/AdobeStock_228417926.jpeg)
@@ -238,24 +238,24 @@ Present asset results as a **numbered markdown list directly in your reply** —
 - **Created:** 2026-03-20 by user@example.com
 - **Modified:** 2026-04-01 by user@example.com
 - **Description:** A cup of coffee on a desk
-- **Dynamic Media with OpenAPI URL:** [link](<_render.deliveryUrl>)
+- **Dynamic Media with OpenAPI URL:** [link](<resolved-delivery-url>)
 - **Dynamic Media URL:** [link](<_render.scene7DeliveryUrl>)
 ```
 
-(`<_render.*>` are the precomputed values on each result — see "Thumbnail URLs". Show a URL row only when its `_render` value is non-null.)
+(`<_render.*>` are the precomputed Scene7/download values on each result; `<resolved-*>` values come from the thumbnail resolver described below. Show a URL row only when its matching value is available.)
 
-- **Thumbnail**: a standalone markdown image `![<title>](<thumbnailUrl>)` on its own line (never inside a table), using `_render.thumbnailUrl` or the thumbnail resolver described in "Thumbnail URLs" below. **Do not construct any asset URL yourself.** **Images, videos, and PDFs all get thumbnails** — videos and PDFs are NOT exempt; follow the same thumbnail resolution steps for every asset type. Only when neither `_render.thumbnailUrl` nor the path-based resolver yields an image (e.g. folders) omit the image and note the type word instead.
+- **Thumbnail**: a standalone markdown image `![<title>](<thumbnailUrl>)` on its own line (never inside a table), using only the URL returned in the thumbnail resolver's `thumbnails` array. **Do not construct any asset URL yourself.** **Images, videos, and PDFs all get thumbnails** — videos and PDFs are NOT exempt; follow the same thumbnail resolution steps for every asset type. Only when the resolver yields no thumbnail (e.g. folders or both delivery and author requests fail) omit the image and note the type word instead.
 - Number blocks `1…N` in result order.
 - **Title**: prefer `assetMetadata.dc:title`; otherwise use `repositoryMetadata.repo:name`; otherwise use the path filename.
 - **Metadata fields to show**: Render **every** default-set row whose value is present — do not trim the list for brevity. Only drop a row when its value is genuinely absent/empty in the response.
 - **Always-present rows (render on every asset)**: `Asset Id` (`assetId` is always returned), `Path`, `Format`, `Title` (`dc:title`, else the filename), `Size`, `Created`, `Modified`. These have a value on essentially every asset, so they must always appear. `Description` whenever `dc:description` is present.
 - **Conditional rows (render only when the value exists)** — absence here is normal, not a bug:
   - `Expiration Date` — only when `assetMetadata.prism:expirationDate` is set.
-  - **Dynamic Media with OpenAPI URL** / **Dynamic Media URL** / **Original Delivery URL (DM OpenAPI)** — only when the matching `_render` field is non-null (approved + delivery-activated, or Scene7-published). A plain unapproved author asset has none of these.
+  - **Dynamic Media with OpenAPI URL** / **Original Delivery URL (DM OpenAPI)** — only when the matching URL is returned by the thumbnail resolver after a successful delivery metadata lookup. **Dynamic Media URL** (Scene7) is shown only when `_render.scene7DeliveryUrl` is non-null.
   - Analytics (`Page Views`, `Asset Views`, `Asset Clicks`, `Click-Through Rate`, `Sites`) — only when present in the response (analytics gate on).
 - **Created / Modified**: if both date and user are available, combine them as `<date> by <user>`. If only one is available, show that one. Use concise dates.
 - **Size**: format bytes as KB/MB/GB. If width and height are available, combine with size as `<size>, <width> x <height> px`.
-- **URL fields** (read straight from each result's `_render`; do not build them): render `_render.deliveryUrl` as **Dynamic Media with OpenAPI URL** (`[link](…)`), `_render.scene7DeliveryUrl` as **Dynamic Media URL** (`[link](…)`), and `_render.originalDeliveryUrl` as **Original Delivery URL (DM OpenAPI)** (`[link](…)`). Show each only when non-null.
+- **URL fields** (do not build them): render the resolver's path-matched `deliveryUrls` value as **Dynamic Media with OpenAPI URL** (`[link](…)`), `_render.scene7DeliveryUrl` as **Dynamic Media URL** (`[link](…)`), and the resolver's path-matched `originalDeliveryUrls` value as **Original Delivery URL (DM OpenAPI)** (`[link](…)`). Show each only when present.
 - **Conditional custom metadata fields**: show a resolved custom field when it was used in a positive filter (`term` or `exists`), when the user explicitly asked to show/include/report/compare that field, or when it came from a non-empty check. Do not show a custom field that was only used in a missing/empty check unless it is one of the default fields.
 - **Ordering**: show `Path` first when available. After that, keep the common fields in a stable readable order (`Format`, `Size`, `Created`, `Modified`, `Description`, status/expiration, URLs), then show conditional custom fields by their resolved `fieldLabel`.
 - **Path**: render as a markdown link to the AEM asset details page. Build the target as `https://experience-stage.adobe.com/?repoId=<encoded-author-host>#/assets/detail<repo:path>` when the AEM author host contains `cmstg.adobeaemcloud.com`; otherwise use `https://experience.adobe.com/?repoId=<encoded-author-host>#/assets/detail<repo:path>`. The `<encoded-author-host>` is the AEM author host from the request or `repo:repositoryId` without `https://`/`http://`, URL-encoded. URL-encode path characters but preserve `/`. The visible link text must be the **full** `repo:path` (e.g. `/content/dam/stock/AdobeStock_228417926.jpeg`) — do not shorten, truncate, or replace any leading segments with `…/`. It must be clickable.
@@ -264,19 +264,21 @@ Present asset results as a **numbered markdown list directly in your reply** —
 
 #### Thumbnail URLs
 
-**All asset URL candidates are precomputed deterministically by the `aem_asset_url_enrich` PostToolUse hook and attached to every result as a `_render` object.** Never assemble delivery hosts, `urn:aaid:aem:` URLs, Scene7 URLs, or block_download paths in prose — reading them wrong is the main cause of broken thumbnails. Each result's `_render` has: `thumbnailUrl`, `deliveryUrl`, `scene7DeliveryUrl`, `originalDeliveryUrl`, `originalRenditionFetch` (any may be `null`). The thumbnail resolver constructs the block_download thumbnail fallback from the author host and `repo:path`.
+The `aem_asset_url_enrich` PostToolUse hook attaches only the fields that do not require a delivery lookup: `_render.scene7DeliveryUrl` and `_render.originalRenditionFetch` (either may be `null`). DM-with-OpenAPI and thumbnail URLs are produced by the thumbnail resolver only after it checks delivery metadata. Never assemble delivery hosts, `urn:aaid:aem:` URLs, Scene7 URLs, or block_download paths in prose.
 
 To get inline thumbnails, collect up to 10 displayed assets with `repositoryMetadata.repo:path` and call the thumbnail resolver once:
 
-`python3 /.ao/skills/discovery/scripts/thumbnail_resolver.py https://<author-host> --assets '<json array of [repo:path, _render.thumbnailUrl-or-empty-string] pairs>'`
+`python3 /.ao/skills/discovery/scripts/thumbnail_resolver.py https://<author-host> --assets '<json array of [repo:path, assetId] pairs>'`
 
-The command must stay a simple Python invocation. Do not add shell operators such as `|`, `&&`, `;`, `>`, or `<`, because those prevent `bash` from routing the command through Programmatic Tool Calling. Use an empty string as the second pair value when `_render.thumbnailUrl` is null. The resolver checks each non-empty generated delivery candidate with `HEAD` and accepts it only when the response is `2xx` and its `Content-Type` starts with `image/`. For an empty or rejected candidate, it calls the author `block_download` rendition endpoint and returns the SAS `href`. The script returns JSON with `thumbnails` as `[path, href]` pairs and `errors` as `[path, message]` pairs. Embed the returned `href` matched by path: `![<title>](<href>)`.
+The command must stay a simple Python invocation. Do not add shell operators such as `|`, `&&`, `;`, `>`, or `<`, because those prevent `bash` from routing the command through Programmatic Tool Calling. The resolver derives the delivery host from the author host and calls `GET https://<delivery-host>/adobe/assets/<assetId>/metadata`. It accepts delivery only when that call returns `200`, the response `assetId` matches, and `repositoryMetadata.dc:format` is present. For delivery images and videos it returns a delivery thumbnail; for other formats, unavailable metadata, or rejected metadata it calls the author `block_download` thumbnail endpoint and returns its SAS `href`.
 
-This applies to every asset type — images, videos (`.mov`/`.mp4`), and PDFs all have a `cq5dam.thumbnail.319.319.png` rendition here. Do not embed `_render.thumbnailUrl` without resolver validation, and do not skip the script because the asset is a video or PDF. For assets beyond 10, or assets without `repo:path`, omit the image and note the type.
+The resolver returns path-matched pairs in `thumbnails`, `deliveryUrls`, and `originalDeliveryUrls`; `thumbnailSources` identifies `delivery` versus `author`; `fallbacks` explains why author was used; and `errors` reports assets for which neither route produced a thumbnail. Embed only the `href` matched by path from `thumbnails`: `![<title>](<href>)`.
+
+This applies to every asset type — images, videos (`.mov`/`.mp4`), and PDFs all have a `cq5dam.thumbnail.319.319.png` author rendition. Do not skip the resolver because the asset is a video or PDF. For assets beyond 10, or assets without both `repo:path` and `assetId`, omit the image and note the type.
 
 For a download link (e.g. follow-up "download #2"), mint it from `_render.originalRenditionFetch` the same way and render it as `download link`.
 
-Project, in addition to the mandatory default set, the fields the hook needs to build `_render` plus the fields you display: `repositoryMetadata.repo:repositoryId`, `assetMetadata.dam:assetStatus`, `assetMetadata.dam:activationTarget`, `assetMetadata.dc:description`, `assetMetadata.prism:expirationDate`, `repositoryMetadata.tiff:imageWidth`, `repositoryMetadata.tiff:imageLength`, `assetMetadata.dam:scene7FileStatus`, `assetMetadata.dam:scene7Domain`, and `assetMetadata.dam:scene7File`. (`repositoryMetadata.repo:path`, `repositoryMetadata.repo:name`, and `repositoryMetadata.dc:format` are already in the default set.) Also project any conditional custom metadata fields selected by the rules above.
+Project, in addition to the mandatory default set, the fields the hook needs to build `_render` plus the fields you display: `repositoryMetadata.repo:repositoryId`, `assetMetadata.dc:description`, `assetMetadata.prism:expirationDate`, `repositoryMetadata.tiff:imageWidth`, `repositoryMetadata.tiff:imageLength`, `assetMetadata.dam:scene7FileStatus`, `assetMetadata.dam:scene7Domain`, and `assetMetadata.dam:scene7File`. (`assetId`, `repositoryMetadata.repo:path`, `repositoryMetadata.repo:name`, and `repositoryMetadata.dc:format` are already in the default set.) Also project any conditional custom metadata fields selected by the rules above.
 
 #### Answering follow-on questions
 
