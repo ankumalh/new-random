@@ -11,13 +11,13 @@ response headers from AO's `api_request` tool.
 The AEM search response contains `assetId`, repository metadata, and asset
 metadata. It does not contain rendition URLs.
 
-For up to ten displayed assets, the agent passes `[repo:path, assetId]` pairs to
+For up to ten displayed assets, the agent passes `[repo:path, asset UUID]` pairs to
 `thumbnail_resolver.py`:
 
 ```text
 python3 /.ao/skills/discovery/scripts/thumbnail_resolver.py \
   https://<author-host> \
-  --assets '[["/content/dam/example.jpg", "urn:aaid:aem:<uuid>"]]'
+  --assets '[["/content/dam/example.jpg", "<uuid>"]]'
 ```
 
 For each valid pair the resolver:

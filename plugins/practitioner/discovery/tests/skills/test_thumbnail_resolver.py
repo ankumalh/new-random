@@ -60,6 +60,24 @@ class ThumbnailResolverTests(unittest.TestCase):
             f"/adobe/assets/{ASSET_ID_A}/metadata",
         )
 
+    def test_prepends_asset_urn_for_bare_id(self):
+        calls = []
+        bare_asset_id = ASSET_ID_A.removeprefix("urn:aaid:aem:")
+
+        def fake_api_request(service, path, method):
+            calls.append(path)
+            return metadata_response()
+
+        module = load_module(fake_api_request)
+        result = module.resolve_thumbnails(
+            "https://author-p1-e2.adobeaemcloud.com",
+            [["/content/dam/a.jpg", bare_asset_id]],
+        )
+
+        self.assertTrue(result["success"])
+        self.assertTrue(calls[0].endswith(f"/{ASSET_ID_A}/metadata"))
+        self.assertIn(f"/{ASSET_ID_A}/as/a.avif", result["assets"][0]["deliveryUrl"])
+
     def test_rejects_non_aem_or_non_author_host(self):
         module = load_module()
 
@@ -298,7 +316,7 @@ class ThumbnailResolverTests(unittest.TestCase):
         module = load_module(fake_api_request)
         result = module.resolve_thumbnails(
             "https://author-p1-e2.adobeaemcloud.com",
-            [["", ASSET_ID_A], ["/content/dam/a.jpg", "not-a-uuid"], ["only-one"]],
+            [["", ASSET_ID_A], ["/content/dam/a.jpg", ""], ["only-one"]],
         )
 
         self.assertFalse(result["success"])

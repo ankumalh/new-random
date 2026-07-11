@@ -7,7 +7,6 @@ import json
 import sys
 from typing import Any
 from urllib.parse import quote, urlparse
-from uuid import UUID
 
 
 THUMBNAIL_RENDITION = "cq5dam.thumbnail.319.319.png"
@@ -50,16 +49,15 @@ def normalize_asset_id(asset_id: Any) -> tuple[str | None, str | None]:
     if not isinstance(asset_id, str) or not asset_id.strip():
         return None, "assetId must be a non-empty string"
     value = asset_id.strip()
-    uuid_value = value[len("urn:aaid:aem:") :] if value.startswith("urn:aaid:aem:") else value
-    try:
-        normalized_uuid = str(UUID(uuid_value))
-    except (ValueError, AttributeError):
-        return None, "assetId must be an AEM UUID or urn:aaid:aem UUID"
-    return f"urn:aaid:aem:{normalized_uuid}", None
+    identifier = value[len("urn:aaid:aem:") :] if value.startswith("urn:aaid:aem:") else value
+    if not identifier:
+        return None, "assetId must contain an identifier"
+    return f"urn:aaid:aem:{identifier}", None
 
 
 def build_delivery_metadata_url(aem_author_url: str, asset_id: str) -> str:
-    return f"{delivery_base_url(aem_author_url)}/adobe/assets/{asset_id}/metadata"
+    encoded_asset_id = quote(asset_id, safe=":")
+    return f"{delivery_base_url(aem_author_url)}/adobe/assets/{encoded_asset_id}/metadata"
 
 
 def build_thumbnail_fetch_path(aem_author_url: str, dam_path: str) -> str:
@@ -77,7 +75,8 @@ def build_delivery_urls(
     asset_id: str,
     mime_type: str,
 ) -> dict[str, str | None]:
-    base = f"{delivery_base_url(aem_author_url)}/adobe/assets/{asset_id}"
+    encoded_asset_id = quote(asset_id, safe=":")
+    base = f"{delivery_base_url(aem_author_url)}/adobe/assets/{encoded_asset_id}"
     filename = dam_path.rsplit("/", 1)[-1]
     stem = filename.rsplit(".", 1)[0] if "." in filename else filename
     friendly_stem = quote(stem.replace(" ", "_"), safe="")
@@ -283,7 +282,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--assets",
         required=True,
-        help="JSON array of [DAM path, assetId] pairs",
+        help="JSON array of [DAM path, bare asset ID or urn:aaid:aem asset ID] pairs",
     )
     parser.add_argument("--limit", type=int, default=DEFAULT_LIMIT)
     return parser
