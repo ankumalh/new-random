@@ -14,7 +14,9 @@ The diagnostician and fixer return structured reports. Do not paste those report
 - Raw log byte counts, file sizes
 - Workspace paths (`/workspace/.repo`, `/workspace/.logs/step_logs.txt`)
 - Anything resembling a credentialed git URL or a PAT prefix
-- Log download URLs (Azure Blob signed URLs)
+- Log download URLs (Azure Blob signed URLs) that did **not** come back verbatim in a `cm` API response — never construct, guess, or forward one from any other source
+
+> **Exception:** a signed log download URL is safe to share only when it came back verbatim in a `cm` API response (e.g. the `redirect` field from a `.../logs` call).
 
 ## Always include when applicable
 
@@ -23,6 +25,7 @@ The diagnostician and fixer return structured reports. Do not paste those report
 - Specific error excerpts — quote exactly, don't paraphrase
 - Affected file paths (repo-relative, e.g., `core/src/main/java/com/example/Foo.java:42`)
 - Concrete remediation tied to the affected files
+- A signed log download URL, when the `cm` API response included one (see exception above)
 
 ## Tone
 
