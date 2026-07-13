@@ -3,7 +3,8 @@
 When an OpenAPI asset search returns 0 results, work through the levels below **in order**. Each level has a gate; skip it if the gate is false. Stop as soon as a level returns results > 0.
 
 **Golden rules:**
-- Retry levels are read-only continuations of the user's original asset search. Do not ask the user for permission before executing an eligible retry. Announce the retry as a status update, run it, and continue until a retry returns results or no gate applies.
+- Retry levels are read-only continuations of the user's original asset search. Do not ask the user for permission before executing an eligible retry. Announce the retry as a status update, run it, and continue until a retry returns results, no gate applies, or the retry cap is reached.
+- Latency cap: make at most seven total retry requests across all levels. Count each changed `POST /adobe/assets/search?allowUnsafeSearch=true` retry body as one retry. If the seventh retry still returns 0 results, stop and report no matching assets instead of trying more variants.
 - Final asset retries use `POST /adobe/assets/search?allowUnsafeSearch=true` with a JSON body.
 - Before the first retry, inventory the original user constraints and classify whether the final request is structural-only. If it is structural-only, do not retry. If it is not structural-only, freeze every explicit path, media/MIME, status, date, missing/exists, Dynamic Media, semantic theme, projection, sort, facet, and limit constraint before changing any inferred resolver filters.
 - NEVER add filters that were not in the original query.
@@ -125,7 +126,7 @@ Example for two tags:
 }
 ```
 
-3. If OR still returns 0 and N >= 2, remove the least-specific tag. Re-run with N-1 tags using the original strict behavior. Repeat until 1 tag remains.
+3. If OR still returns 0 and N >= 2, remove the least-specific tag. Re-run with N-1 tags using the original strict behavior. Repeat until 1 tag remains, staying within the overall retry limit.
 
 4. If N = 1, or reduced to 1 and still 0, replace the remaining inferred tag filter with a `HYBRID` match that uses the original user theme phrase that produced the tag. Only the inferred tag filter is replaced; all other query parts stay in their existing structured clauses.
 
@@ -225,3 +226,4 @@ Do NOT skip ahead. Each level may unlock the next.
 | Add new filters not from original query | Changes user intent | Only remove, relax, or remap existing intent |
 | Drop every constraint and search everything | Too broad and low quality | Keep useful text plus all explicit structural filters such as path/ancestor, date, MIME, size, page-count, dimensions, status, and exact metadata constraints |
 | Retry the same body hoping for different results | Deterministic system | Change at least one clause per retry |
+| Chain more than 7 retries total | Diminishing returns, wasted tokens | Stop after the seventh retry and report to the user |

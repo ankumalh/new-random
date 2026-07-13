@@ -13,7 +13,7 @@ Use this guide only after the request is classified as DAM asset search.
 4. Build and execute the final request as `POST https://<author-host>/adobe/assets/search?allowUnsafeSearch=true` with a JSON body that follows the current OpenAPI schema. Always include `?allowUnsafeSearch=true` as a query parameter. Do not detour into repo exploration or other skills after asset classification.
 5. Filters beat post-processing. Every user condition that a query clause can express — including `term` filters on Phase 2 resolved fields — must go into the query body. Never fetch broader results and apply the condition yourself with code or by reading returned fields. Use post-processing only as a backup for capabilities no query clause can express.
 6. Do not silently thin, re-rank, or subjectively filter the final search results after the API returns them. The final query body owns matching; presentation should show the full returned page unless the user requested fewer results or this guide explicitly defines post-processing such as de-duplication, per-type quotas, or removing a reference asset from similarity results.
-7. If the final asset search returns 0 results, first decide whether the request was structural-only. For structural-only searches, stop and report no matches under the explicit constraints. Otherwise read `/.ao/skills/discovery/references/retry_strategies.md` and execute its cascade exactly. These retry searches are read-only continuations of the user's original asset search; do not ask for permission before running them.
+7. If the final asset search returns 0 results, first decide whether the request was structural-only. For structural-only searches, stop and report no matches under the explicit constraints. Otherwise read `/.ao/skills/discovery/references/retry_strategies.md` and execute its cascade exactly, capped at seven total retry requests. These retry searches are read-only continuations of the user's original asset search; do not ask for permission before running them.
 
 ## Asset Intent
 
@@ -494,6 +494,7 @@ When the final OpenAPI asset search returns 0 results:
 3. Execute the retry levels in order without asking the user for permission.
 4. Announce each retry using that file's templates; announcements are status updates, not confirmation prompts.
 5. Stop as soon as a retry returns results.
+6. Do not exceed seven total retry requests. Count each changed `POST /adobe/assets/search?allowUnsafeSearch=true` retry body as one retry, across all retry levels.
 
 If the final search returns 401 or 403, report the permission or token-scope issue and stop. Do not retry by dropping fields, changing projections or limits, broadening paths, or relaxing user constraints.
 
