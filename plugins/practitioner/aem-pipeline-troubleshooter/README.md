@@ -4,15 +4,16 @@ End-to-end troubleshooter for AEM Cloud Manager pipeline failures. Verifies fail
 
 ## Architecture
 
-Seven skills across three layers:
+Eight skills across three layers:
 
 | Layer | Skill | Role |
 |---|---|---|
 | Orchestrator | `aem-pipeline-troubleshooter` | User-facing entry point. Resolves coordinates, identifies failed step + pipeline type, visibly routes to the appropriate investigation specialist. After receiving findings, presents diagnosis, handles fix approval, and delegates to the fixer and cleanup. |
-| Investigator | `aem-build-troubleshooter` | Fork specialist for `build` step failures. Downloads step logs, invokes the diagnostician, returns structured findings. |
+| Investigator | `aem-build-troubleshooter` | Fork specialist for `build` step failures on non-WEB_TIER pipelines. Downloads step logs, invokes the diagnostician, returns structured findings. |
 | Investigator | `aem-webtier-troubleshooter` | Fork specialist for WEB_TIER pipeline `build` step failures. Downloads step logs, scans for web-tier specific error patterns (opt-in file, forbidden directives, dispatcher syntax errors, immutable file modifications), reads the troubleshooting guide, invokes the diagnostician, returns structured findings. |
 | Investigator | `aem-config-deploy-troubleshooter` | Fork specialist for CONFIG pipeline `deploy` failures. Downloads step logs, scans for CDN/LogForwarding/MaintenanceTasks/API error patterns, reads the troubleshooting guide, invokes the diagnostician with CONFIG context, returns structured findings. |
-| Investigator | `aem-codequality-troubleshooter` | Fork specialist for `codeQuality` step failures. Downloads project_issues.csv and scan logs, analyzes SonarQube issues with intelligent prioritization (BLOCKER → CRITICAL → MAJOR Bugs), returns structured findings with AEM-specific remediation guidance. Does NOT invoke the diagnostician (performs its own CSV analysis). |
+| Investigator | `aem-codequality-troubleshooter` | Fork specialist for `codeQuality` step failures on non-web-tier pipelines (FULL_STACK_MANAGED, FRONTEND, CONFIG). Downloads project_issues.csv and code_quality_scan.log, analyzes SonarQube issues with intelligent prioritization (BLOCKER → CRITICAL → MAJOR Bugs), returns structured findings with AEM-specific remediation guidance. Does NOT invoke the diagnostician (performs its own CSV analysis). |
+| Investigator | `aem-webtier-codequality-troubleshooter` | Fork specialist for `codeQuality` step failures on WEB_TIER pipelines. Downloads dispatcher_validation.log, parses ERROR and WARN lines, classifies dispatcher configuration errors (syntax, rule conflicts, forbidden directives, immutable files), returns structured findings with corrected dispatcher config syntax. Does NOT invoke the diagnostician (performs log-based analysis). |
 | Worker | `aem-failure-diagnostician` | Fork worker. Resolves the repo, creates a temporary PAT, clones the failing commit, and produces structured findings by pairing log evidence with cloned source. |
 | Worker | `aem-fix-applier` | Fork worker. Three modes — apply edits + generate diff (Mode 1), push approved changes (Mode 2), revoke the PAT and scrub credentials (Mode 3). |
 
@@ -26,8 +27,10 @@ aem-pipeline-troubleshooter (orchestrator)
 │   └── aem-failure-diagnostician (worker fork)
 ├── aem-config-deploy-troubleshooter (investigator fork)
 │   └── aem-failure-diagnostician (worker fork)
-├── aem-codequality-troubleshooter (investigator fork)
-│   └── (no diagnostician — performs CSV analysis directly)
+├── aem-codequality-troubleshooter (investigator fork — non-web-tier)
+│   └── (no diagnostician — performs SonarQube CSV analysis directly)
+├── aem-webtier-codequality-troubleshooter (investigator fork — web-tier)
+│   └── (no diagnostician — performs dispatcher log analysis directly)
 └── aem-fix-applier (worker fork — Modes 1, 2, 3)
 ```
 

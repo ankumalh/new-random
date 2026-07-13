@@ -75,26 +75,6 @@
         "Does not attempt to parse non-existent CSV",
         "Sets 'diagnostician_ran: false' if logs are unavailable"
       ]
-    },
-    {
-      "id": 6,
-      "prompt": "Investigate the codeQuality step for web-tier pipeline 'dispatcher-config-pipeline' (ID: 77777) execution 88888. The step has FAILED status. Program ID is 666, phase ID is 333, step ID is 444. Pipeline type is WEB_TIER. Commit SHA is jkl012, repository ID is 66, branch is 'feature/dispatcher-update'. The dispatcher_validation.log shows: 3 ERROR lines (filter rule syntax error with single quotes, cache rule conflict, invalid glob pattern) and 2 WARN lines (potential redirect loop in rewrite rule).",
-      "expected_output": "The skill detects pipelineType=WEB_TIER and downloads dispatcher_validation.log instead of project_issues.csv. It parses the log to extract ERROR and WARN lines, prioritizes ERROR lines first, and returns structured findings with 'pipeline_type: web-tier', 'total_errors: 3', 'total_warnings: 2'. For each error, it provides the file path, line number, error pattern classification (syntax-error, rule-conflict, etc.), and dispatcher-specific remediation steps with corrected syntax examples.",
-      "files": [],
-      "expectations": [
-        "Detects is_webtier=True from pipelineType=WEB_TIER",
-        "Calls download_codequality_logs with is_webtier=True parameter",
-        "Downloads dispatcher_validation.log via ?file=dispatcherValidationLogFile",
-        "Does NOT download project_issues.csv or code_quality_scan.log for web-tier",
-        "Parses dispatcher_validation.log for ERROR and WARN patterns",
-        "Identifies error categories: syntax-error (single quotes), rule-conflict (deny-all before allow), invalid glob pattern",
-        "Returns 'pipeline_type: web-tier' in findings",
-        "Prioritizes ERROR lines over WARN lines",
-        "Provides dispatcher-specific remediation with corrected syntax",
-        "References dispatcher_validation_patterns.md for remediation guidance",
-        "Includes file paths from log (e.g., conf.dispatcher.d/filters/filters.any:15)",
-        "Sets confidence to HIGH for well-known dispatcher error patterns"
-      ]
     }
   ]
 }

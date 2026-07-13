@@ -1,0 +1,77 @@
+{
+  "skill_name": "aem-webtier-codequality-troubleshooter",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Investigate the codeQuality step for web-tier pipeline 'dispatcher-config-pipeline' (ID: 77777) execution 88888. The step has FAILED status. Program ID is 666, phase ID is 333, step ID is 444. Pipeline type is WEB_TIER. Commit SHA is jkl012, repository ID is 66, branch is 'feature/dispatcher-update'. The dispatcher_validation.log shows: 3 ERROR lines (filter rule syntax error with single quotes, cache rule conflict, invalid glob pattern) and 2 WARN lines (potential redirect loop in rewrite rule).",
+      "expected_output": "The skill downloads dispatcher_validation.log, parses ERROR and WARN lines, prioritizes ERROR lines first, and returns structured findings with 'pipeline_type: web-tier', 'total_errors: 3', 'total_warnings: 2'. For each error, it provides file path, line number, error pattern classification, and dispatcher-specific remediation with corrected syntax.",
+      "files": [],
+      "expectations": [
+        "Calls api_request to download dispatcher_validation.log via ?file=dispatcherValidationLogFile",
+        "Does NOT download project_issues.csv or code_quality_scan.log",
+        "Parses log for ERROR and WARN patterns",
+        "Identifies error categories: syntax-error (single quotes), rule-conflict (deny-all before allow), invalid glob pattern",
+        "Returns 'pipeline_type: web-tier' in findings",
+        "Prioritizes ERROR lines over WARN lines",
+        "Provides dispatcher-specific remediation with corrected syntax",
+        "References dispatcher_validation_patterns.md",
+        "Includes file paths from log (e.g., conf.dispatcher.d/filters/filters.any:15)",
+        "Sets confidence to HIGH for well-known dispatcher error patterns"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "Investigate the codeQuality step for web-tier pipeline 'prod-dispatcher' (ID: 99999) execution 11111. The step has CANCELLED status. Program ID is 777, phase ID is 222, step ID is 333. Pipeline type is WEB_TIER. Commit SHA is mno345, repository ID is 55, branch is 'main'. The dispatcher_validation.log shows: 1 ERROR (immutable file 'conf.d/dispatcher_vhost.conf' has been changed) and 0 WARN lines.",
+      "expected_output": "The skill identifies the immutable file modification error, explains that base configuration files cannot be modified in flexible mode, and provides remediation steps to revert the immutable file and move customizations to allowed directories (enabled_vhosts, rewrites, enabled_farms, filters).",
+      "files": [],
+      "expectations": [
+        "Identifies 'immutable-file' error pattern",
+        "Explains that dispatcher_vhost.conf is platform-managed",
+        "Lists all immutable files (dispatcher_vhost.conf, dispatcher.any, default_invalidate.any)",
+        "Provides git revert command for the immutable file",
+        "Suggests moving customizations to customer-editable directories",
+        "Sets confidence to HIGH (clear policy violation)"
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "Investigate the codeQuality step for web-tier pipeline 'test-dispatcher' (ID: 22222) execution 33333. The step has FAILED status. Program ID is 888, phase ID is 444, step ID is 555. Pipeline type is WEB_TIER. Commit SHA is pqr678, repository ID is 44, branch is 'develop'. The dispatcher_validation.log download fails with a 404 error.",
+      "expected_output": "The skill gracefully handles the missing dispatcher_validation.log. Returns 'total_errors: unknown', 'confidence: LOW', and remediation guidance suggesting manual review of Cloud Manager logs. Does not crash.",
+      "files": [],
+      "expectations": [
+        "Handles 404 error gracefully (does not crash)",
+        "Returns 'success: false' from download script",
+        "Sets 'total_errors: unknown' and 'confidence: LOW'",
+        "Provides fallback remediation: 'Manually check Cloud Manager logs for dispatcher validation details'",
+        "Does not attempt to parse non-existent log"
+      ]
+    },
+    {
+      "id": 4,
+      "prompt": "Investigate the codeQuality step for web-tier pipeline 'staging-dispatcher' (ID: 44444) execution 55555. The step has CANCELLED status. Program ID is 999, phase ID is 777, step ID is 888. Pipeline type is WEB_TIER. The dispatcher_validation.log shows: 5 ERROR lines (2 syntax errors with single quotes in filter rules, 1 missing ServerName directive, 1 forbidden LoadModule directive, 1 RewriteRule redirect loop) and 3 WARN lines.",
+      "expected_output": "The skill groups and prioritizes the 5 ERROR lines by pattern category. It presents syntax errors first, then configuration errors (missing ServerName), then forbidden directives, then redirect loop warnings. For each error, it provides the file path, corrected syntax, and specific remediation steps.",
+      "files": [],
+      "expectations": [
+        "Identifies all 5 ERROR lines and categorizes them",
+        "Prioritizes syntax-error pattern first (2 filter rule errors)",
+        "Groups errors by pattern when multiple instances exist",
+        "Provides corrected syntax for each error type (single quotes → double quotes, add ServerName, remove LoadModule, fix RewriteCond)",
+        "Includes specific file paths and line numbers from log",
+        "Sets confidence to HIGH for well-documented error patterns"
+      ]
+    },
+    {
+      "id": 5,
+      "prompt": "Investigate the codeQuality step for web-tier pipeline 'dev-dispatcher' (ID: 66666) execution 77777. The step has CANCELLED status. Program ID is 111, phase ID is 999, step ID is 123. Pipeline type is WEB_TIER. The dispatcher_validation.log shows: 0 ERROR lines and 5 WARN lines (multiple potential RewriteRule redirect loops, missing optional timeout properties).",
+      "expected_output": "The skill identifies that there are no ERROR lines (only WARNings), notes this in the summary, and provides remediation guidance for the top warnings. It emphasizes that these are warnings, not blocking errors, but should still be addressed to avoid runtime issues.",
+      "files": [],
+      "expectations": [
+        "Correctly identifies 'total_errors: 0' and 'total_warnings: 5'",
+        "Acknowledges in summary that validation passed but warnings exist",
+        "Provides remediation for top warnings even though not blocking",
+        "Explains the difference between ERROR and WARN severity",
+        "Sets confidence to MEDIUM (warnings are less critical but still actionable)"
+      ]
+    }
+  ]
+}

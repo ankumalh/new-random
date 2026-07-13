@@ -25,6 +25,8 @@ metadata:
         required: false
       - ref: aem-webtier-troubleshooter
         required: false
+      - ref: aem-webtier-codequality-troubleshooter
+        required: false
       - ref: aem-fix-applier
         required: false
 ---
@@ -167,7 +169,8 @@ Determine the specialist and dispatch.
 | `build` | `WEB_TIER` | `aem-webtier-troubleshooter` |
 | `build` | any other | `aem-build-troubleshooter` |
 | `buildWebTier` | `WEB_TIER` | `aem-webtier-troubleshooter` |
-| `codeQuality` | any | `aem-codequality-troubleshooter` |
+| `codeQuality` | `WEB_TIER` | `aem-webtier-codequality-troubleshooter` |
+| `codeQuality` | any other | `aem-codequality-troubleshooter` |
 | `deploy` | `CONFIG` | `aem-config-deploy-troubleshooter` |
 | anything else | any | out-of-scope → stop |
 
@@ -177,7 +180,8 @@ The following step types are **IN SCOPE** and must be routed:
 - `build` on `WEB_TIER` pipeline → route to web-tier troubleshooter
 - `build` on any other pipeline type → route to build troubleshooter
 - `buildWebTier` (when `pipeline.type` is `WEB_TIER`) → route to web-tier troubleshooter
-- `codeQuality` → route to code quality troubleshooter
+- `codeQuality` on `WEB_TIER` pipeline → route to web-tier code quality troubleshooter
+- `codeQuality` on any other pipeline type → route to code quality troubleshooter
 - `deploy` (when `pipeline.type` is `CONFIG`) → route to config deploy troubleshooter
 
 ### Out-of-scope
@@ -266,8 +270,16 @@ agent_task(
 
 **Code quality failure:**
 ```
+# Determine which code quality troubleshooter to use based on pipeline type
+if pipeline_type == "WEB_TIER":
+    specialist_name = "aem-webtier-codequality-troubleshooter"
+    specialist_label = "web-tier code quality troubleshooter"
+else:
+    specialist_name = "aem-codequality-troubleshooter"
+    specialist_label = "code quality troubleshooter"
+
 agent_task(
-    agent_name="aem-codequality-troubleshooter",
+    agent_name=specialist_name,
     prompt=f"""
 ## Investigation Target
 
