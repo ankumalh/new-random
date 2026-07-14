@@ -4,7 +4,7 @@ When an OpenAPI asset search returns 0 results, work through the levels below **
 
 **Golden rules:**
 - Retry levels are read-only continuations of the user's original asset search. Do not ask the user for permission before executing an eligible retry. Announce the retry as a status update, run it, and continue until a retry returns results, no gate applies, or the retry cap is reached.
-- Temporary latency cap: make at most four total retry requests across all levels. Count each changed `POST /adobe/assets/search?allowUnsafeSearch=true` retry body as one retry. If the fourth retry still returns 0 results, stop and report no matching assets instead of trying more variants.
+- Latency cap: make at most seven total retry requests across all levels. Count each changed `POST /adobe/assets/search?allowUnsafeSearch=true` retry body as one retry. If the seventh retry still returns 0 results, stop and report no matching assets instead of trying more variants.
 - Final asset retries use `POST /adobe/assets/search?allowUnsafeSearch=true` with a JSON body.
 - Before the first retry, inventory the original user constraints and classify whether the final request is structural-only. If it is structural-only, do not retry. If it is not structural-only, freeze every explicit path, media/MIME, status, date, missing/exists, Dynamic Media, semantic theme, projection, sort, facet, and limit constraint before changing any inferred resolver filters.
 - NEVER add filters that were not in the original query.
@@ -226,4 +226,4 @@ Do NOT skip ahead. Each level may unlock the next.
 | Add new filters not from original query | Changes user intent | Only remove, relax, or remap existing intent |
 | Drop every constraint and search everything | Too broad and low quality | Keep useful text plus all explicit structural filters such as path/ancestor, date, MIME, size, page-count, dimensions, status, and exact metadata constraints |
 | Retry the same body hoping for different results | Deterministic system | Change at least one clause per retry |
-| Chain more than 4 retries total | Diminishing returns, wasted tokens | Stop after the fourth retry and report to the user |
+| Chain more than 7 retries total | Diminishing returns, wasted tokens | Stop after the seventh retry and report to the user |

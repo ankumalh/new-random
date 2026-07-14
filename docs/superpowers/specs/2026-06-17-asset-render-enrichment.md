@@ -1,139 +1,105 @@
-# Asset `_render` Enrichment (thumbnail & delivery URLs)
+# Asset rendering and delivery metadata resolution
 
 ## Goal
 
-Give the discovery skill ready-to-use, **deterministically built** asset URLs
-(thumbnails, delivery links, download links) for Phase 5 rendering, without the
-model doing any URL string-building itself. Model-built URLs were the main
-source of broken thumbnails (double `https://`, wrong `author-`/`delivery-`
-substitution, bad Scene7 encoding, login-redirect rendition paths).
+Give the discovery skill verified thumbnail and delivery URLs without asking the
+model to construct URLs and without relying on unsupported `HEAD` requests or
+response headers from AO's `api_request` tool.
 
-## TL;DR — why `_render` is not in the OpenAPI spec
+## Runtime flow
 
-`_render` is **not** part of the AEM asset search response. It is injected by a
-`PostToolUse` hook *after* the search call returns and *before* the agent reads
-the output. The OpenAPI spec (`references/api_specs/assets_search.yaml`)
-documents only AEM's genuine contract; it has no knowledge of this enrichment
-layer. The divergence is intentional.
+The AEM search response contains `assetId`, repository metadata, and asset
+metadata. It does not contain rendition URLs.
 
-```
-1. Agent calls api_request → POST <author>/adobe/assets/search?allowUnsafeSearch=true
-2. AEM returns the real response  ─────────────►  what assets_search.yaml documents:
-                                                    { assetId, repositoryMetadata, assetMetadata }
-3. PostToolUse hook fires: hooks/scripts/aem_asset_url_enrich_post_tool.py
-   - reads each result in hits.results
-   - computes URLs from repositoryMetadata / assetMetadata
-   - attaches a NEW `_render` object to each result
-   - returns the modified payload via `updated_tool_output`
-4. Agent sees: AEM response  +  injected `_render`   ◄── no longer matches the spec (by design)
+For up to ten displayed assets, the agent passes `[repo:path, asset UUID]` pairs to
+`thumbnail_resolver.py`:
+
+```text
+python3 /.ao/skills/discovery/scripts/thumbnail_resolver.py \
+  https://<author-host> \
+  --assets '[["/content/dam/example.jpg", "<uuid>"]]'
 ```
 
-This is the same mechanism the tag / custom-field resolver hooks already use
-(see `hooks/hooks.json` and `docs/superpowers/plans/2026-05-12-aem-tag-api-request-hook.md`).
-Those hooks *replace* the tool output with a compact list; this one *augments*
-it with one extra key.
+For each valid pair the resolver:
 
-## What the search response actually contains
+1. Converts the `author-` host to its `delivery-` host.
+2. Calls `GET https://<delivery-host>/adobe/assets/<assetId>/metadata` through
+   `api_request(service="aem")`.
+3. Accepts delivery only when the response is HTTP 200, its `assetId` matches
+   the requested UUID, and `repositoryMetadata.dc:format` is present.
+4. Returns the delivery thumbnail and delivery URL for images/videos.
+5. For other formats or rejected/unavailable metadata, calls the author
+   `cq5dam.thumbnail.319.319.png;api=block_download` endpoint and returns its SAS
+   `href` as the thumbnail.
 
-Per-result schema (`Metadata` in `assets_search.yaml`) is exactly:
+The `/as/<friendly-name>.avif` name is cosmetic. A live probe confirmed that the
+sample delivery asset returned the same image for arbitrary names, so
+`repo:path` supplies a readable name while `assetId` identifies the resource.
 
-- `assetId`
-- `repositoryMetadata` — `repo:path`, `repo:repositoryId`, `repo:name`, `dc:format`, dates, size, …
-- `assetMetadata` — `dc:title`, `dc:description`, `dam:status`, `dam:activationTarget`, `tiff:*`, `dam:scene7*`, …
+## Resolver output
 
-There is **no** rendition link, `_links`, `href`, `download`, or `thumbnail`
-field anywhere in the response schema. The search API never hands us a thumbnail
-or a link to one — so the URLs have to be derived from the metadata above.
-
-## Where the thumbnail actually comes from
-
-The search response is the **input**; the thumbnail image is served from one of
-two places, neither of which is the search API:
-
-| Path | When | Source of the image | Extra call? |
-|------|------|---------------------|-------------|
-| **A. Delivery AVIF** (`_render.thumbnailUrl`) | approved + `dam:activationTarget=delivery` | DM-with-OpenAPI **delivery host** (public, no auth) | No — just embed the URL |
-| **B. block_download SAS** (`_render.thumbnailFetch`) | everything else (Content Hub, docs, videos, unapproved, non-delivery) | **Azure Blob storage**, reached via the AEM Repository `;api=block_download` API | Yes — one authenticated `api_request`, then embed the returned `href` |
-
-Important nuance for Path B: the final renderable URL (the Azure SAS `href`)
-**does** come from an API response — the AEM Repository block_download API's
-response (`{ "href": "https://…blob…?<SAS>", … }`). What the hook *constructs*
-is the **endpoint URL to call** (the search response has no link to it); the SAS
-itself is read from that endpoint's response, never fabricated.
-
-## `_render` fields
-
-Every result gets a `_render` object (any field may be `null`):
+The resolver emits JSON with one path-keyed object per resolved asset:
 
 | Field | Meaning |
 |-------|---------|
-| `thumbnailUrl` | Ready-to-embed public image URL (delivery AVIF). `null` unless approved + delivery. |
-| `thumbnailFetch` | `{ kind, method, path }` to mint a SAS thumbnail when `thumbnailUrl` is `null`. Call `path`, embed the response `href`. |
-| `deliveryUrl` | DM-with-OpenAPI delivery URL (image AVIF, or video `/play`). |
+| `assets[].path` | DAM path used to match resolver output back to the displayed search result. |
+| `assets[].thumbnailUrl` | Final inline thumbnail URL from delivery or author fallback. |
+| `assets[].deliveryUrl` | DM-with-OpenAPI image AVIF or video `/play` URL. |
+| `assets[].originalDeliveryUrl` | DM-with-OpenAPI original URL for non-image/video assets whose metadata exists. |
+| `errors` | Assets for which neither delivery nor author resolution succeeded. |
+
+`success` is false when input validation fails or any displayed asset cannot
+produce a thumbnail through either route.
+
+## PostToolUse hook responsibility
+
+`aem_asset_url_enrich_post_tool.py` no longer builds DM-with-OpenAPI or thumbnail
+URLs. It adds only fields that can be deterministically derived without checking
+delivery:
+
+| `_render` field | Meaning |
+|-----------------|---------|
 | `scene7DeliveryUrl` | Scene7 / DM Classic URL when `dam:scene7FileStatus=PublishComplete`. |
-| `originalDeliveryUrl` | DM-with-OpenAPI original delivery URL for approved non-image/non-video assets. |
-| `originalRenditionFetch` | `{ kind, method, path }` to mint the original-rendition SAS (download link). |
+| `originalRenditionFetch` | Author `block_download` path used for a requested original download link. |
 
-## URL construction rules (in `aem_asset_url_enrich_post_tool.py`)
+The hook remains stdlib-only and runs with `on_failure: warn`. On parse or shape
+errors it leaves the original tool output unchanged, and one malformed asset
+does not prevent enrichment of other results.
 
-- **Delivery host** = `repo:repositoryId` with any scheme stripped, then leading
-  `author-` → `delivery-` (e.g. `https://author-p1-e2…` → `delivery-p1-e2…`).
-- **AVIF thumbnail** (approved image, `activationTarget=delivery`):
-  `https://<delivery_host>/adobe/assets/urn:aaid:aem:<uuid>/as/<name_safe>.avif?width=240`.
-- **Video poster** (approved video): same `/as/<name_safe>.avif?width=240`;
-  `deliveryUrl` is the `/play` URL.
-- **block_download endpoint**:
-  `<repo:repositoryId>/adobe/repository<repo:path>/jcr:content/renditions/cq5dam.thumbnail.319.319.png;api=block_download`
-  (`repo:path` URL-encoded, `/` preserved). Verified to return a valid SAS for
-  images, PDFs, and videos (`.mov`/`.mp4`) that have the rendition.
-- **Scene7** (`PublishComplete`): `is/image` for images else `is/content`, file
-  segment URL-encoded.
-- **Approval gate**: deliverability is judged on author approval (`dam:status`),
-  not the delivery-tier `dam:assetStatus`, and the asset must not be expired
-  (`prism:expirationDate`).
+## URL rules
 
-## Behaviors baked in (vs. a naive markdown-only approach)
-
-1. Content Hub / preview assets are not dropped — they fall back to the author
-   block_download thumbnail like any other author asset.
-2. Approved videos get a poster (`/as/<name>.avif`) instead of no thumbnail.
-3. Scene7 / DM Classic URL is constructed and shown as **Dynamic Media URL**.
-4. Approved non-image/non-video assets get an **Original Delivery URL (DM OpenAPI)**.
-5. An original-rendition download (block_download) path is exposed for download links.
-6. block_download is always available as a fallback when no AVIF can be built.
-7. Approval is gated on `dam:status` (author tier), not `dam:assetStatus`.
+- Delivery host: the required leading `author-` becomes `delivery-`; only HTTPS
+  `*.adobeaemcloud.com` origins are accepted.
+- Asset ID: UUID or `urn:aaid:aem:<uuid>`, normalized to the URN form.
+- Image delivery: `/adobe/assets/<assetId>/as/<path-stem>.avif`; thumbnail adds
+  `?width=240`.
+- Video delivery: `/adobe/assets/<assetId>/play`; poster uses the image delivery
+  pattern above.
+- Other delivered formats: `/adobe/assets/<assetId>/original/as/<filename>`.
+- Author fallback: `/adobe/repository<repo:path>/jcr:content/renditions/
+  cq5dam.thumbnail.319.319.png;api=block_download`.
+- Scene7: `is/image` for images and `is/content` otherwise.
 
 ## Failure handling
 
-The hook is stdlib-only and runs with `on_failure: warn` (see `hooks.json`). On
-any parse / shape error it emits nothing, so the original tool output passes
-through unchanged. Per-asset URL computation is wrapped so one malformed asset
-cannot break enrichment for the rest.
-
-## Implications of the spec divergence
-
-- **Validation**: nothing in the runtime re-validates the tool output against
-  the OpenAPI schema after a hook edits it, so the extra key is operationally
-  safe. If a strict `additionalProperties: false` validator were ever applied to
-  `Metadata`, `_render` would be flagged — which is why it is isolated under a
-  single underscore-prefixed key (clearly "ours, not AEM's", and easy to strip).
-- **Replaceable spec**: keeping all derived URLs in `_render` (and out of
-  `assetMetadata`) means `assets_search.yaml` can still be refreshed from
-  upstream without colliding with our enrichment.
-
-## Known limitation / open item
-
-If the final search body does not project `assetMetadata.dam:status`, the hook
-cannot confirm approval, so approved+delivery assets fall to the block_download
-path instead of the cheaper public AVIF. Phase 5 mandates projecting
-`dam:status`, but a `term` filter on it does not auto-project it. A robust
-follow-up is to have the hook infer approval from a `dam:status=approved` filter
-in the request body (which it already receives as `tool_input`).
+- Invalid author origins, DAM paths, and asset IDs are rejected before API calls.
+- Metadata errors, non-200 responses, malformed bodies, missing MIME types, and
+  asset-ID mismatches use the author thumbnail fallback.
+- A successful metadata response for a non-image/video keeps its original
+  delivery URL but uses the author thumbnail rendition.
+- Metadata and author requests are bounded to ten assets and run concurrently.
+- Both production request types are `GET`, matching AO's `api_request` schema and
+  the stage/prod `aem-aia` manifest policies.
+- A well-formed resolver run exits zero even when individual assets have
+  structured errors, so Programmatic Tool Calling preserves the usable JSON.
+  Malformed CLI JSON, non-array `--assets`, and invalid author origins exit
+  nonzero.
 
 ## Related files
 
-- Hook script: `plugins/practitioner/discovery/hooks/scripts/aem_asset_url_enrich_post_tool.py`
-- Hook registration: `plugins/practitioner/discovery/hooks/hooks.json`
-- Tests: `tests/hooks/test_aem_asset_url_enrich_post_tool.py`
-- Consumer (Phase 5 rendering): `plugins/practitioner/discovery/skills/discovery/SKILL.md`
-- Upstream contract: `plugins/practitioner/discovery/skills/discovery/references/api_specs/assets_search.yaml`
+- Resolver: `plugins/practitioner/discovery/skills/discovery/scripts/thumbnail_resolver.py`
+- Resolver tests: `plugins/practitioner/discovery/tests/skills/test_thumbnail_resolver.py`
+- Live verifier: `plugins/practitioner/discovery/evals/verify_thumbnail_resolver.py`
+- Hook: `plugins/practitioner/discovery/hooks/scripts/aem_asset_url_enrich_post_tool.py`
+- Hook tests: `tests/hooks/test_aem_asset_url_enrich_post_tool.py`
+- Consumer instructions: `plugins/practitioner/discovery/skills/discovery/SKILL.md`
