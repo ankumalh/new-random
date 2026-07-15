@@ -17,13 +17,14 @@ description: >
 apis:
   - aem
   - aem_discovery
+  - aem_delivery
 metadata:
   version: "1.0.0"
 ---
 
 # AEM Discovery
 
-> **Tools:** `api_request` (`service="aem"` and `service="aem_discovery"`), `bash`, `read`, `glob`
+> **Tools:** `api_request` (`service="aem"`, `service="aem_discovery"`, and `service="aem_delivery"`), `bash`, `read`, `glob`
 
 ## Runtime File Paths
 
@@ -285,7 +286,7 @@ To get inline thumbnails, collect up to 10 displayed assets with `repositoryMeta
 
 `python3 /.ao/skills/discovery/scripts/thumbnail_resolver.py https://<author-host> --assets '<json array of [repo:path, asset UUID] pairs>'`
 
-Pass the UUID portion of each result's `assetId` (without `urn:aaid:aem:`); the resolver prepends that URN prefix. The command must stay a simple Python invocation. Do not add shell operators such as `|`, `&&`, `;`, `>`, or `<`, because those prevent `bash` from routing the command through Programmatic Tool Calling. The resolver derives the delivery host from the author host and calls `GET https://<delivery-host>/adobe/assets/<assetId>/metadata`. It accepts delivery only when that call returns `200`, the response `assetId` matches, and `repositoryMetadata.dc:format` is present. For delivery images and videos it returns a delivery thumbnail; for other formats, unavailable metadata, or rejected metadata it calls the author `block_download` thumbnail endpoint and returns its SAS `href`.
+Pass the UUID portion of each result's `assetId` (without `urn:aaid:aem:`); the resolver prepends that URN prefix. The command must stay a simple Python invocation. Do not add shell operators such as `|`, `&&`, `;`, `>`, or `<`, because those prevent `bash` from routing the command through Programmatic Tool Calling. The resolver derives the delivery host from the author host and calls `GET https://<delivery-host>/adobe/assets/<assetId>/metadata` through the unauthenticated `aem_delivery` service. It accepts delivery only when that call returns `200`, the response `assetId` matches, and `repositoryMetadata.dc:format` is present. For delivery images and videos it returns a delivery thumbnail; for other formats, unavailable metadata, or rejected metadata it calls the author `block_download` thumbnail endpoint through the authenticated `aem` service and returns its SAS `href`.
 
 The resolver returns path-matched objects in `assets`, each with `path`, `thumbnailUrl`, `deliveryUrl`, and `originalDeliveryUrl`; `errors` reports assets for which neither route produced a thumbnail. Match each displayed result by `path`, embed only that object's `thumbnailUrl` as `![<title>](<thumbnailUrl>)`, render `deliveryUrl` as **Dynamic Media with OpenAPI URL**, and render `originalDeliveryUrl` as **Original Delivery URL (DM OpenAPI)**.
 

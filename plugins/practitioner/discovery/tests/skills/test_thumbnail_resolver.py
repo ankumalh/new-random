@@ -117,6 +117,7 @@ class ThumbnailResolverTests(unittest.TestCase):
 
         self.assertTrue(result["success"])
         self.assertEqual(len(calls), 1)
+        self.assertEqual(calls[0][0], "aem_delivery")
         self.assertEqual(calls[0][2], "GET")
         self.assertTrue(calls[0][1].endswith(f"/{ASSET_ID_A}/metadata"))
         self.assertEqual(
@@ -167,7 +168,7 @@ class ThumbnailResolverTests(unittest.TestCase):
         calls = []
 
         def fake_api_request(service, path, method):
-            calls.append(path)
+            calls.append((service, path, method))
             if path.endswith("/metadata"):
                 return metadata_response(mime_type="application/pdf")
             return author_response()
@@ -180,6 +181,7 @@ class ThumbnailResolverTests(unittest.TestCase):
 
         self.assertTrue(result["success"])
         self.assertEqual(len(calls), 2)
+        self.assertEqual([call[0] for call in calls], ["aem_delivery", "aem"])
         self.assertEqual(
             result["assets"],
             [
@@ -197,7 +199,7 @@ class ThumbnailResolverTests(unittest.TestCase):
         calls = []
 
         def fake_api_request(service, path, method):
-            calls.append(path)
+            calls.append((service, path, method))
             if path.endswith("/metadata"):
                 return {"executed": True, "status_code": 404, "error": "not found", "body": {}}
             return author_response()
@@ -210,6 +212,7 @@ class ThumbnailResolverTests(unittest.TestCase):
 
         self.assertTrue(result["success"])
         self.assertEqual(len(calls), 2)
+        self.assertEqual([call[0] for call in calls], ["aem_delivery", "aem"])
         self.assertEqual(
             result["assets"],
             [

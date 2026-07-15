@@ -85,16 +85,23 @@ def run_offline_matrix() -> dict[str, Any]:
         return author_thumbnail()
 
     cases = [
-        ("delivery_image", delivery_image, 1, True, False, True),
-        ("metadata_404", delivery_missing, 2, False, False, True),
-        ("metadata_asset_mismatch", mismatched_metadata, 2, False, False, True),
-        ("non_image_delivery", delivery_pdf, 2, False, True, True),
+        ("delivery_image", delivery_image, ["aem_delivery"], True, False, True),
+        ("metadata_404", delivery_missing, ["aem_delivery", "aem"], False, False, True),
+        (
+            "metadata_asset_mismatch",
+            mismatched_metadata,
+            ["aem_delivery", "aem"],
+            False,
+            False,
+            True,
+        ),
+        ("non_image_delivery", delivery_pdf, ["aem_delivery", "aem"], False, True, True),
     ]
     reports = []
     for (
         name,
         implementation,
-        expected_calls,
+        expected_services,
         has_delivery_url,
         has_original_delivery_url,
         expected_success,
@@ -102,7 +109,7 @@ def run_offline_matrix() -> dict[str, Any]:
         calls = []
 
         def recording_request(service: str, path: str, method: str):
-            calls.append({"method": method, "path": path})
+            calls.append({"service": service, "method": method, "path": path})
             return implementation(service, path, method)
 
         resolver = load_resolver(recording_request)
@@ -110,7 +117,7 @@ def run_offline_matrix() -> dict[str, Any]:
         asset = result["assets"][0] if result["assets"] else {}
         passed = (
             result["success"] is expected_success
-            and len(calls) == expected_calls
+            and [call["service"] for call in calls] == expected_services
             and bool(asset.get("deliveryUrl")) is has_delivery_url
             and bool(asset.get("originalDeliveryUrl")) is has_original_delivery_url
             and bool(asset.get("thumbnailUrl"))
@@ -120,6 +127,7 @@ def run_offline_matrix() -> dict[str, Any]:
             {
                 "case": name,
                 "passed": passed,
+                "services": [call["service"] for call in calls],
                 "methods": [call["method"] for call in calls],
                 "thumbnail": asset.get("thumbnailUrl"),
                 "delivery_url": asset.get("deliveryUrl"),
@@ -159,14 +167,17 @@ class LiveApiRequest:
         self.author_host = parsed_author.hostname.lower()
         if not self.author_host.endswith(".adobeaemcloud.com"):
             raise ValueError("--author-url must use an adobeaemcloud.com host")
+        if not self.author_host.startswith("author-"):
+            raise ValueError("--author-url host must start with author-")
+        self.delivery_host = f"delivery-{self.author_host.removeprefix('author-')}"
         self.token = token.removeprefix("Bearer ").strip()
         self.timeout = timeout
         self.calls: list[dict[str, Any]] = []
         self.opener = urllib.request.build_opener(NoRedirectHandler())
 
     def __call__(self, service: str, path: str, method: str) -> dict[str, Any]:
-        if service != "aem" or method != "GET":
-            raise ValueError("live verifier permits only api_request(service='aem', method='GET')")
+        if method != "GET":
+            raise ValueError("live verifier permits only GET requests")
         parsed = urlparse(path)
         if parsed.scheme != "https" or not parsed.hostname:
             raise ValueError("api_request path must be an absolute HTTPS URL")
@@ -174,11 +185,30 @@ class LiveApiRequest:
         if not host.endswith(".adobeaemcloud.com"):
             raise ValueError(f"refusing non-AEM host: {host}")
 
-        authenticated = host == self.author_host
+        if host == self.author_host:
+            expected_service = "aem"
+            authenticated = True
+        elif host == self.delivery_host:
+            expected_service = "aem_delivery"
+            authenticated = False
+        else:
+            raise ValueError(f"refusing unrelated AEM host: {host}")
+        if service != expected_service:
+            raise ValueError(
+                f"host {host} requires api_request service {expected_service!r}, got {service!r}"
+            )
+
         headers = {"Accept": "application/json"}
         if authenticated:
             headers["Authorization"] = f"Bearer {self.token}"
-        self.calls.append({"method": method, "host": host, "authenticated": authenticated})
+        self.calls.append(
+            {
+                "service": service,
+                "method": method,
+                "host": host,
+                "authenticated": authenticated,
+            }
+        )
 
         request = urllib.request.Request(path, headers=headers, method=method)
         try:
