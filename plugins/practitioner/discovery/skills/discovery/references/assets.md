@@ -112,7 +112,8 @@ When Phase 2 resolves a field that matches the user's requested label, pick exac
 
 Guardrails:
 
-- Do not turn natural campaign or product titles into exact custom-field filters solely because generic fields such as campaign name or campaign tag were discovered; named titles follow the tag rules above.
+- Do not turn a bare natural campaign, product, program, policy, or creative title into an exact custom-field filter solely because a generic field was discovered; bare named titles follow the tag rules above.
+- Treat an explicit property-value relationship differently from a bare title. When the user's wording identifies a property or category label and associates a value with it, preserve both in the Phase 2 resolver query. If the resolver returns a safe field match for that label, route the associated value through the custom-field rules above. If both a tag and custom field are candidates for the same phrase, choose the interpretation supported by the user's wording; do not apply both unless the user stated two independent constraints.
 - Resolver-discovered fields are candidates, not required filters. Do not add `exists(<field>)` from broad labels such as campaign, brand, compliance, governance, or report unless the user asks for that field to be present, populated, or displayed.
 - Do not create a metadata filter when the field or value is ambiguous, and do not reuse the same value term across multiple custom fields.
 - Remove routed tag phrases and custom field-identifying words from general fulltext.

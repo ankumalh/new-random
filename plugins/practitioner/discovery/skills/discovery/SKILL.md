@@ -111,6 +111,21 @@ Run the metadata resolver script before reading the asset references:
 python3 /.ao/skills/discovery/scripts/metadata_resolver.py https://<author-host> --query "<current user request>"
 ```
 
+Treat resolver input as recall-oriented metadata evidence. Pass the full
+metadata-bearing wording from the current user request to `--query`; do not
+reduce it to only a quoted name, title, or extracted value. Preserve every
+explicit property or category label together with the complete value associated
+with it. Do not decide whether a phrase maps to a tag or custom field before
+resolution: label tokens provide custom-field evidence, while value and title
+tokens provide tag evidence. Prefer the full current request and let the script
+remove generic request words, URLs, DAM paths, filenames, and asset-container
+nouns.
+
+Before running the command, compare the resolver query with the current request.
+Rebuild it if any explicit property-value relationship lost either its label or
+its value. It is valid for the resolver query to contain both even though the
+final routing ledger will assign the phrase to only one main bucket.
+
 The command must stay a simple Python invocation. Do not add shell operators such as `|`, `&&`, `;`, `>`, or `<`, because those prevent `bash` from routing the command through Programmatic Tool Calling.
 
 The script performs the tag, custom schema metadata, and searchable properties setup calls internally. It returns JSON with:
