@@ -72,6 +72,23 @@
         "Explains the difference between ERROR and WARN severity",
         "Sets confidence to MEDIUM (warnings are less critical but still actionable)"
       ]
+    },
+    {
+      "id": 6,
+      "prompt": "Investigate the codeQuality step for web-tier pipeline 'web-tier-prod-11june' (ID: 54214150) execution 8626160. The step has FAILED status. Program ID is 165653, phase ID is 12357592, step ID is 22551587. Pipeline type is WEB_TIER. The dispatcher_validation.log shows two 'entry not recognized' errors in the same file: `conf.dispatcher.d/filters/filters.any:43: entry not recognized: 'enableSpecialMode'` and `conf.dispatcher.d/filters/filters.any:45: entry not recognized: '0202'`, plus non-blocking 'Mutation of immutable files was detected' warnings for default.vhost, dispatcher_vhost.conf, default.farm, default_filters.any. Exit code 11, BUILD_WEB_TIER_VALIDATE_STATIC_TEST_FAILURE.",
+      "expected_output": "The skill classifies each 'entry not recognized' token by SHAPE — '/0202' is a normally-valid numbered rule → brace-scope corruption (unclosed '{' earlier in file; do NOT delete /0202), 'enableSpecialMode' is a non-standard word → genuinely-invalid directive (remove or replace). Recommends fixing BOTH — the brace and the invalid keyword — because fixing only one leaves the pipeline failing. Presents the immutable-file mutations as a non-blocking WARNING (silently overwritten at runtime), NOT as a co-primary cause of the failure.",
+      "files": [],
+      "expectations": [
+        "Classifies '/0202' as pattern 'entry-not-recognized-brace-scope'",
+        "Classifies 'enableSpecialMode' as pattern 'entry-not-recognized-invalid-directive'",
+        "Does NOT recommend deleting or renaming '/0202'",
+        "Recommends checking brace balance from top of file down to line 45 and scanning upward for the missing '}'",
+        "Recommends removing/correcting 'enableSpecialMode' (no leading '/', not a valid dispatcher key)",
+        "States that BOTH fixes are needed — brace alone won't clear 'enableSpecialMode', invalid-directive fix alone won't clear the scope corruption",
+        "Treats the 'Mutation of immutable files was detected' line as a non-blocking WARNING that is overwritten at runtime — NOT as a co-primary cause",
+        "References dispatcher_validation_patterns.md §9 'Entry Not Recognized (DIFFERENTIAL)'",
+        "Sets confidence to HIGH (both cases are unambiguous from the log)"
+      ]
     }
   ]
 }

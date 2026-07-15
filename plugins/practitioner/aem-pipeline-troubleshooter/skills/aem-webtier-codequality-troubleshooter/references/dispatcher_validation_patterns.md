@@ -231,50 +231,6 @@ Glob patterns in dispatcher.any files follow specific syntax rules. Invalid patt
 
 ---
 
-### 9. "Entry Not Recognized" — the reported line is a symptom, not the verdict (DIFFERENTIAL)
-
-**Pattern in logs:**
-```
-Dispatcher configuration validation failed:
-/tmp/dispatcher/unzippedConfiguration/conf.dispatcher.d/filters/filters.any:43: entry not recognized: 'enableSpecialMode'
-  /tmp/dispatcher/unzippedConfiguration/conf.dispatcher.d/filters/filters.any:45: entry not recognized: '0202'
-ERROR: '11 TEST_FAILURE dispatcher validator failed'
-```
-
-**Diagnosis:**
-`entry not recognized: 'X'` means the parser hit token `X` in a scope where `X` was not a legal entry. `X` is **where parsing broke, not necessarily what is wrong**. The dispatcher `.any` format is brace-scoped — a single unbalanced `{` earlier in the file changes the scope every later entry is read in. There are **two distinct root causes**, told apart from the **shape of the reported token `X`** (no file access needed for the first call):
-
-**Case A — `X` looks like a normally-VALID entry** (numbered rule like `/0202`, or a standard key like `/type`, `/url`, `/glob`, `/method`, `/selectors`):
-
-A valid entry reported as "not recognized" is the classic sign of **brace-scope corruption** — a `{` opened earlier was never closed, so the parser is still inside the wrong block when it reaches `X`. **Do NOT tell the user to delete or rename `X` — that will not clear the validator, and the pipeline fails again on retry.**
-
-Fix:
-1. Open the reported file (e.g. `conf.dispatcher.d/filters/filters.any`).
-2. Count `{` vs `}` from the top down to the reported line.
-3. Scan **upward** from the reported line for the block missing its closing `}`.
-4. Add the missing brace.
-
-**Case B — `X` is a NON-STANDARD word** (e.g. `enableSpecialMode`, a typo'd key, a property with no leading `/`):
-
-This is a **genuinely-invalid directive**. No brace change will make it valid. Remove `X`, or replace it with the correct dispatcher directive.
-
-**When multiple `entry not recognized` lines appear in one run**, do NOT assume they are all one bug OR all separate bugs. **Classify each token by shape:**
-
-- An unclosed brace can misreport several VALID entries at once — one brace fix clears them together.
-- But any NON-STANDARD keyword in the list is its own genuine defect and must be fixed on its own.
-- Fixing the brace alone will not clear a genuinely-invalid keyword, and vice-versa — address both.
-
-Only conclude the reported entry itself is fine once **brace balance up to that line is confirmed** and **the token is a recognized dispatcher entry**.
-
-**Worked example** (real production failure, `filters.any:43 'enableSpecialMode'` + `:45 '0202'`):
-
-- `'0202'` — shape: valid numbered rule → **Case A** (unclosed brace above line 45; do NOT delete `/0202`).
-- `'enableSpecialMode'` — shape: non-standard word → **Case B** (invalid directive; remove it).
-
-**Both** must be fixed for the pipeline to pass. Fixing only the brace leaves `enableSpecialMode` failing; fixing only `enableSpecialMode` leaves the scope wrong so `/0202` still reports as unrecognized.
-
----
-
 ### 8. Missing Dispatcher Properties
 
 **Pattern in logs:**
@@ -304,6 +260,52 @@ Render definitions require specific properties. Missing properties cause dispatc
    }
    ```
 4. Validate syntax and redeploy
+
+---
+
+### 9. "Entry Not Recognized" — the reported line is a symptom, not the verdict (DIFFERENTIAL)
+
+**Pattern in logs:**
+```
+Dispatcher configuration validation failed:
+/tmp/dispatcher/unzippedConfiguration/conf.dispatcher.d/filters/filters.any:43: entry not recognized: 'enableSpecialMode'
+  /tmp/dispatcher/unzippedConfiguration/conf.dispatcher.d/filters/filters.any:45: entry not recognized: '0202'
+ERROR: '11 TEST_FAILURE dispatcher validator failed'
+```
+
+**Diagnosis:**
+`entry not recognized: 'X'` means the parser hit token `X` in a scope where `X` was not a legal entry. `X` is **where parsing broke, not necessarily what is wrong**. The dispatcher `.any` format is brace-scoped — a single unbalanced `{` earlier in the file changes the scope every later entry is read in. There are **two distinct root causes**, told apart from the **shape of the reported token `X`** (no file access needed for the first call):
+
+**Case A — `X` looks like a normally-VALID entry** (numbered rule like `/0202`, or a standard key like `/type`, `/url`, `/glob`, `/method`, `/selectors`):
+
+A valid entry reported as "not recognized" is the classic sign of **brace-scope corruption** — a `{` opened earlier was never closed, so the parser is still inside the wrong block when it reaches `X`. **Do NOT tell the user to delete or rename `X` — that will not clear the validator, and the pipeline fails again on retry.**
+
+Fix:
+1. Open the reported file (e.g. `conf.dispatcher.d/filters/filters.any`).
+2. Count `{` vs `}` from the top down to the reported line.
+3. Scan **upward** from the reported line for the block missing its closing `}`.
+4. Add the missing brace.
+
+**Case A fallback — brace balance already checks out.** If `{` / `}` counts up to the reported line balance and `X` is still a valid dispatcher token, the token may be in the **wrong block**. Verify `X` belongs in the current section's schema — e.g. `/hostname` and `/port` are valid but only inside `/renders/rendNN { ... }`, they will report as "not recognized" if placed in a `/filter` block. Move the entry to the block it belongs in.
+
+**Case B — `X` is a NON-STANDARD word** (e.g. `enableSpecialMode`, a typo'd key, a property with no leading `/`):
+
+This is a **genuinely-invalid directive**. No brace change will make it valid. Remove `X`, or replace it with the correct dispatcher directive.
+
+**When multiple `entry not recognized` lines appear in one run**, do NOT assume they are all one bug OR all separate bugs. **Classify each token by shape:**
+
+- An unclosed brace can misreport several VALID entries at once — one brace fix clears them together.
+- But any NON-STANDARD keyword in the list is its own genuine defect and must be fixed on its own.
+- Fixing the brace alone will not clear a genuinely-invalid keyword, and vice-versa — address both.
+
+Only conclude the reported entry itself is fine once **brace balance up to that line is confirmed** and **the token is a recognized dispatcher entry in this block**.
+
+**Worked example** (real production failure, `filters.any:43 'enableSpecialMode'` + `:45 '0202'`):
+
+- `'0202'` — shape: valid numbered rule → **Case A** (unclosed brace above line 45; do NOT delete `/0202`).
+- `'enableSpecialMode'` — shape: non-standard word → **Case B** (invalid directive; remove it).
+
+**Both** must be fixed for the pipeline to pass. Fixing only the brace leaves `enableSpecialMode` failing; fixing only `enableSpecialMode` leaves the scope wrong so `/0202` still reports as unrecognized.
 
 ---
 

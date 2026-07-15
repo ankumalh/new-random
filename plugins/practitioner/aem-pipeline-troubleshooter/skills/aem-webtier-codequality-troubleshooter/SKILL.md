@@ -128,7 +128,7 @@ Return findings to the orchestrator in this exact format:
 
 #### Error 1: {Error Category}
 **File:** {file_path}:{line_number}
-**Pattern:** {syntax-error | rule-conflict | configuration-issue | forbidden-directive | immutable-file | redirect-loop | entry-not-recognized-brace-scope | entry-not-recognized-invalid-directive}
+**Pattern:** {syntax-error (incl. invalid-glob-pattern) | rule-conflict | configuration-issue (incl. missing-dispatcher-property) | forbidden-directive | immutable-file | redirect-loop | entry-not-recognized-brace-scope | entry-not-recognized-invalid-directive}
 **Message:** {error_message}
 
 **Diagnosis:**
