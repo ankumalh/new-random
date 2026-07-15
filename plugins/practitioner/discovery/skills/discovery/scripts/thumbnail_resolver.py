@@ -160,9 +160,9 @@ def extract_delivery_mime_type(
     return mime_type, None
 
 
-def request_json(path: str) -> tuple[Any | None, str | None]:
+def request_json(service: str, path: str) -> tuple[Any | None, str | None]:
     try:
-        raw = api_request(service="aem", path=path, method="GET")  # noqa: F821
+        raw = api_request(service=service, path=path, method="GET")  # noqa: F821
         return parse_json_value(raw), None
     except json.JSONDecodeError:
         return None, "Failed to parse API response"
@@ -176,7 +176,7 @@ def resolve_asset(
     asset_id: str,
 ) -> dict[str, Any]:
     metadata_url = build_delivery_metadata_url(aem_author_url, asset_id)
-    response, request_error = request_json(metadata_url)
+    response, request_error = request_json("aem_delivery", metadata_url)
     mime_type, _ = (
         (None, request_error)
         if request_error
@@ -198,7 +198,7 @@ def resolve_asset(
             }
 
     fallback_path = build_thumbnail_fetch_path(aem_author_url, dam_path)
-    fallback_response, fallback_request_error = request_json(fallback_path)
+    fallback_response, fallback_request_error = request_json("aem", fallback_path)
     if fallback_request_error:
         href, fallback_error = None, fallback_request_error
     else:

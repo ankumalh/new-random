@@ -24,7 +24,7 @@ For each valid pair the resolver:
 
 1. Converts the `author-` host to its `delivery-` host.
 2. Calls `GET https://<delivery-host>/adobe/assets/<assetId>/metadata` through
-   `api_request(service="aem")`.
+   `api_request(service="aem_delivery")` without IMS authentication.
 3. Accepts delivery only when the response is HTTP 200, its `assetId` matches
    the requested UUID, and `repositoryMetadata.dc:format` is present.
 4. Returns the delivery thumbnail and delivery URL for images/videos.
@@ -89,7 +89,8 @@ does not prevent enrichment of other results.
   delivery URL but uses the author thumbnail rendition.
 - Metadata and author requests are bounded to ten assets and run concurrently.
 - Both production request types are `GET`, matching AO's `api_request` schema and
-  the stage/prod `aem-aia` manifest policies.
+  manifest policies. Delivery metadata uses the unauthenticated `aem_delivery`
+  service; author fallback uses the authenticated `aem` service.
 - A well-formed resolver run exits zero even when individual assets have
   structured errors, so Programmatic Tool Calling preserves the usable JSON.
   Malformed CLI JSON, non-array `--assets`, and invalid author origins exit
