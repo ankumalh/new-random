@@ -82,17 +82,21 @@ Common error patterns:
 - **rule-conflict** — deny-all rule blocking subsequent allow rules
 - **configuration-issue** — missing ServerName, invalid properties
 - **forbidden-directive** — LoadModule, Listen, ServerRoot, User, Group, PidFile
-- **immutable-file** — modifications to dispatcher_vhost.conf, dispatcher.any, default_invalidate.any
+- **immutable-file** — modifications to `conf.d/dispatcher_vhost.conf`, `conf.dispatcher.d/dispatcher.any`, `conf.dispatcher.d/cache/default_invalidate.any`. **Weight as non-blocking WARNING** when a real syntax failure is also present in the same run — the immutable-file line means "your edits will be silently overwritten at runtime", not "this failed the build". Only lead with it as the primary cause when there is no other failing error.
 - **redirect-loop** — RewriteRule issues
+- **entry-not-recognized** — `entry not recognized: 'X'` at a specific `file:line`. **Read the reported line as a SYMPTOM, not the verdict** (see `references/dispatcher_validation_patterns.md` §8b for the full differential). Classify each token `X` by SHAPE — you do NOT need file content for the first call:
+  - `X` looks like a normally-VALID entry (numbered rule such as `/0202`, or a standard key such as `/type`, `/url`, `/glob`, `/method`, `/selectors`) → **brace-scope corruption**. Do NOT recommend deleting/renaming `X`; recommend finding the unclosed `{` earlier in the file.
+  - `X` is a NON-STANDARD word (e.g. `enableSpecialMode`, a property with no leading `/`) → **genuinely-invalid directive**. Recommend removing/replacing it.
+  When multiple `entry not recognized` lines appear in one run, classify each token independently — a brace fix and an invalid-directive fix are both needed if both shapes are present; fixing only one leaves the pipeline failing.
 
 Extract:
 - Total error count and warning count
 - Top {max_issues} errors (default: 5) with file paths and line numbers
-- Pattern classification for each error
+- Pattern classification for each error (including `entry-not-recognized-brace-scope` vs `entry-not-recognized-invalid-directive` where applicable)
 
 Read the log in chunks using `offset`/`limit` if it's large (>10,000 lines).
 
-**Priority:** ERROR lines over WARN lines.
+**Priority:** ERROR lines over WARN lines. When multiple ERROR lines exist, address syntax-errors and `entry-not-recognized-*` first, immutable-file lines last (they are usually non-blocking).
 
 ### Phase 4: Generate Remediation Guidance
 
