@@ -141,14 +141,28 @@ def run(
         # DON'T use `save_to`: platform_tools save_to only accepts image/* or PDF (with a
         # known asset extension) and rejects octet-stream .log downloads. Requesting the log
         # inline returns the body as a UTF-8 string in the envelope, which we write to disk.
-        try:
-            raw_dl = api_request(
-                service="cm_logs",
-                method="GET",
-                path=redirect_url,
-            )
-        except Exception as e:
-            return {"success": False, "error": f"Blob download call failed: {_redact(str(e))}"}
+        #
+        # Retry on transient SSL / EOF errors: Azure blob storage occasionally closes the TLS
+        # session mid-read for large octet-stream responses. Two extra attempts (0.5s / 1.5s
+        # backoff) cover the observed jitter without adding meaningful latency on the happy path.
+        import time as _time
+        raw_dl = None
+        last_err: Optional[str] = None
+        for attempt in range(3):
+            try:
+                raw_dl = api_request(
+                    service="cm_logs",
+                    method="GET",
+                    path=redirect_url,
+                )
+                last_err = None
+                break
+            except Exception as e:
+                last_err = _redact(str(e))
+                if attempt < 2:
+                    _time.sleep(0.5 * (attempt + 1) ** 2)
+        if raw_dl is None:
+            return {"success": False, "error": f"Blob download failed after 3 attempts: {last_err}"}
 
         dl_env = _parse_envelope(raw_dl)
         if dl_env is None:
