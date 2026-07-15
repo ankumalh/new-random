@@ -2,22 +2,27 @@
   {
     "pid": "org.apache.sling.commons.log.LogManager",
     "status": "already_unmodifiable",
-    "notes": "All properties ignored in Cloud Service"
+    "notes": "All properties ignored in Cloud Service (enforced 8/31/2025)"
+  },
+  {
+    "pid": "org.apache.sling.commons.log.LogManager.factory.config",
+    "status": "already_unmodifiable",
+    "notes": "org.apache.sling.commons.log.file and org.apache.sling.commons.log.pattern ignored (enforced 8/31/2025)"
   },
   {
     "pid": "org.apache.sling.jcr.davex.impl.servlets.SlingDavExServlet",
     "status": "already_unmodifiable",
-    "notes": "All properties ignored in Cloud Service"
+    "notes": "All properties ignored in Cloud Service (enforced 8/31/2025)"
   },
   {
     "pid": "com.adobe.granite.toggle.impl.dev.DynamicToggleProviderImpl",
     "status": "already_unmodifiable",
-    "notes": "All properties ignored in Cloud Service"
+    "notes": "All properties ignored in Cloud Service (enforced 8/31/2025)"
   },
   {
     "pid": "org.apache.http.proxyconfigurator",
     "status": "already_unmodifiable",
-    "notes": "All properties ignored in Cloud Service"
+    "notes": "All properties ignored in Cloud Service (enforced 8/31/2025)"
   },
   {
     "pid": "com.day.cq.auth.impl.cug.CugSupportImpl",
@@ -28,5 +33,55 @@
     "pid": "com.day.cq.jcrclustersupport.ClusterStartLevelController",
     "status": "already_unmodifiable",
     "notes": "Already ignored in Cloud Service"
+  },
+  {
+    "pid": "com.adobe.granite.toggle.impl.ToggleRouterImpl",
+    "status": "already_unmodifiable",
+    "notes": "All properties ignored in Cloud Service"
+  },
+  {
+    "pid": "com.adobe.granite.toggle.monitor.systemproperty",
+    "status": "already_unmodifiable",
+    "notes": "All properties ignored in Cloud Service"
+  },
+  {
+    "pid": "org.apache.sling.engine.impl.log.RequestLoggerFilter",
+    "status": "already_unmodifiable",
+    "notes": "All properties ignored in Cloud Service"
+  },
+  {
+    "pid": "org.apache.sling.feature.apiregions.impl",
+    "status": "already_unmodifiable",
+    "notes": "All properties ignored in Cloud Service"
+  },
+  {
+    "pid": "org.apache.sling.feature.apiregions.factory",
+    "status": "already_unmodifiable",
+    "notes": "All properties ignored in Cloud Service"
+  },
+  {
+    "pid": "org.apache.sling.jcr.resource.internal.helper.jcr.BinaryDownloadUriProvider",
+    "status": "already_unmodifiable",
+    "notes": "All properties ignored in Cloud Service"
+  },
+  {
+    "pid": "com.adobe.cq.unifiedshell.impl.discovery.DiscoveryServlet",
+    "status": "already_unmodifiable",
+    "notes": "All properties ignored in Cloud Service"
+  },
+  {
+    "pid": "com.adobe.cq.unifiedshell.impl.ui.FrameErrorHandler",
+    "status": "already_unmodifiable",
+    "notes": "All properties ignored in Cloud Service"
+  },
+  {
+    "pid": "com.adobe.cq.unifiedshell.impl.config.UnifiedShellConfService",
+    "status": "already_unmodifiable",
+    "notes": "All properties ignored in Cloud Service"
+  },
+  {
+    "pid": "com.adobe.cq.unifiedshell.impl.config.RepositoryIdentifier",
+    "status": "already_unmodifiable",
+    "notes": "All properties ignored in Cloud Service"
   }
 ]
