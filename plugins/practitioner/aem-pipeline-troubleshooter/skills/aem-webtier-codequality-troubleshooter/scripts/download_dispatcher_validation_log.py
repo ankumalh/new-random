@@ -65,10 +65,16 @@ def _extract_redirect(body: Any) -> Optional[str]:
 
 
 def _redact(text: str) -> str:
-    """Strip SAS query params (?sig=...) so error messages don't leak an active token."""
+    """Strip Azure SAS query params so error messages don't leak an active token.
+
+    Redacts: sig (signature — the actual credential), se (expiry), st (start),
+    sv (service version), sp (permissions), spr (protocol), sr/srt (resource kind),
+    ss (service). Leaking any of these narrows what an attacker with a captured
+    URL would need to guess.
+    """
     if not isinstance(text, str):
         return text
-    return re.sub(r"([?&])(sig|se|sv|sig)=[^&\s\"']+", r"\1\2=REDACTED", text)
+    return re.sub(r"([?&])(sig|se|st|sv|sp|spr|sr|srt|ss)=[^&\s\"']+", r"\1\2=REDACTED", text)
 
 
 def _http_status(env: Dict[str, Any]) -> Optional[int]:
@@ -143,12 +149,16 @@ def run(
         # inline returns the body as a UTF-8 string in the envelope, which we write to disk.
         #
         # Retry on transient SSL / EOF errors: Azure blob storage occasionally closes the TLS
-        # session mid-read for large octet-stream responses. Two extra attempts (0.5s / 1.5s
-        # backoff) cover the observed jitter without adding meaningful latency on the happy path.
+        # session mid-read for larger octet-stream responses. Two extra attempts with 0.5s /
+        # 1.5s backoff cover the observed jitter without adding meaningful latency on the
+        # happy path.
         import time as _time
-        raw_dl = None
+        _MISSING = object()
+        raw_dl: Any = _MISSING
         last_err: Optional[str] = None
+        attempts = 0
         for attempt in range(3):
+            attempts = attempt + 1
             try:
                 raw_dl = api_request(
                     service="cm_logs",
@@ -159,10 +169,14 @@ def run(
                 break
             except Exception as e:
                 last_err = _redact(str(e))
+                raw_dl = _MISSING
                 if attempt < 2:
-                    _time.sleep(0.5 * (attempt + 1) ** 2)
-        if raw_dl is None:
-            return {"success": False, "error": f"Blob download failed after 3 attempts: {last_err}"}
+                    _time.sleep(0.5 + attempt * 1.0)  # 0.5s then 1.5s
+        if raw_dl is _MISSING:
+            return {
+                "success": False,
+                "error": f"Blob download failed after {attempts} attempt(s): {last_err}",
+            }
 
         dl_env = _parse_envelope(raw_dl)
         if dl_env is None:

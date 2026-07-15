@@ -231,7 +231,7 @@ Glob patterns in dispatcher.any files follow specific syntax rules. Invalid patt
 
 ---
 
-### 8b. "Entry Not Recognized" — the reported line is a symptom, not the verdict (DIFFERENTIAL)
+### 9. "Entry Not Recognized" — the reported line is a symptom, not the verdict (DIFFERENTIAL)
 
 **Pattern in logs:**
 ```
