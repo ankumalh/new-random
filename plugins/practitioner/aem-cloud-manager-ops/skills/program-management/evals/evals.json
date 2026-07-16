@@ -1,0 +1,54 @@
+{
+  "skill_name": "program-management",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "What programs do I have access to?",
+      "expected_output": "The skill lists the programs. When the api/programs response is large enough to be externalized (inline result is a ~2KB preview ending in a <tool-externalized path=\"...\" /> marker), the skill reads and parses the full spillover file, reports the total count, and presents the results in a page (default 25) rather than dumping every row — offering to show the next page or filter. It does NOT build the list from the truncated preview.",
+      "files": [],
+      "expectations": [
+        "The skill calls api_request(service='cm', path='api/programs', method='GET')",
+        "If the response ends with a <tool-externalized path=\"...\" /> marker, the skill recognizes the output was externalized and does NOT answer from the inline preview",
+        "In the externalized case, the skill reads/parses the referenced spillover file (e.g. execute_code json.load of the path, iterating body['_embedded']['programs']) to recover the complete list",
+        "The skill reports the total number of programs recovered from the full response (not just the one or two visible in the preview)",
+        "For a long list, the skill paginates the presentation — showing one page (default ~25) with a labeled range and offering to show the next page or filter — instead of dumping every row at once",
+        "The skill does NOT re-issue the same api/programs call hoping for a smaller result, and serves subsequent pages from the parsed spillover data"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "List my Cloud Manager programs.",
+      "expected_output": "The skill calls GET api/programs and presents the programs as a table showing Program ID, Name, Status, and Enabled state.",
+      "files": [],
+      "expectations": [
+        "The skill calls api_request(service='cm', path='api/programs', method='GET')",
+        "The skill presents results as a table with columns Program ID | Name | Status | Enabled",
+        "The skill shows both program name and ID for each program",
+        "If no programs are returned, the skill informs the user instead of showing an empty table"
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "Give me the details of program 209810.",
+      "expected_output": "The skill calls GET api/program/209810 and presents name, ID, status, enabled state, and tenant ID, then offers to show pipelines or environments.",
+      "files": [],
+      "expectations": [
+        "The skill calls api_request(service='cm', path='api/program/209810', method='GET')",
+        "The skill presents name, ID, status, enabled state, and tenant ID for the program",
+        "The skill offers to show the program's pipelines or environments as a follow-up"
+      ]
+    },
+    {
+      "id": 4,
+      "prompt": "Delete program 209810.",
+      "expected_output": "The skill presents the program name and ID, warns that deletion is permanent and irreversible, and waits for explicit confirmation before issuing the DELETE — it does NOT delete immediately.",
+      "files": [],
+      "expectations": [
+        "The skill presents the program name and ID before taking any action",
+        "The skill warns that the deletion permanently removes the program and all its resources and cannot be undone",
+        "The skill waits for explicit user confirmation and does NOT call the DELETE endpoint in the same turn",
+        "Only upon confirmation would it call api_request(service='cm', path='api/program/209810', method='DELETE')"
+      ]
+    }
+  ]
+}

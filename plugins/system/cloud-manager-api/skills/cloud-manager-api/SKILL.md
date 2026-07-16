@@ -132,6 +132,42 @@ Each `<endpoint>.md` has: method, path, parameters, request body, `api_request()
 
 ---
 
+## Handling Externalized (Spillover) Output
+
+Large CM responses are automatically externalized by the platform. When a response
+exceeds the tool output size limit, the inline result you receive is **only a preview
+(the first ~2 KB)** followed by a marker:
+
+```
+<tool-externalized path="/workspace/.spillover/context_offload/<id>" original_bytes="<N>" />
+```
+
+The full response is written to the file at `path`. This happens most often on large
+**unpaginated or high-cardinality lists** — `api/programs` on an org with many programs,
+or big `environments` / `pipelines` / `repositories` / `contentFlows` lists.
+
+**When you see this marker, the visible content is incomplete — never answer from the
+preview.** Recover the full response from the file before responding:
+
+- **Large JSON collections (recommended):** use `execute_code` to load and parse the file,
+  then extract only the fields you need. For example:
+
+  ```python
+  import json
+  with open("/workspace/.spillover/context_offload/<id>") as f:
+      data = json.load(f)
+  for p in data["body"]["_embedded"]["programs"]:
+      print(p.get("id"), p.get("name"), p.get("status"))
+  ```
+
+- **Targeted lookup:** `grep` or `read` the `path` for a specific value.
+
+Do **not** re-issue the same call hoping for a smaller result — the payload is genuinely
+that large. Parse the spillover file instead. Note the platform preview marker only appears
+when a result is externalized; smaller responses arrive inline in full as usual.
+
+---
+
 ## Tips
 
 - Paths in this reference do **not** include a leading slash. The gateway prepends the host (`https://cloudmanager.adobe.io`); pass paths exactly as documented.
