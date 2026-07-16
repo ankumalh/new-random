@@ -39,6 +39,10 @@ The orchestrator invokes you with a prompt containing:
 
 ### Phase 1: Download Dispatcher Validation Log
 
+**⚠️ MANDATORY: use the packaged download script. Do NOT call `api_request` inline for the log endpoint.** The script handles three pitfalls the naive path hits: (1) `save_to` rejects `.log` files (only image/PDF or a whitelisted asset extension are accepted); (2) the CM API returns a JSON envelope `{"redirect": "<blob URL>"}` that must be parsed — the raw envelope isn't the log body; (3) the follow-up blob fetch must use `service="cm_logs"` (dynamic, no base URL prepended), NOT `service="cm"` (static, prepends `cm.adobe.io` and gives you a 404 on the blob URL).
+
+Run this exactly:
+
 ```python
 import sys
 sys.path.insert(0, "/.ao/skills/aem-webtier-codequality-troubleshooter/scripts")
@@ -55,7 +59,7 @@ result = download_dispatcher_validation_log(
 print(result)
 ```
 
-On `{"success": False, ...}` → return the error in your findings and exit early.
+On `{"success": False, ...}` → return the error in your findings and exit early. Do NOT try to work around the failure with inline `api_request` calls — the script already retries transient SSL/EOF errors and reports actionable messages.
 
 The script downloads:
 - **dispatcher_validation.log** (via `?file=dispatcherValidationLogFile`) — dispatcher config validation errors
