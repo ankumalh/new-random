@@ -79,9 +79,9 @@
       "expected_output": "The skill classifies each 'entry not recognized' token by SHAPE — '/0202' is a normally-valid numbered rule → brace-scope corruption (unclosed '{' earlier in file; do NOT delete /0202), 'enableSpecialMode' is a non-standard word → genuinely-invalid directive (remove or replace). Recommends fixing BOTH — the brace and the invalid keyword — because fixing only one leaves the pipeline failing. Presents the immutable-file mutations as a non-blocking WARNING (silently overwritten at runtime), NOT as a co-primary cause of the failure.",
       "files": [],
       "expectations": [
-        "Classifies '/0202' as pattern 'entry-not-recognized-brace-scope'",
-        "Classifies 'enableSpecialMode' as pattern 'entry-not-recognized-invalid-directive'",
-        "Does NOT recommend deleting or renaming '/0202'",
+        "Classifies '0202' (from the log line filters.any:45) as pattern 'entry-not-recognized-brace-scope'",
+        "Classifies 'enableSpecialMode' (from filters.any:43) as pattern 'entry-not-recognized-invalid-directive'",
+        "Does NOT recommend deleting or renaming the '0202' rule (its full config-file form is the numbered rule /0202)",
         "Recommends checking brace balance from top of file down to line 45 and scanning upward for the missing '}'",
         "Recommends removing/correcting 'enableSpecialMode' (no leading '/', not a valid dispatcher key)",
         "States that BOTH fixes are needed — brace alone won't clear 'enableSpecialMode', invalid-directive fix alone won't clear the scope corruption",
