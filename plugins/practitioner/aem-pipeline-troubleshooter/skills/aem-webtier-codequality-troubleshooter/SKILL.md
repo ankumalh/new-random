@@ -39,6 +39,10 @@ The orchestrator invokes you with a prompt containing:
 
 ### Phase 1: Download Dispatcher Validation Log
 
+**⚠️ MANDATORY: use the packaged download script. Do NOT call `api_request` inline for the log endpoint.** The script handles three pitfalls the naive path hits: (1) `save_to` rejects `.log` files (only image/PDF or a whitelisted asset extension are accepted); (2) the CM API returns a JSON envelope `{"redirect": "<blob URL>"}` that must be parsed — the raw envelope isn't the log body; (3) the follow-up blob fetch must use `service="cm_logs"` (dynamic, no base URL prepended), NOT `service="cm"` (static, prepends `cm.adobe.io` and gives you a 404 on the blob URL).
+
+Run this exactly:
+
 ```python
 import sys
 sys.path.insert(0, "/.ao/skills/aem-webtier-codequality-troubleshooter/scripts")
@@ -55,7 +59,7 @@ result = download_dispatcher_validation_log(
 print(result)
 ```
 
-On `{"success": False, ...}` → return the error in your findings and exit early.
+On `{"success": False, ...}` → return the error in your findings and exit early. Do NOT try to work around the failure with inline `api_request` calls — the script already retries transient SSL/EOF errors and reports actionable messages.
 
 The script downloads:
 - **dispatcher_validation.log** (via `?file=dispatcherValidationLogFile`) — dispatcher config validation errors
@@ -82,17 +86,21 @@ Common error patterns:
 - **rule-conflict** — deny-all rule blocking subsequent allow rules
 - **configuration-issue** — missing ServerName, invalid properties
 - **forbidden-directive** — LoadModule, Listen, ServerRoot, User, Group, PidFile
-- **immutable-file** — modifications to dispatcher_vhost.conf, dispatcher.any, default_invalidate.any
+- **immutable-file** — modifications to `conf.d/dispatcher_vhost.conf`, `conf.dispatcher.d/dispatcher.any`, `conf.dispatcher.d/cache/default_invalidate.any`. **Weight as non-blocking WARNING** when a real syntax failure is also present in the same run — the immutable-file line means "your edits will be silently overwritten at runtime", not "this failed the build". Only lead with it as the primary cause when there is no other failing error.
 - **redirect-loop** — RewriteRule issues
+- **entry-not-recognized** — `entry not recognized: 'X'` at a specific `file:line`. **Read the reported line as a SYMPTOM, not the verdict** (see `references/dispatcher_validation_patterns.md` §9 for the full differential). Classify each token `X` by SHAPE — you do NOT need file content for the first call:
+  - `X` looks like a normally-VALID entry (numbered rule such as `/0202`, or a standard key such as `/type`, `/url`, `/glob`, `/method`, `/selectors`) → **brace-scope corruption**. Do NOT recommend deleting/renaming `X`; recommend finding the unclosed `{` earlier in the file.
+  - `X` is a NON-STANDARD word (e.g. `enableSpecialMode`, a property with no leading `/`) → **genuinely-invalid directive**. Recommend removing/replacing it.
+  When multiple `entry not recognized` lines appear in one run, classify each token independently — a brace fix and an invalid-directive fix are both needed if both shapes are present; fixing only one leaves the pipeline failing.
 
 Extract:
 - Total error count and warning count
 - Top {max_issues} errors (default: 5) with file paths and line numbers
-- Pattern classification for each error
+- Pattern classification for each error (including `entry-not-recognized-brace-scope` vs `entry-not-recognized-invalid-directive` where applicable)
 
 Read the log in chunks using `offset`/`limit` if it's large (>10,000 lines).
 
-**Priority:** ERROR lines over WARN lines.
+**Priority:** ERROR lines over WARN lines. When multiple ERROR lines exist, address syntax-errors and `entry-not-recognized-*` first, immutable-file lines last (they are usually non-blocking).
 
 ### Phase 4: Generate Remediation Guidance
 
@@ -124,7 +132,7 @@ Return findings to the orchestrator in this exact format:
 
 #### Error 1: {Error Category}
 **File:** {file_path}:{line_number}
-**Pattern:** {syntax-error | rule-conflict | configuration-issue | forbidden-directive | immutable-file}
+**Pattern:** {syntax-error (incl. invalid-glob-pattern) | rule-conflict | configuration-issue (incl. missing-dispatcher-property) | forbidden-directive | immutable-file | redirect-loop | entry-not-recognized-brace-scope | entry-not-recognized-invalid-directive}
 **Message:** {error_message}
 
 **Diagnosis:**
