@@ -162,6 +162,7 @@ If the user provides only a bare folder name as a folder/location constraint, tr
 Wait for Phase 2 to complete before reading references; Phase 2 results affect how final filters are built.
 
 - For assets, read `/.ao/skills/discovery/references/assets.md`, then read `/.ao/skills/discovery/references/api_specs/assets_search.yaml`. Both reads are mandatory for asset search; do not skip the YAML even if `assets.md` seems sufficient. Reading `assets_search.yaml` once per conversation is enough for subsequent asset searches in the same conversation.
+Use `assets-discovery-rules.md` file if present from uploaded files at coworker runtime. It contains rules & instructions for asset search using discovery skill, including org-level preferences for asset edit/open links.
 
 Use `assets.md` for asset interpretation, fallback, post-processing, examples, and presentation rules. Use `assets_search.yaml` as the current OpenAPI contract. Do not rely on examples or local behavior notes being present in the YAML.
 
@@ -237,46 +238,34 @@ Fetch the next cursor page only when the user explicitly asks for more/next resu
 
 Before showing results, briefly summarize what ran (1-2 sentences): tags, custom fields and values, text matches, structured filters, and any post-processing.
 
-#### Asset results — markdown list with thumbnails
+#### Asset results — deterministic markdown renderer
 
-Present asset results as a **numbered markdown list directly in your reply** — one block per asset, **all** results. **Do not use a markdown table** — markdown images do NOT render inside table cells. Render each thumbnail as a **standalone image on its own line** (that renders). Per asset:
+Render asset result lists with the dedicated renderer script instead of composing
+the per-asset markdown manually. After the thumbnail resolver runs, call:
 
 ```text
-**1. cup of coffee**
-
-![cup of coffee](<resolved-thumbnail-url>)
-
-- **Asset Id:** urn:aaid:aem:9d68909d-378b-4c18-8b9d-0ep0g826e984
-- **Path:** [/content/dam/stock/AdobeStock_228417926.jpeg](https://experience.adobe.com/?repoId=<encoded-author-host>#/assets/detail/content/dam/stock/AdobeStock_228417926.jpeg)
-- **Format:** image/jpeg
-- **Title:** Cup of coffee
-- **Size:** 5.3 MB, 1920 x 1080 px
-- **Created:** 2026-03-20 by user@example.com
-- **Modified:** 2026-04-01 by user@example.com
-- **Description:** A cup of coffee on a desk
-- **Dynamic Media with OpenAPI URL:** [link](<resolved-delivery-url>)
-- **Dynamic Media URL:** [link](<_render.scene7DeliveryUrl>)
+python3 /.ao/skills/discovery/scripts/asset_markdown_renderer.py https://<author-host> --assets '<json array of displayed asset result objects>' --thumbnail-assets '<thumbnail resolver assets JSON array>' --rules-text '<contents of assets-discovery-rules.md if present>' --custom-fields '<json array of resolved custom fields to display>'
 ```
 
-(`<_render.*>` are the precomputed Scene7/download values on each result; `<resolved-*>` values come from the thumbnail resolver described below. Show a URL row only when its matching value is available.)
+Use the renderer's JSON response `markdown` field directly in your reply after
+the brief search summary. The renderer is responsible for deterministic row
+ordering, title fallback, size/date formatting, thumbnails, Dynamic Media URL
+rows, original delivery URL rows, conditional custom metadata rows, and Path
+hyperlink generation. When `assets-discovery-rules.md` says to create asset
+edit/open links using TouchUI, the renderer builds Path links as
+`https://<author-host>/assetdetails.html<repo:path>`; otherwise it falls back to
+Experience UI links.
 
-- **Thumbnail**: a standalone markdown image `![<title>](<thumbnailUrl>)` on its own line (never inside a table), using only the asset object's `thumbnailUrl` returned in the thumbnail resolver's `assets` array. **Do not construct any asset URL yourself.** **Images, videos, and PDFs all get thumbnails** — videos and PDFs are NOT exempt; follow the same thumbnail resolution steps for every asset type. Only when the resolver yields no thumbnail (e.g. folders or both delivery and author requests fail) omit the image and note the type word instead.
-- Number blocks `1…N` in result order.
-- **Title**: prefer `assetMetadata.dc:title`; otherwise use `repositoryMetadata.repo:name`; otherwise use the path filename.
-- **Metadata fields to show**: Render **every** default-set row whose value is present — do not trim the list for brevity. Only drop a row when its value is genuinely absent/empty in the response.
-- **Always-present rows (render on every asset)**: `Asset Id` (`assetId` is always returned), `Path`, `Format`, `Title` (`dc:title`, else the filename), `Size`, `Created`, `Modified`. These have a value on essentially every asset, so they must always appear. `Description` whenever `dc:description` is present.
-- **Conditional rows (render only when the value exists)** — absence here is normal, not a bug:
-  - `Expiration Date` — only when `assetMetadata.prism:expirationDate` is set.
-  - **Dynamic Media with OpenAPI URL** / **Original Delivery URL (DM OpenAPI)** — only when the matching URL is returned by the thumbnail resolver after a successful delivery metadata lookup. **Dynamic Media URL** (Scene7) is shown only when `_render.scene7DeliveryUrl` is non-null.
-  - Analytics (`Page Views`, `Asset Views`, `Asset Clicks`, `Click-Through Rate`, `Sites`) — only when present in the response (analytics gate on).
-- **Created / Modified**: if both date and user are available, combine them as `<date> by <user>`. If only one is available, show that one. Use concise dates.
-- **Size**: format bytes as KB/MB/GB. If width and height are available, combine with size as `<size>, <width> x <height> px`.
-- **URL fields** (do not build them): render the path-matched resolver asset object's `deliveryUrl` as **Dynamic Media with OpenAPI URL** (`[link](…)`), `_render.scene7DeliveryUrl` as **Dynamic Media URL** (`[link](…)`), and the resolver asset object's `originalDeliveryUrl` as **Original Delivery URL (DM OpenAPI)** (`[link](…)`). Show each only when present.
-- **Conditional custom metadata fields**: show a resolved custom field when it was used in a positive filter (`term` or `exists`), when the user explicitly asked to show/include/report/compare that field, or when it came from a non-empty check. Do not show a custom field that was only used in a missing/empty check unless it is one of the default fields.
-- **Ordering**: show `Path` first when available. After that, keep the common fields in a stable readable order (`Format`, `Size`, `Created`, `Modified`, `Description`, status/expiration, URLs), then show conditional custom fields by their resolved `fieldLabel`.
-- **Path**: render as a markdown link to the AEM asset details page. Build the target as `https://experience-stage.adobe.com/?repoId=<encoded-author-host>#/assets/detail<repo:path>` when the AEM author host contains `cmstg.adobeaemcloud.com`; otherwise use `https://experience.adobe.com/?repoId=<encoded-author-host>#/assets/detail<repo:path>`. The `<encoded-author-host>` is the AEM author host from the request or `repo:repositoryId` without `https://`/`http://`, URL-encoded. URL-encode path characters but preserve `/`. The visible link text must be the **full** `repo:path` (e.g. `/content/dam/stock/AdobeStock_228417926.jpeg`) — do not shorten, truncate, or replace any leading segments with `…/`. It must be clickable.
-- Don't restate rows as extra prose. After the list, if a cursor/pagination signal is present, offer to fetch more.
-- Markdown images render at natural size capped to the container (no fixed-box control), so the renditions are already capped small (`?width=240` / the 319 thumbnail) and expect minor size variation between assets.
+Pass only custom fields that should be shown: fields used in a positive filter
+(`term` or `exists`), fields the user explicitly asked to show/include/report/
+compare, or fields from a non-empty check. Do not pass custom fields that were
+only used in a missing/empty check unless they are part of the default display
+set. Do not manually construct thumbnails, asset-open links, delivery URLs,
+Scene7 URLs, original-delivery URLs, row labels, row order, or size/date text in
+the final answer.
+
+After the rendered list, if a cursor/pagination signal is present, offer to
+fetch more.
 
 #### Thumbnail URLs
 
