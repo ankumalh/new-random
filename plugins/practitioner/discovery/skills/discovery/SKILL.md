@@ -1,5 +1,5 @@
 ---
-name: discovery
+name: discovery-test
 description: >
   Use when the user asks to find, count, inspect, audit, report on, rank,
   retrieve, browse, summarize, validate, or compare items inside Adobe
@@ -19,7 +19,7 @@ apis:
   - aem_discovery
   - aem_delivery
 metadata:
-  version: "1.0.0"
+  version: "1.0.1"
 ---
 
 # AEM Discovery
@@ -28,7 +28,7 @@ metadata:
 
 ## Runtime File Paths
 
-All discovery skill support files are seeded under ``.
+All discovery skill support files are seeded under `./ao/skills`.
 When this skill tells you to read a runtime guide or OpenAPI spec, call `read`
 with the exact absolute path shown in this file. Do not call `glob` or `ls` to
 rediscover these files first.
