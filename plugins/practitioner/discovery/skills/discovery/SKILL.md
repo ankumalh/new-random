@@ -28,7 +28,7 @@ metadata:
 
 ## Runtime File Paths
 
-All discovery skill support files are seeded under `/.ao/skills/discovery/`.
+All discovery skill support files are seeded under ``.
 When this skill tells you to read a runtime guide or OpenAPI spec, call `read`
 with the exact absolute path shown in this file. Do not call `glob` or `ls` to
 rediscover these files first.
@@ -42,11 +42,11 @@ asset endpoint and runtime files are fixed in the API catalog below.
 
 Before the final asset API call, read the reference spec using the `read` tool to understand parameters, request format, and response schema.
 
-> **Follow-up suggestions reference:** `/.ao/skills/discovery/references/followup_suggestions.md` — read and apply for terminal discovery responses (see Phase 7).
+> **Follow-up suggestions reference:** `references/followup_suggestions.md` — read and apply for terminal discovery responses (see Phase 7).
 
 | API Name | Description | Runtime guide | Reference |
 |----------|-------------|---------------|-----------|
-| `assets_search` | Broad DAM asset search via OpenAPI: metadata, tags, paths, dates, MIME types, dimensions, status, analytics, similarity, pagination | `/.ao/skills/discovery/references/assets.md` | `/.ao/skills/discovery/references/api_specs/assets_search.yaml` |
+| `assets_search` | Broad DAM asset search via OpenAPI: metadata, tags, paths, dates, MIME types, dimensions, status, analytics, similarity, pagination | `references/assets.md` | `references/api_specs/assets_search.yaml` |
 
 ## Resolving the AEM author repository
 
@@ -59,7 +59,7 @@ which author repositories the user can access before any AEM author API call:
    line.
 2. Run the discovery script with `bash`, passing that org id:
 
-   `python3 /.ao/skills/discovery/scripts/discovery_script.py <IMS_ORG_ID>`
+   `python3 scripts/discovery_script.py <IMS_ORG_ID>`
 
 3. The script prints a JSON list of `{id, title, authorHost}` author repositories. Then:
    - 0 results: tell the user no AEM author repositories are available for their org.
@@ -109,7 +109,7 @@ Also classify the query's **nature**: does it contain identifiers, SKUs, product
 Run the metadata resolver script before reading the asset references:
 
 ```text
-python3 /.ao/skills/discovery/scripts/metadata_resolver.py https://<author-host> --query "<current user request>"
+python3 scripts/metadata_resolver.py https://<author-host> --query "<current user request>"
 ```
 
 Treat resolver input as recall-oriented metadata evidence. Pass the full
@@ -161,14 +161,14 @@ If the user provides only a bare folder name as a folder/location constraint, tr
 
 Wait for Phase 2 to complete before reading references; Phase 2 results affect how final filters are built.
 
-- For assets, read `/.ao/skills/discovery/references/assets.md`, then read `/.ao/skills/discovery/references/api_specs/assets_search.yaml`. Both reads are mandatory for asset search; do not skip the YAML even if `assets.md` seems sufficient. Reading `assets_search.yaml` once per conversation is enough for subsequent asset searches in the same conversation.
+- For assets, read `references/assets.md`, then read `references/api_specs/assets_search.yaml`. Both reads are mandatory for asset search; do not skip the YAML even if `assets.md` seems sufficient. Reading `assets_search.yaml` once per conversation is enough for subsequent asset searches in the same conversation.
 Use `assets-discovery-rules.md` file if present from uploaded files at coworker runtime. It contains rules & instructions for asset search using discovery skill, including org-level preferences for asset edit/open links.
 
 Use `assets.md` for asset interpretation, fallback, post-processing, examples, and presentation rules. Use `assets_search.yaml` as the current OpenAPI contract. Do not rely on examples or local behavior notes being present in the YAML.
 
 ### Phase 4: Build And Execute
 
-**Prerequisite for asset searches:** Do not proceed unless you have read `/.ao/skills/discovery/references/api_specs/assets_search.yaml` in this conversation. This file is the authoritative OpenAPI contract and must be consulted before constructing the first asset search request. If you already read it earlier in the same conversation, reuse that context for later asset search requests instead of reading it again.
+**Prerequisite for asset searches:** Do not proceed unless you have read `references/api_specs/assets_search.yaml` in this conversation. This file is the authoritative OpenAPI contract and must be consulted before constructing the first asset search request. If you already read it earlier in the same conversation, reuse that context for later asset search requests instead of reading it again.
 
 For assets, the final call is always OpenAPI `POST /adobe/assets/search?allowUnsafeSearch=true` with a JSON body. Always append `?allowUnsafeSearch=true` to the path. Phase 2 resolver output is setup only. Count, report, audit, dashboard, export, review, readiness, and compliance requests still require this final asset search call; do not stop after reading references or resolver results.
 
@@ -220,7 +220,7 @@ api_request(
 )
 ```
 
-For asset requests, follow `/.ao/skills/discovery/references/assets.md` for:
+For asset requests, follow `references/assets.md` for:
 
 - Natural-language term extraction and term partitioning.
 - Tag, custom-field, MIME, path, date, size, dimension, status, publish, user, filename, metadata, analytics, and similarity mapping.
@@ -244,7 +244,7 @@ Render asset result lists with the dedicated renderer script instead of composin
 the per-asset markdown manually. After the thumbnail resolver runs, call:
 
 ```text
-python3 /.ao/skills/discovery/scripts/asset_markdown_renderer.py https://<author-host> --assets '<json array of displayed asset result objects>' --thumbnail-assets '<thumbnail resolver assets JSON array>' --rules-text '<contents of assets-discovery-rules.md if present>' --custom-fields '<json array of resolved custom fields to display>'
+python3 scripts/asset_markdown_renderer.py https://<author-host> --assets '<json array of displayed asset result objects>' --thumbnail-assets '<thumbnail resolver assets JSON array>' --rules-text '<contents of assets-discovery-rules.md if present>' --custom-fields '<json array of resolved custom fields to display>'
 ```
 
 Use the renderer's JSON response `markdown` field directly in your reply after
@@ -273,7 +273,7 @@ The `aem_asset_url_enrich` PostToolUse hook attaches only the fields that do not
 
 To get inline thumbnails, collect up to 10 displayed assets with `repositoryMetadata.repo:path` and call the thumbnail resolver once:
 
-`python3 /.ao/skills/discovery/scripts/thumbnail_resolver.py https://<author-host> --assets '<json array of [repo:path, asset UUID] pairs>'`
+`python3 scripts/thumbnail_resolver.py https://<author-host> --assets '<json array of [repo:path, asset UUID] pairs>'`
 
 Pass the UUID portion of each result's `assetId` (without `urn:aaid:aem:`); the resolver prepends that URN prefix. The command must stay a simple Python invocation. Do not add shell operators such as `|`, `&&`, `;`, `>`, or `<`, because those prevent `bash` from routing the command through Programmatic Tool Calling. The resolver derives the delivery host from the author host and calls `GET https://<delivery-host>/adobe/assets/<assetId>/metadata` through the unauthenticated `aem_delivery` service. It accepts delivery only when that call returns `200`, the response `assetId` matches, and `repositoryMetadata.dc:format` is present. For delivery images and videos it returns a delivery thumbnail; for other formats, unavailable metadata, or rejected metadata it calls the author `block_download` thumbnail endpoint through the authenticated `aem` service and returns its SAS `href`.
 
@@ -295,11 +295,11 @@ For content fragments and models, present concise plain markdown (a table when u
 
 ### Phase 6: Retry
 
-For 0-result asset searches, follow `/.ao/skills/discovery/references/assets.md`. Structural-only searches and permission failures are terminal; otherwise `assets.md` points to `retry_strategies.md`.
+For 0-result asset searches, follow `references/assets.md`. Structural-only searches and permission failures are terminal; otherwise `assets.md` points to `retry_strategies.md`.
 
 ## Phase 7: Follow-Up Suggestions
 
-After terminal discovery responses, read `/.ao/skills/discovery/references/followup_suggestions.md` and apply it before appending follow-up suggestions.
+After terminal discovery responses, read `references/followup_suggestions.md` and apply it before appending follow-up suggestions.
 
 Do this only when:
 - Final asset results are displayed.
@@ -308,7 +308,7 @@ Do this only when:
 
 Do not append follow-up suggestions to intermediate workflow responses, including clarification questions, repository pickers, schema or field resolution questions, and Phase 6 retry announcements.
 
-Use `read` with the exact path `/.ao/skills/discovery/references/followup_suggestions.md` whenever suggestions will be generated. Do not skip the read — the file contains the full scoring rubric, persona table, and output format rules required to produce valid suggestions.
+Use `read` with the exact path `references/followup_suggestions.md` whenever suggestions will be generated. Do not skip the read — the file contains the full scoring rubric, persona table, and output format rules required to produce valid suggestions.
 
 Omit the suggestions block when the reference file's no-grounded-entity rule applies: if the conversation contains no grounded entities at all (no paths, asset names, campaign names, or scope the user specified), do not invent entity names.
 
